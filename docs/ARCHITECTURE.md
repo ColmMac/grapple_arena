@@ -66,10 +66,21 @@ Characters have `AnimationConstraint` joints (Roblox's Avatar Joint Upgrade), no
 Heavy and charged: press sends `ChargeStart`, letting go sends `ChargeRelease`. Held shorter than `ChargeStart` seconds it is a heavy attack, longer a charged one. The server measures the time.
 
 Launch velocity = (direction pushed outwards from the attacker, mixed with the blade's direction) x knockback + up x lift, times missing-health scale, momentum and event scale. The blade's direction matters: an upward swing launches higher, a sideways one pushes sideways.
+When a launch is made stronger (missing health, events), the upward part grows only half as much as the sideways part, so nobody leaves through the top of the screen.
+
+Things that are easy to get wrong here:
+
+- `CombatController` is the only writer of `State` keys `Fighting` (may the player attack right now) and `Weapon`.
+- A player's own `Charge`, `Dash` and `Cancel` are not sent back to them. `CombatController` fires them on `State.CombatFx` itself, at once.
+- `MovementController` obeys every `Knockback` message, also one with zero velocity: that is a stun without a push (a broken guard).
+- Launch pads and vents call `KnockbackService.launch(fighter, velocity, 0)`. Without a stun the flight is not checked, because the player may dash out of it.
+- `BotService.createCharacter` can wait up to 8 seconds for Roblox to make the first body. Never call it from `init` or `start`.
 
 ## Match
 
 `Waiting -> Intermission -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> Intermission ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing. Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
+
+`MatchService` calls `CombatService.setEnabled(true)` when Active begins and `setEnabled(false)` when it ends; outside it every attack is refused. A player who leaves is eliminated with cause `Left`, so whoever hit them last still gets the point. Somebody who joins a running match is told `WeaponSelect` with a clock of their own until they have chosen.
 
 ## Arena
 
@@ -90,6 +101,8 @@ Launch velocity = (direction pushed outwards from the attacker, mixed with the b
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
 
 Moving platforms are pure functions of server time (`Util/ArenaMotion`). Each client moves its own copy smoothly and sets `AssemblyLinearVelocity` so riders are carried; the server does the same more coarsely.
+
+Collision parts need `CanCollide` and `CanQuery`: feet, sight checks and bots all look for the ground with rays. For bots, a vent about to erupt has the attribute `Warning`, and `workspace` has `ArenaEvent` with the id of the running event.
 
 ## Files and owners
 
