@@ -28,6 +28,24 @@ local LOOK_AHEAD = 4.5 -- studs of ground a bot wants to see before it steps
 local STEP_DOWN = 9 -- a drop deeper than this counts as an edge
 local TURNS = { 0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, math.pi } -- ways round a hole, nearest first
 
+-- How each weapon wants to be fought with. A dagger bot that stands and trades blows like a greatsword only loses.
+type Style = {
+	stand: number, -- where it likes to be between the near and the far end of its reach, 0 to 1
+	strings: { number }, -- light attacks in a row before it steps back; one of these at random
+	rest: number, -- seconds it then keeps out of reach, about
+	heavy: number, -- chance of a heavy attack instead of a string
+	dashIn: number, -- chance per thought to dash at somebody who is just out of reach
+	dashOut: number, -- chance to dash away at the end of a string
+	dodge: number, -- chance to dash out of the way of a swing
+}
+local STYLES: { [string]: Style } = {
+	Greatsword = { stand = 0.75, strings = { 1, 1, 2 }, rest = 0.9, heavy = 0.3, dashIn = 0.03, dashOut = 0.1, dodge = 0.14 },
+	DualDaggers = { stand = 0.6, strings = { 2, 3, 3 }, rest = 0.7, heavy = 0.12, dashIn = 0.3, dashOut = 0.7, dodge = 0.36 },
+	Spear = { stand = 0.85, strings = { 1, 2, 2 }, rest = 0.9, heavy = 0.2, dashIn = 0.02, dashOut = 0.2, dodge = 0.16 },
+	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 0.7, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
+}
+local DASH = MOVEMENT.DashSpeed * MOVEMENT.DashTime -- studs
+
 local NAMES = {
 	"Rivet",
 	"Sprocket",
@@ -71,6 +89,9 @@ type Brain = {
 	target: Fighter?,
 	retargetAt: number,
 	attackAt: number, -- not before this
+	string: number, -- light attacks left in this string
+	restUntil: number, -- keeps out of reach until then, unless somebody leaves themselves open
+	leaveAt: number?, -- dashes away then
 	releaseAt: number?, -- lets a held heavy attack go
 	blockAt: number?,
 	blockUntil: number,
@@ -480,20 +501,30 @@ local function countNear(fighter: Fighter, position: Vector3, radius: number): n
 	return count
 end
 
+-- A string of attacks is over at `over`: catch breath out of reach
+local function rest(brain: Brain, over: number)
+	local style = STYLES[brain.fighter.weapon]
+	brain.string = style.strings[rng:NextInteger(1, #style.strings)]
+	brain.restUntil = over + style.rest * rng:NextNumber(0.6, 1.5) * (1.6 - brain.skill.aggression)
+end
+
 -- Picks and starts an attack if there is a good one. Returns true if it did.
 local function tryAttack(brain: Brain, target: Fighter, position: Vector3, distance: number, now: number): boolean
 	local fighter, skill = brain.fighter, brain.skill
 	if now < brain.attackAt or now < target.protectedUntil then
 		return false
 	end
-	local weapon = WeaponConfig.Weapons[fighter.weapon]
+	local open = target.state == "Stunned" or target.state == "Recovery"
+	if now < brain.restUntil and not (open and rng:NextNumber() < skill.aggression * 0.3) then
+		return false
+	end
+	local weapon, style = WeaponConfig.Weapons[fighter.weapon], STYLES[fighter.weapon]
 	local place = target.root.Position
 	-- aim where they are going, and miss a little
 	local lead = place + flat(target.root.AssemblyLinearVelocity) * (weapon.light.windup * 0.6)
 	local yaw = Swing.yawOf(unit(lead - position)) + math.rad(skill.aim) * rng:NextNumber(-1, 1)
 	local pitch = math.clamp(math.atan2(place.Y - position.Y, math.max(distance, 1)) / Swing.PITCH_SHARE, -1.2, 1.2)
 	local angle = swingAngle(brain, place, position, yaw)
-	local open = target.state == "Stunned" or target.state == "Recovery"
 
 	if CombatService.specialIn(fighter) <= 0 and rng:NextNumber() < skill.aggression * 0.5 then
 		local id = fighter.weapon
@@ -504,6 +535,11 @@ local function tryAttack(brain: Brain, target: Fighter, position: Vector3, dista
 			else distance < 11 or countNear(fighter, position, 15) >= 2
 		if good and CombatService.special(fighter, angle, yaw, pitch) then
 			brain.attackAt = now + weapon.special.windup + weapon.special.active + weapon.special.recovery
+			if weapon.special.dash then
+				brain.string, brain.restUntil = 3, 0 -- the blow after a Flashstep is the strong one
+			else
+				rest(brain, brain.attackAt)
+			end
 			return true
 		end
 	end
@@ -516,16 +552,40 @@ local function tryAttack(brain: Brain, target: Fighter, position: Vector3, dista
 		brain.attackAt = now + rng:NextNumber(0.12, 0.4)
 		return false
 	end
-	if rng:NextNumber() < (if open or target.state == "Blocking" then 0.45 else 0.18) then
+	if rng:NextNumber() < style.heavy * (if open or target.state == "Blocking" then 1.6 else 0.8) then
 		if CombatService.attack(fighter, "ChargeStart", angle, yaw, pitch) then
 			brain.releaseAt = now + (if open then rng:NextNumber(0.1, 0.5) else rng:NextNumber(0.05, 1))
 			brain.attackAt = brain.releaseAt + weapon.heavy.windup + weapon.heavy.active + weapon.heavy.recovery
+			rest(brain, brain.attackAt)
 			return true
 		end
 	elseif CombatService.attack(fighter, "Light", angle, yaw, pitch) then
-		local length = weapon.light.windup + weapon.light.active + weapon.light.recovery
-		brain.attackAt = now + length + rng:NextNumber(0, (1 - skill.aggression) * 0.7)
+		local cut = now + weapon.light.windup + weapon.light.active
+		brain.attackAt = cut + weapon.light.recovery + rng:NextNumber(0, (1 - skill.aggression) * 0.3)
+		brain.string -= 1
+		if brain.string <= 0 then
+			rest(brain, brain.attackAt)
+			if rng:NextNumber() < style.dashOut then
+				brain.leaveAt = cut + 0.02
+			end
+		end
 		return true
+	end
+	return false
+end
+
+-- Is there ground all along a dash, and where it ends?
+local function dashable(position: Vector3, way: Vector3): boolean
+	return solid(position + way * DASH * 0.5) and solid(position + way * (DASH + 2))
+end
+
+-- Dashes in this direction, or as near to it as the ground allows
+local function dashAway(brain: Brain, position: Vector3, way: Vector3): boolean
+	for _, turn in { 0, 0.7, -0.7, 1.4, -1.4 } do
+		local try = turned(way, turn)
+		if dashable(position, try) then
+			return CombatService.dash(brain.fighter, try)
+		end
 	end
 	return false
 end
@@ -565,7 +625,7 @@ local function think(brain: Brain, now: number)
 	end
 	KnockbackService.steer(fighter, Vector3.zero)
 	if fighter.state == "Stunned" or KnockbackService.flying(fighter) then
-		brain.releaseAt, brain.blockAt, brain.dodgeAt = nil, nil, nil
+		brain.releaseAt, brain.blockAt, brain.dodgeAt, brain.leaveAt = nil, nil, nil, nil
 		humanoid:Move(Vector3.zero)
 		return
 	end
@@ -583,10 +643,15 @@ local function think(brain: Brain, now: number)
 		local threat = brain.guardFrom
 		if threat then
 			local away = unit(flat(position - threat.root.Position))
-			local way = safeWay(position + turned(away, brain.side) * 8, turned(away, brain.side))
-			if way and CombatService.dash(fighter, turned(away, brain.side)) then
+			if dashAway(brain, position, turned(away, brain.side * rng:NextNumber(0.6, 1.3))) then
 				return
 			end
+		end
+	end
+	if brain.leaveAt and now >= brain.leaveAt then
+		brain.leaveAt = nil
+		if target and dashAway(brain, position, turned(unit(flat(position - target.root.Position)), brain.side * 0.5)) then
+			return
 		end
 	end
 	if brain.blockAt and now >= brain.blockAt then
@@ -618,7 +683,7 @@ local function think(brain: Brain, now: number)
 	local distance = offset.Magnitude
 	-- a raised weapon close by: sometimes the arms go up before anything has happened
 	if target.state == "Windup" and fighter.state == "Idle" and not brain.blockAt and distance < 11 then
-		if rng:NextNumber() < skill.block * 0.3 then
+		if rng:NextNumber() < skill.block * (if now < brain.restUntil then 0.6 else 0.3) then
 			brain.guardFrom = target
 			brain.blockAt = now + skill.reaction * 0.4
 			brain.blockUntil = now + rng:NextNumber(0.5, 0.9)
@@ -643,7 +708,12 @@ local function think(brain: Brain, now: number)
 	-- where to go
 	local swinging = fighter.state == "Windup" or fighter.state == "Active" or fighter.state == "Recovery"
 	local wish: Vector3
-	local ideal = weapon.light.inner + (weapon.light.range - weapon.light.inner) * 0.72
+	local style = STYLES[fighter.weapon]
+	local ideal = weapon.light.inner + (weapon.light.range - weapon.light.inner) * style.stand
+	local resting = now < brain.restUntil and not swinging
+	if resting then
+		ideal = math.max(ideal, WeaponConfig.Weapons[target.weapon].light.range + 3) -- out of their reach
+	end
 	if not same or distance > 22 then
 		wish = unit(flat(waypoint(position, place) - position))
 	else
@@ -660,9 +730,10 @@ local function think(brain: Brain, now: number)
 				elseif edge:Dot(turned(toTarget, math.pi / 2)) < -0.25 then turned(toTarget, math.pi / 2)
 				else around
 		end
-		local closing = if now < brain.attackAt and not swinging
-			then math.clamp((distance - ideal - 3) / 4, -1, 1) -- waiting: a step further out
-			else math.clamp((distance - ideal) / 3, -1, 1)
+		local closing = math.clamp((distance - ideal) / 3, -1, 1)
+		if target.state == "Blocking" and not resting then
+			closing *= 0.5 -- walk round the guard
+		end
 		wish = unit(toTarget * closing + around * (1 - math.abs(closing)) * 0.7)
 	end
 
@@ -693,8 +764,14 @@ local function think(brain: Brain, now: number)
 		if room < 6 and edge:Dot(toTarget) < 0.2 and rng:NextNumber() < 0.08 + skill.aggression * 0.12 then
 			CombatService.dash(fighter, unit(-edge + turned(-edge, math.pi / 2) * brain.side * 0.6))
 		end
-	elseif same and distance > 13 and distance < 24 and rng:NextNumber() < 0.03 and way and solid(position + way * 14) then
-		CombatService.dash(fighter, way)
+	elseif same and not swinging and not resting and distance > weapon.light.range + 1.5 and distance < DASH + weapon.light.range then
+		if now >= brain.attackAt and rng:NextNumber() < style.dashIn * skill.aggression * 1.6 then
+			-- not straight into the blade, but past their shoulder
+			local beside = unit(flat(place + turned(toTarget, math.pi / 2) * brain.side * 3.5 - position))
+			if dashable(position, beside) then
+				CombatService.dash(fighter, beside)
+			end
+		end
 	end
 
 	-- how fast, and which way to look
@@ -757,9 +834,10 @@ local function onSwung(attacker: Fighter, def: Types.AttackDef, activeAt: number
 					brain.guardFrom = attacker
 					brain.blockAt = at
 					brain.blockUntil = over + rng:NextNumber(0.08, 0.3)
-				elseif roll < brain.skill.block + 0.15 then
+				elseif roll < brain.skill.block + STYLES[fighter.weapon].dodge * (0.5 + brain.skill.aggression) then
 					brain.guardFrom = attacker
-					brain.dodgeAt = at
+					-- the dash makes untouchable for a moment only, so it has to come just before the blade does
+					brain.dodgeAt = math.max(at, activeAt - 0.05)
 				end
 			end
 		end
@@ -797,6 +875,9 @@ local function wake(fighter: Fighter)
 		target = nil,
 		retargetAt = 0,
 		attackAt = now + rng:NextNumber(0.3, 1),
+		string = 1,
+		restUntil = 0,
+		leaveAt = nil,
 		releaseAt = nil,
 		blockAt = nil,
 		blockUntil = 0,
@@ -845,6 +926,7 @@ function BotService.start()
 				or (brain.blockAt and now >= brain.blockAt)
 				or (brain.dodgeAt and now >= brain.dodgeAt)
 				or (brain.releaseAt and now >= brain.releaseAt)
+				or (brain.leaveAt and now >= brain.leaveAt)
 			then
 				brain.nextThought = now + THINK * rng:NextNumber(0.85, 1.2)
 				think(brain, now)
