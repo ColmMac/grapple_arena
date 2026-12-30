@@ -1,0 +1,63 @@
+# Interface
+
+Built in code under `src/client/UI`. No uploaded images: icons are drawn from frames (`Icons.luau`), weapons are shown with
+`WeaponModels.create` in a ViewportFrame, or as a drawn icon while there is no model.
+
+## Rules
+
+- **Units, not pixels.** Screens are laid out on a canvas: at least 1280 x 720 units on roomy screens, about 640 x 360 on phones
+  (`canvas.compact`). One `UIScale` per layer turns units into pixels (`Root.luau`, `Layout.canvas`). When the size or device
+  changes, `Root.Changed` fires and screens are rebuilt.
+- **Anything that is tapped is at least `canvas.target` units high and wide** (44 pixels).
+- **Gold is for the one thing that matters most** on a screen. Each weapon has its own colour from `WeaponConfig`. Headings are
+  Oswald, text is Builder Sans. Panels have two large and two small corners (`Kit.blade`), small marks are diamonds.
+- **Colours, fonts, times and layer order** come from `Theme.luau`.
+- **Movement** is short and never blocks input. `Theme.calm()` is true with "Reduced effects"; leave decoration out then.
+- **Turned frames in lists:** a scrolling list may not cut off frames that are rotated. `Kit.scroll` hides them at its edges. It
+  knows them by the attribute `Turned`: `"Inside"` on a box that contains turned frames, `"Self"` on a turned frame. `Icons.make` and
+  `Kit.diamond` set it; set it yourself on anything else.
+
+## Modules
+
+| Module | Job |
+|---|---|
+| `UIController` | Starts everything, decides which screen is on top, menu keys (M, View, B) |
+| `Flow`, `Layout`, `Board`, `Format`, `Mastery` | Plain rules without Roblox services, tested directly |
+| `Router` | Builds a screen when it is shown and destroys it when it is left. Owns the state key `MenuOpen` |
+| `Theme`, `Root`, `Kit`, `Icons`, `Parts` | Look, canvas, basic parts, icons, larger shared parts |
+| `Own` | My fighter: health, guard, state, weapon, alive |
+| `MainMenu`, `WeaponSelect`, `Results` | Screens chosen by the match (roots) |
+| `Collection`, `Cosmetics`, `Stats`, `Settings`, `PauseMenu` | Pages on top of a root |
+| `Hud`, `Reticle`, `KillFeed`, `Scoreboard`, `Notices`, `DamageNumbers`, `Nameplates` | During a match; do nothing while hidden |
+| `Controls` | Text of the controls help. **Must match the keys in `InputController`** |
+
+`Flow.root` is a pure function of the match phase and a few facts, so messages that arrive late or in another order still end on
+the right screen.
+
+## How to
+
+- **Add a page:** a module with `build(frame, canvas, maid) -> first button`, then `Router.add` in `UIController`, then `Router.push`.
+  Use `Parts.page` for the title and back button. Give every connection and thread to `maid`.
+- **Add a setting:** a row in `TABS` in `Settings.luau`, the default in `State.DefaultSettings`, and the rule in
+  `ProfileSchema.Settings` on the server.
+- **Add an icon:** shapes on a 24 x 24 grid in `Icons.luau`. Badges use the `style` of the cosmetic as the icon name.
+- **Move something in the match display:** only in `Layout.hud`. The tests check that nothing overlaps.
+
+## Touch
+
+`Layout.touchZones` keeps the bottom corners free. It follows the numbers in `Controllers/Animation/TouchLayout`; the tests compare
+the two. Health stands at the top left, and there are no cooldown dials, because the touch buttons show the cooldowns. Tap the standings
+for the full scoreboard. "Edit layout" hides the menus and calls `TouchController.editLayout(true)`; they come back when the state key
+`EditingTouch` turns false.
+
+## Tests and pictures
+
+```
+lune run tests/ui [part]                    rules, then the real interface through a whole match on 7 screen sizes, then details
+lune run tests/ui_tools/preview [name ...]  writes build/ui/*.html
+node tests/ui_tools/preview.js [name ...]   takes pictures of them (needs Playwright's Chromium; the HTML opens in any browser)
+```
+
+`tests/ui_tools/engine.luau` stands in for Roblox: instances, layout, tweens, input. It is an approximation. Text is measured with the fonts
+of the installed Roblox, so widths are close but not exact. Real 3D previews, sound, gamepad navigation and speed must be checked in
+Studio or on a device.

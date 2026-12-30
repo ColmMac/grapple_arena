@@ -44,7 +44,7 @@ Characters are simulated by their own player's device, as usual in Roblox. Three
 | `Guard` | number | 0 to 100 |
 | `Protected` | boolean | spawn protection is on |
 | `AimYaw` | number | where it aims, for others to turn it (written at most 10 times a second) |
-| `Skin`, `Trail`, `ElimEffect`, `Title` | string | cosmetics worn |
+| `Skin`, `Trail`, `ElimEffect`, `Title`, `Inspect`, `Badge` | string | cosmetics worn |
 | `DisplayName` | string | name to show |
 
 Health is `Humanoid.Health` (max 100, the default regeneration script is replaced by an empty one). Fighter models live in `workspace.Fighters`. Collision group `Fighters` does not collide with itself. Characters are R15.
@@ -80,7 +80,9 @@ Things that are easy to get wrong here:
 
 `Waiting -> Intermission -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> Intermission ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing. Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
 
-`MatchService` calls `CombatService.setEnabled(true)` when Active begins and `setEnabled(false)` when it ends; outside it every attack is refused. A player who leaves is eliminated with cause `Left`, so whoever hit them last still gets the point. Somebody who joins a running match is told `WeaponSelect` with a clock of their own until they have chosen.
+`MatchService` calls `CombatService.setEnabled(true)` when Active begins and `setEnabled(false)` when it ends; outside it every attack is refused. A player who leaves is eliminated with cause `Left`, so whoever hit them last still gets the point. Somebody who joins a running match is told `WeaponSelect` with a clock of their own until they have chosen. During a match `MatchService.participants()` is only those taking part.
+
+Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s after each spawn. `DataService.Loaded` can fire twice for one player: first with a stand-in, then with the real save once it could be loaded. Purchases use `DataService.flush`, which says whether the save is really stored.
 
 ## Arena
 
@@ -102,7 +104,9 @@ A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `Mes
 
 Moving platforms are pure functions of server time (`Util/ArenaMotion`). Each client moves its own copy smoothly and sets `AssemblyLinearVelocity` so riders are carried; the server does the same more coarsely.
 
-Collision parts need `CanCollide` and `CanQuery`: feet, sight checks and bots all look for the ground with rays. For bots, a vent about to erupt has the attribute `Warning`, and `workspace` has `ArenaEvent` with the id of the running event.
+Collision parts need `CanCollide` and `CanQuery`: feet, sight checks and bots all look for the ground with rays.
+
+What is happening to the arena can be read from attributes: `Cracked` and `Fallen` on planks, high platforms and core wedges, `Home` on movers, `Warning` on a vent about to erupt; and on `workspace`, `ArenaEvent` (id of the running event, from its warning to its end), `Wind` and `WindDirection`.
 
 ## Files and owners
 

@@ -12,10 +12,12 @@ import pieces as p
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 AXES = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)  # Blender -> Roblox
 
-CORE_GLOW, PAD_GLOW, VENT_GLOW, LAMP = "#b18cff", "#5fe6ff", "#ff7a35", "#ffc873"
+# Neon comes out much brighter in the game than its colour says, hence the deep tones
+CORE_GLOW, PAD_GLOW, VENT_GLOW, LAMP = "#7a45ff", "#22b8ff", "#ff5a1a", "#ff9a3c"
+MATTE = "Plaster"  # SmoothPlastic shines too much for a floor or a cloud
 # Moss, cloth and light of each outer island, so that you always know which one you are looking at
 STYLE = {
-    "Outer1": dict(moss=("#b9c552", "#8fa645", "#5f7a38"), accent="#ffb03d", flower=("#ffd34d", "#ff9d3b")),
+    "Outer1": dict(moss=("#b9c552", "#8fa645", "#5f7a38"), accent="#ff9a24", flower=("#ffd34d", "#ff9d3b")),
     "Outer2": dict(moss=("#7fd09a", "#4fae86", "#2f7f73"), accent="#46dccf", flower=("#c6fff2", "#7fe0ff")),
     "Outer3": dict(moss=("#a9bd55", "#7a9a44", "#52703b"), accent="#e0484f", flower=("#ff6b62", "#ff9a86")),
     "Outer4": dict(moss=("#94ca55", "#63a548", "#437d3f"), accent="#4a78e8", flower=("#8fb2ff", "#e6ecff")),
@@ -124,7 +126,7 @@ def centre(A, L):
     A.mesh("RingRoad", lambda: p.ring_sector("road", 1), ao=0.55, reach=2.2, grade=p.patches(1, 0.05, 0.08))
     A.mesh("RingPad", lambda: p.ring_sector("pad", 2), ao=0.55, reach=2.2, grade=p.patches(2, 0.05, 0.08))
     for k in range(8):
-        A.put("Static/Centre", f"Floor{k + 1}", "Arena/RingRoad" if k % 2 else "Arena/RingPad", spot((x, top, z), 45 * k))
+        A.put("Static/Centre", f"Floor{k + 1}", "Arena/RingRoad" if k % 2 else "Arena/RingPad", spot((x, top, z), 45 * k), look=MATTE)
     A.mesh("Buttress", p.buttress, ao=0.4, reach=2)
     for k in range(8):
         a = math.radians(22.5 + 45 * k)
@@ -221,15 +223,27 @@ def dressing(seed, style, crystals=False):
             if free(x, y, margin) and (rim == 0 or not p.in_octagon(x, y, rim)):
                 got.append((x, y))
         return got
-    for x, y in scatter(34, rim=15):
+    for x, y in scatter(26, rim=15):
         out.append(p.tuft(rng, rng.uniform(0.7, 1.35), moss[rng.choice((0, 1, 1))], rng.choice((3, 4, 5))).at(x, y, -0.05))
     for x, y in scatter(6, 0.6, 14):  # flowers in small groups
         for _ in range(rng.choice((2, 3, 4))):
             out.append(p.flower(rng, rng.uniform(0.6, 1.0), rng.choice(style["flower"])).at(x + rng.uniform(-0.9, 0.9), y + rng.uniform(-0.9, 0.9), -0.05))
     for x, y in scatter(9, 0.2, 17):
         out.append(p.boulder(rng, rng.uniform(0.35, 0.8), points=9).paint(p.slate_paint(p.S1, p.S4, seed)).at(x, y, 0))
+    for x, y in ((-17.5, 10.6), (-13.5, 16.3), (8.5, 18.6), (8.0, -18.9), (-17.6, -9.8)):  # one group in each quiet corner
+        r = rng.uniform(1.0, 1.5)
+        out.append(p.bush(rng, r, moss).at(x, y, -0.1))
+        if rng.random() < 0.7:
+            out.append(p.boulder(rng, rng.uniform(0.8, 1.2), points=11).paint(p.slate_paint(p.S2, p.S5, seed)).at(x + rng.uniform(-0.4, 0.4), y - math.copysign(1.9, y), 0))
+        for k in range(3):
+            a = rng.uniform(0, TAU)
+            out.append(p.tuft(rng, rng.uniform(1.0, 1.6), moss[0], 5).at(x + 1.7 * math.cos(a), y * 0.96 + 1.5 * math.sin(a), -0.05))
+    for side in (-1, 1):  # dark trees beside the landmark, outside the fighting space
+        for q in range(2):
+            h = rng.uniform(5.5, 9.5)
+            out.append(p.pine(h, h * 0.30, "#2f6a5c", tiers=3, seed=seed + q + side).at(20.4 + q * 2.4 + rng.uniform(-0.4, 0.4), side * (10.2 + q * 0.6), (0.2, -0.4)[q]))
     if crystals:
-        for x, y in scatter(7, 0.2, 17.5):
+        for x, y in scatter(5, 0.2, 17.5):
             for q in range(rng.choice((2, 3))):
                 out.append(crystal(rng.uniform(0.22, 0.42), rng.uniform(1.2, 2.6), 5, "#aef7ea", 0.35, rng.uniform(5, 26), 0, deep="#2f7fae").turned("Z", rng.uniform(0, 360)).at(x + rng.uniform(-0.5, 0.5), y + rng.uniform(-0.5, 0.5), -0.1))
     return join(out)
@@ -243,12 +257,12 @@ def outer(A, L):
         A.group(path)
         here = spot(pos, o["angle"])
         A.mesh(f"{name}Moss", lambda: p.meadow(ap, 20 + i, style["moss"]), ao=0.45, reach=2.5, grade=p.patches(i, 0.09))
-        A.put(path, "Ground", f"Arena/{name}Moss", here)
+        A.put(path, "Ground", f"Arena/{name}Moss", here, look=MATTE)
         A.mesh(f"{name}Paving", lambda: p.outer_paving(30 + i), ao=0.3, reach=1.0, floor=-0.1)
-        A.put(path, "Paving", f"Arena/{name}Paving", here, shadow=False)
+        A.put(path, "Paving", f"Arena/{name}Paving", here, look=MATTE, shadow=False)
         A.mesh(f"{name}Rock", lambda: p.cliff(ap, 30, 40 + i, ((0.79, 10, 0.30, 0.34, 0.72), (0.40, 5, 0.38, 0.72, 0.95), (0.0, 1, 0.40, 1.0, 1.0)), -0.7), ao=0.75, reach=6, tint="#6a3a66")
         A.put(path, "Rock", f"Arena/{name}Rock", here)
-        A.mesh(f"{name}Dressing", lambda: dressing(50 + i, style, name == "Outer2"), ao=0.0, grade=lambda P, N: np.repeat(0.72 + 0.28 * np.clip(P[:, 2:3] / 0.8, 0, 1), 3, 1))
+        A.mesh(f"{name}Dressing", lambda: dressing(50 + i, style, name == "Outer2"), ao=0.0, grade=lambda P, N: np.repeat(0.84 + 0.16 * np.clip(P[:, 2:3] / 0.8, 0, 1), 3, 1))
         A.put(path, "Dressing", f"Arena/{name}Dressing", here, shadow=False)
         A.mesh(f"{name}Mound", lambda: p.mound(random.Random(60 + i), 17.6, 27, 10.5, 2.6, 60 + i), ao=0.6, reach=4, tint="#6a3a66")
         A.put(path, "Mound", f"Arena/{name}Mound", here)
@@ -272,7 +286,7 @@ def outer(A, L):
                 n += 1
                 m = spot((0, b["top"], 0), b["angle"]) @ shift(d, side * (b["width"] / 2 + 0.35), 0, 30)
                 A.put(path, f"Post{n}", "Arena/Post", m)
-                A.put(path, f"Lamp{n}", "Arena/PostGlow", m, LAMP, "Neon", False, light=dict(color=LAMP, range=13, brightness=1.1) if side > 0 else None)
+                A.put(path, f"Lamp{n}", "Arena/PostGlow", m, LAMP, "Neon", False, light=dict(color=LAMP, range=12, brightness=0.8) if side > 0 else None)
 
 
 def landmark(A, name, path, here, pos, angle, style):
@@ -294,16 +308,16 @@ def landmark(A, name, path, here, pos, angle, style):
         A.mesh("Gate", p.gate, ao=0.5, reach=3)
         A.mesh("GateGlow", p.gate_glow, ao=0)
         A.put(path, "Landmark", "Arena/Gate", at)
-        A.put(path, "LandmarkGlow", "Arena/GateGlow", at, style["accent"], "Neon", False, light=dict(color=style["accent"], range=22, brightness=1.4))
+        A.put(path, "LandmarkGlow", "Arena/GateGlow", at, style["accent"], "Neon", False, light=dict(color=style["accent"], range=15, brightness=0.6))
         for s in (-1, 1):
             block("Leg" + "AB"[s > 0], "Gate", 22.0, 8 * s, 10, 4.6, 4.6, 17.4)
         block("Lintel", "Gate", 22.0, 0, 20.6, 4.6, 27, 3.8)
     elif name == "Outer2":
         at = here @ shift(22.2, 0, 1.2)
-        A.mesh("Grove", p.grove, ao=0.35, reach=4, tint="#3a5fa0")
+        A.mesh("Grove", p.grove, ao=0.25, reach=4, tint="#5a8fd0")
         A.mesh("GroveGlow", p.grove_glow, ao=0)
         A.put(path, "Landmark", "Arena/Grove", at)
-        A.put(path, "LandmarkGlow", "Arena/GroveGlow", at, "#8ffff0", "Neon", False, light=dict(color=style["accent"], range=22, brightness=1.4))
+        A.put(path, "LandmarkGlow", "Arena/GroveGlow", at, "#2fe0d0", "Neon", False, light=dict(color=style["accent"], range=15, brightness=0.6))
         block("CrystalA", "Grove", 22.6, 0, 10, 4.4, 4.4, 20)
         block("CrystalB", "Grove", 22.2, 5.8, 6, 3.6, 4.6, 12)
         block("CrystalC", "Grove", 22.2, -5.8, 7, 3.6, 4.6, 14)
@@ -318,9 +332,9 @@ def landmark(A, name, path, here, pos, angle, style):
         A.mesh("TowerGlow", p.tower_glow, ao=0)
         A.mesh("Flag", lambda: p.flag(9, 4.2), ao=0.2, reach=2)
         A.put(path, "Landmark", "Arena/Tower", at)
-        A.put(path, "LandmarkGlow", "Arena/TowerGlow", at, LAMP, "Neon", False, light=dict(color=LAMP, range=20, brightness=1.2))
+        A.put(path, "LandmarkGlow", "Arena/TowerGlow", at, LAMP, "Neon", False, light=dict(color=LAMP, range=14, brightness=0.7))
         A.put(path, "Flag", "Arena/Flag", at @ shift(0, 0.2, 28.6, 25), style["accent"])
-        A.put(path, "BannerA", "Arena/Banner", at @ shift(-5.0, 0, 15.2, 0, 0.84), style["accent"])
+        A.put(path, "BannerA", "Arena/Banner", at @ shift(-5.0, 0, 15.2, 0, 0.7), style["accent"])
         block("Tower", "Tower", 22.4, 0, 9.6, 9.4, 9.4, 18.4)
 
 
@@ -340,7 +354,7 @@ def movable(A, L):
         v = k % 2 + 1
         A.mesh(f"Core{v}", lambda: p.core_wedge(v), ao=0.5, reach=2)
         A.mesh(f"Rune{k + 1}", lambda: p.core_glow(k), ao=0)
-        A.put(path, "Stone", f"Arena/Core{v}", spot((0, top, 0), angle))
+        A.put(path, "Stone", f"Arena/Core{v}", spot((0, top, 0), angle), look=MATTE)
         A.put(path, "Glow", f"Arena/Rune{k + 1}", spot((0, top, 0), angle), CORE_GLOW, "Neon", False)
     for b in L["bridges"]:
         n, step = b["planks"], (b["to"] - b["from"]) / b["planks"]
@@ -368,7 +382,7 @@ def movable(A, L):
         A.group(path, "Model")
         m = spot(h["position"])
         A.octagon_boxes(path, "Hit", h["position"], h["apothem"], h["thickness"], "#8f8db5", "HighTop", True, cframe(m))
-        A.put(path, "Top", "Arena/HighTop", m)
+        A.put(path, "Top", "Arena/HighTop", m, look=MATTE)
         A.put(path, "Rock", "Arena/HighRock", spot(h["position"], h["angle"]))
         A.put(path, "Glow", "Arena/HighGlow", m, PAD_GLOW, "Neon", False)
     A.mesh("Pad", p.pad_base, ao=0.3, reach=0.6)
@@ -419,20 +433,20 @@ def sky(A, L):
     a = 238.0
     A.put("Static/Sky", "Citadel", "Arena/Citadel", spot((760 * math.cos(math.radians(a)), 95, 760 * math.sin(math.radians(a))), a) @ Matrix.Scale(1.15, 4), shadow=False)
     for k in range(3):
-        s, grade = p.cloud(90 + k, (6, 5, 7)[k])
+        s, grade = p.cloud(90 + k, (4, 3, 4)[k], (9, 9, 9)[k])
         A.mesh(f"Cloud{k + 1}", s, ao=0.0, grade=grade, soften=p.soft_cloud)
     n = 0
-    for count, near, distant, y0, y1, s0, s1 in ((7, 40, 130, 2, 24, 55, 85), (11, 170, 300, 0, 34, 80, 130), (14, 380, 760, -10, 40, 140, 240)):
+    # (how many, nearest, farthest, lowest, highest, smallest, largest)
+    for count, near, distant, y0, y1, s0, s1 in ((5, 45, 120, 6, 26, 56, 90), (4, 90, 230, 20, 38, 28, 50), (6, 190, 320, 0, 30, 100, 150), (7, 380, 760, -14, 34, 170, 270)):
         for i in range(count):
-            a = 360 * (i + rng.uniform(-0.35, 0.35)) / count
+            a = 360 * (i + rng.uniform(-0.35, 0.35)) / count + near
             d = rng.uniform(near, distant)
             n += 1
-            A.put("Static/Sky", f"Cloud{n}", f"Arena/Cloud{n % 3 + 1}", spot((d * math.cos(math.radians(a)), rng.uniform(y0, y1), d * math.sin(math.radians(a))), rng.uniform(0, 360)) @ Matrix.Diagonal((1, 1, rng.uniform(0.55, 0.8), 1)) @ Matrix.Scale(rng.uniform(s0, s1), 4), shadow=False)
-    # a few high wisps between the horizon and the sun
-    for i in range(5):
-        a, d = 72 * i + 20, rng.uniform(480, 700)
-        n += 1
-        A.put("Static/Sky", f"Cloud{n}", f"Arena/Cloud{n % 3 + 1}", spot((d * math.cos(math.radians(a)), rng.uniform(170, 260), d * math.sin(math.radians(a))), rng.uniform(0, 360)) @ Matrix.Diagonal((1, 1, 0.45, 1)) @ Matrix.Scale(rng.uniform(70, 110), 4), shadow=False)
+            A.put("Static/Sky", f"Cloud{n}", f"Arena/Cloud{n % 3 + 1}", spot((d * math.cos(math.radians(a)), rng.uniform(y0, y1), d * math.sin(math.radians(a))), rng.uniform(0, 360)) @ Matrix.Diagonal((1, 1, rng.uniform(0.75, 1.05), 1)) @ Matrix.Scale(rng.uniform(s0, s1), 4), look=MATTE, shadow=False)
+    # outlines on the horizon
+    for k, (a, d, y, size) in enumerate(((20, 1500, 120, 1.0), (140, 1700, 60, 1.25), (285, 1600, 150, 0.9))):
+        A.mesh(f"Horizon{k + 1}", lambda: p.horizon(110 + k), ao=0)
+        A.put("Static/Sky", f"Horizon{k + 1}", f"Arena/Horizon{k + 1}", spot((d * math.cos(math.radians(a)), y, d * math.sin(math.radians(a))), a + 90) @ Matrix.Scale(size, 4), look=MATTE, shadow=False)
 
 
 def count(A):

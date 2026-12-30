@@ -50,7 +50,7 @@ def material(look, glow=0.95):
     if HAZE:
         far, less, power, air, blend = n.new("ShaderNodeCameraData"), n.new("ShaderNodeMath"), n.new("ShaderNodeMath"), n.new("ShaderNodeEmission"), n.new("ShaderNodeMixShader")
         less.operation, power.operation = "MULTIPLY", "SMOOTH_MIN"
-        less.inputs[1].default_value = 1 / 1250
+        less.inputs[1].default_value = 1 / 1700
         power.inputs[1].default_value, power.inputs[2].default_value = 0.72, 0.2
         air.inputs[0].default_value = (*lin(rgb("#e3bccb")), 1)
         link.new(far.outputs["View Distance"], less.inputs[0]); link.new(less.outputs[0], power.inputs[0]); link.new(power.outputs[0], blend.inputs[0])
