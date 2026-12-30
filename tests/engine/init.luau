@@ -686,6 +686,45 @@ function Client.forget(self, name: string?)
 end
 
 -- counting, for leaks ---------------------------------------------------------------------------------------------------
+-- Runs for some seconds and says what each listener to the frame signals cost: { ["Controllers.X"] = ms per frame }.
+-- Milliseconds under Lune: vectors and frames are Luau tables here and native in Roblox, so code that is mostly
+-- vector maths looks far more expensive than it is. Good for comparing, not for judging.
+function Engine.profile(realm: any, seconds: number, during: ((number) -> ())?): { [string]: number }
+	local spent: { [string]: number } = {}
+	local undo = {}
+	for _, name in { "PreSimulation", "PostSimulation", "PreRender", "PreAnimation", "Heartbeat", "Stepped", "RenderStepped" } do
+		for _, h in Engine.service("RunService")[name].handlers do
+			if h.realm == realm then
+				local f = h.f
+				local source = debug.info(f, "s")
+				local key = source:match('(%w+)"%]$') or source
+				h.f = function(...)
+					local from = os.clock()
+					f(...)
+					spent[key] = (spent[key] or 0) + os.clock() - from
+				end
+				table.insert(undo, function()
+					h.f = f
+				end)
+			end
+		end
+	end
+	local frames = math.round(seconds * 60)
+	for i = 1, frames do
+		if during then
+			during(i)
+		end
+		Engine.step()
+	end
+	for _, f in undo do
+		f()
+	end
+	for key, total in spent do
+		spent[key] = total / frames * 1000
+	end
+	return spent
+end
+
 function Engine.census()
 	local counts = {
 		instances = 0,

@@ -367,20 +367,8 @@ if part == "limits" then
 		H.clean("a hundred rounds")
 	end)
 	group("the cost of a frame", { "EffectsController" }, function()
-		local core = Engine.core
-		local function cost(seconds: number, f: ((number) -> ())?): number
-			local before, frames = core.cost[ann] or 0, 0
-			for i = 1, seconds * 60 do
-				if f then
-					f(i)
-				end
-				Engine.step()
-				frames += 1
-			end
-			return ((core.cost[ann] or 0) - before) / frames * 1000
-		end
-		local quiet = cost(3)
-		local busy = cost(6, function(i)
+		local quiet = Engine.profile(ann, 3)
+		local busy = Engine.profile(ann, 6, function(i)
 			if i % 6 == 0 then
 				local f, g = fighters[i // 6 % 4 + 1], fighters[(i // 6 + 1) % 4 + 1]
 				show(swing(f, "Light"))
@@ -399,10 +387,11 @@ if part == "limits" then
 				show({ k = "Dash", id = g.id, dir = V(0, 0, 1), t0 = Engine.serverTime() })
 			end
 		end)
-		print(
-			`  client scripts per frame under Lune: {string.format("%.3f", quiet)} ms when quiet, {string.format("%.3f", busy)} ms in a crowd`
-		)
-		check("effects stay cheap", busy < 3, busy)
+		local function ours(spent: any): number
+			return assert(spent.EffectsController, "effects are not running") + assert(spent.AudioController, "audio is not running")
+		end
+		print(string.format("  effects and audio per frame under Lune: %.3f ms when quiet, %.3f ms in a crowd", ours(quiet), ours(busy)))
+		check("effects stay cheap", ours(busy) < 3, ours(busy))
 	end)
 	group("reduced effects", { "EffectsController" }, function()
 		local function measure(): number
