@@ -525,7 +525,22 @@ local function playThrough(size, touch)
 		Dash = { start = E.env.os.clock(), length = 1.8 },
 		Grapple = { start = E.env.os.clock(), length = 6 },
 	})
-	State.set("Hook", true)
+	-- the hook: a frame round the dot for a thing, brackets on the body for a fighter
+	local reticle, brackets = gui:FindFirstChild("Reticle"), gui:FindFirstChild("HookBrackets")
+	local diamond = reticle and reticle:FindFirstChild("Hook", true)
+	check(brackets ~= nil and diamond ~= nil, `{where}: the reticle can show the hook`)
+	if brackets and diamond then
+		local foe = E.env.workspace.Fighters:FindFirstChild("Mirabel_77")
+		check(foe ~= nil, `{where}: there is somebody to hook`)
+		State.set("HookFoe", foe)
+		State.set("Hook", "Fighter")
+		check(brackets.Enabled and brackets.Adornee == foe.HumanoidRootPart, `{where}: the brackets are round the fighter`)
+		check(not diamond.Visible, `{where}: a fighter gets no frame round the dot`)
+		inspect(`{where} hook on a fighter`, touch)
+		State.set("HookFoe", nil)
+		State.set("Hook", true)
+		check(not brackets.Enabled and diamond.Visible, `{where}: a thing gets the frame and no brackets`)
+	end
 	local function storm()
 		for i = 1, 40 do
 			local mine = i % 3 == 0

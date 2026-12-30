@@ -2,7 +2,9 @@
 --[[
 	The middle of the screen and its edges: which way the next swing goes, how far a heavy attack is charged, whether
 	the grapple hook would find something, whether a hit landed, and red edges when hurt. Drawn on the whole glass so that it sits exactly where the camera aims.
+	Only the brackets round a fighter the hook would catch are out in the world, on that fighter.
 ]]
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -82,6 +84,61 @@ local function buildEdges(frame: Frame, maid: Maid.Maid)
 	end))
 end
 
+-- Square brackets round the fighter the hook would catch. Sized in studs, so they shrink with distance, plus a fixed part that
+-- keeps them wider than what stands round the dot.
+local function buildBrackets(maid: Maid.Maid)
+	local canvas = Root.canvas()
+	local k = canvas.scale
+	local extra = (if canvas.compact then 30 else 40) * k
+	local thick = math.max(2, (if canvas.compact then 2.5 else 3) * k)
+	local gui = Kit.new("BillboardGui", {
+		Name = "HookBrackets",
+		AlwaysOnTop = true,
+		LightInfluence = 0,
+		ResetOnSpawn = false,
+		ClipsDescendants = false,
+		Enabled = false,
+		Size = UDim2.new(4.4, extra, 5.8, extra),
+	}, nil) :: BillboardGui
+	maid:give(gui)
+	local box = Kit.frame(
+		gui,
+		{ Name = "Box", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1) }
+	)
+	-- each side is an upright with a short foot at both ends; first all of it dark and a little larger, then in red
+	for layer, color in { Color.Ink, Color.Bad } do
+		local edge = if layer == 1 then 1.5 else 0
+		for _, x in { 0, 1 } do
+			local function bar(y: number, size: UDim2)
+				Kit.frame(box, {
+					Name = "Bar",
+					BackgroundColor3 = color,
+					BackgroundTransparency = if layer == 1 then 0.45 else 0.05,
+					AnchorPoint = Vector2.new(x, y),
+					Position = UDim2.new(x, edge * (2 * x - 1), y, edge * (2 * y - 1)),
+					Size = size + UDim2.fromOffset(2 * edge, 2 * edge),
+					ZIndex = layer,
+				})
+			end
+			bar(0.5, UDim2.new(0, thick, 1, 0))
+			bar(0, UDim2.new(0.18, 0, 0, thick))
+			bar(1, UDim2.new(0.18, 0, 0, thick))
+		end
+	end
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	maid:give(State.on("HookFoe", function(foe: Model?)
+		local root = foe and foe:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			gui.Adornee = root
+			gui.Enabled = true
+			Kit.pop(box, 1.25)
+		else
+			gui.Enabled = false
+			gui.Adornee = nil
+		end
+	end))
+end
+
 local function build()
 	if current then
 		current.maid:clean()
@@ -91,6 +148,7 @@ local function build()
 	local frame = Kit.frame(stage, { Name = "Reticle", Size = UDim2.fromScale(1, 1) })
 	current = { frame = frame, maid = maid }
 	buildEdges(frame, maid)
+	buildBrackets(maid)
 
 	local small = Root.canvas().compact
 	local size = if small then 74 else 96
@@ -102,20 +160,19 @@ local function build()
 		Kit.diamond(centre, if small then 5 else 6, Color.Text, { Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0.1 })
 	Kit.stroke(dot, Color.Ink, 1.5, 0.45)
 
-	-- something to throw the grapple hook at: a frame round the dot
+	-- something to throw the grapple hook at: a frame round the dot. A fighter gets brackets instead.
 	local hook = Kit.diamond(
 		centre,
 		if small then 13 else 16,
 		Color.Gold,
 		{ Name = "Hook", Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Visible = false }
 	)
-	local hookLine = Kit.stroke(hook, Color.Gold, 2, 0.1)
+	Kit.stroke(hook, Color.Gold, 2, 0.1)
 	maid:give(State.on("Hook", function(there)
-		hookLine.Color = if there == "Fighter" then Color.Bad else Color.Gold
-		if there and not hook.Visible and not Theme.calm() then
+		if there == true and not hook.Visible and not Theme.calm() then
 			Kit.pop(hook, 1.3)
 		end
-		hook.Visible = there == true or there == "Fighter"
+		hook.Visible = there == true
 	end))
 
 	-- direction: the whole square turns, the arrow sits at its right side (angle 0 = right)

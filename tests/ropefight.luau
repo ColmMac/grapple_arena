@@ -342,6 +342,7 @@ if part == "play" then
 			look(other.root.Position)
 			Engine.run(0.2)
 			check(`{weapon}: the reticle shows a fighter`, State.get("Hook") == "Fighter", State.get("Hook"))
+			check(`{weapon}: and knows which one`, State.get("HookFoe") == other.root.Parent, State.get("HookFoe"))
 			fire("HeavyDown", 0)
 			Engine.run(0.5)
 			fire("Grapple", true)

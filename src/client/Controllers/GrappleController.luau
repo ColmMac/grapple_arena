@@ -9,6 +9,7 @@
 	While the rope is out its dial counts the seconds that are left on it, after that the cooldown.
 
 	Writes the State key "Hook": true (or "Fighter") while there is something to hook onto in the middle of the screen and the hook is ready.
+	"HookFoe" is the model of that fighter, or nil.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -442,9 +443,12 @@ local function update(dt: number)
 	sinceLook = 0
 	local root = rootOf()
 	local seen: boolean | string = false
+	local foe: Model? = nil
 	if root and now >= readyAt and mayAct() and not MovementController.roped() then
-		seen = if findFoe(root) then "Fighter" else find(root) ~= nil
+		foe = findFoe(root)
+		seen = if foe then "Fighter" else find(root) ~= nil
 	end
+	State.set("HookFoe", foe)
 	if State.get("Hook") ~= seen then
 		State.set("Hook", seen)
 	end
