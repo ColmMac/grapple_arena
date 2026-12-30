@@ -1,21 +1,856 @@
 --!strict
--- STUB. Owner: Combat. The functions below are the agreed interface (docs/ARCHITECTURE.md); replace the bodies, keep the signatures.
-local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
+--[[
+	Stand-ins for missing people. A bot is a normal fighter without a player: it asks CombatService for the same attacks, blocks
+	and dashes, under the same rules. Its brain runs about nine times a second, each bot at its own moment, and looks no further
+	than a person could: it reacts late, misses a little, and does not see through anybody's plans.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local CombatService = require(script.Parent.CombatService)
+local DamageService = require(script.Parent.DamageService)
+local FighterService = require(script.Parent.FighterService)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local HitboxService = require(script.Parent.HitboxService)
+local KnockbackService = require(script.Parent.KnockbackService)
+local Swing = require(ReplicatedStorage.Shared.Util.Swing)
+local Types = require(ReplicatedStorage.Shared.Types)
+local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local Layout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
+
+type Fighter = Types.Fighter
+type Skill = { reaction: number, block: number, aim: number, aggression: number }
+
+local MOVEMENT, SKILLS = GameConfig.Movement, GameConfig.Bots.Skills :: { Skill }
+local THINK = 0.11 -- seconds between two thoughts
+local LOOK_AHEAD = 4.5 -- studs of ground a bot wants to see before it steps
+local STEP_DOWN = 9 -- a drop deeper than this counts as an edge
+local TURNS = { 0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, math.pi } -- ways round a hole, nearest first
+
+local NAMES = {
+	"Rivet",
+	"Sprocket",
+	"Gasket",
+	"Piston",
+	"Ratchet",
+	"Cog",
+	"Widget",
+	"Bolt",
+	"Flange",
+	"Dynamo",
+	"Solder",
+	"Crank",
+	"Girder",
+	"Servo",
+	"Magneto",
+	"Spanner",
+	"Anvil",
+	"Toggle",
+	"Fuse",
+	"Turbine",
+}
+local COLOURS = {
+	Color3.fromRGB(214, 96, 77),
+	Color3.fromRGB(80, 140, 200),
+	Color3.fromRGB(104, 171, 97),
+	Color3.fromRGB(222, 178, 74),
+	Color3.fromRGB(150, 104, 190),
+	Color3.fromRGB(72, 176, 172),
+	Color3.fromRGB(226, 130, 60),
+	Color3.fromRGB(205, 98, 150),
+}
+local METAL = Color3.fromRGB(196, 199, 208)
+local JOINT = Color3.fromRGB(74, 78, 92)
+
+type Brain = {
+	fighter: Fighter,
+	skill: Skill,
+	face: AlignOrientation?,
+	nextThought: number,
+	target: Fighter?,
+	retargetAt: number,
+	attackAt: number, -- not before this
+	releaseAt: number?, -- lets a held heavy attack go
+	blockAt: number?,
+	blockUntil: number,
+	guardFrom: Fighter?,
+	dodgeAt: number?,
+	side: number, -- which way it circles, 1 or -1
+	sideUntil: number,
+	moveScale: number, -- of its current attack
+	lastPlace: Vector3,
+	stuckSince: number?,
+	runningSince: number?,
+	leapUntil: number, -- on the way down from a high platform to the one in the middle
+	shunned: { [number]: number }, -- fighters it could not get to, and until when to leave them alone
+}
 
 local BotService = {}
 
-function BotService.init() end
+local brains: { [Fighter]: Brain } = {}
+local rng = Random.new()
+local nextId = -1
+local nameOrder: { string } = {}
+local template: Model?
+local templateReady = false
 
-function BotService.start() end
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function unit(v: Vector3): Vector3
+	return if v.Magnitude > 1e-3 then v.Unit else Vector3.zero
+end
+
+local function turned(way: Vector3, by: number): Vector3
+	local c, s = math.cos(by), math.sin(by)
+	return Vector3.new(way.X * c + way.Z * s, 0, way.Z * c - way.X * s)
+end
+
+-- Where things are --------------------------------------------------------------------------------
+type Zone = { name: string, kind: "Centre" | "Outer" | "High", centre: Vector3, apothem: number }
+type Bridge = { way: Vector3, from: number, to: number, width: number, outer: string }
+
+local function vector(list: { number }): Vector3
+	return Vector3.new(list[1], list[2], list[3])
+end
+
+local zones: { Zone } = {}
+local bridges: { Bridge } = {}
+local pads: { { position: Vector3, target: string } } = {}
+do
+	table.insert(
+		zones,
+		{ name = Layout.centre.name, kind = "Centre", centre = vector(Layout.centre.position), apothem = Layout.centre.apothem }
+	)
+	for _, platform in Layout.outer do
+		table.insert(zones, { name = platform.name, kind = "Outer", centre = vector(platform.position), apothem = platform.apothem })
+	end
+	for _, platform in Layout.elevated do
+		table.insert(zones, { name = platform.name, kind = "High", centre = vector(platform.position), apothem = platform.apothem })
+	end
+	for _, bridge in Layout.bridges do
+		local angle = math.rad(bridge.angle)
+		local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local outer = ""
+		for _, platform in Layout.outer do
+			if platform.angle == bridge.angle then
+				outer = platform.name
+			end
+		end
+		table.insert(bridges, { way = way, from = bridge.from, to = bridge.to, width = bridge.width, outer = outer })
+	end
+	for _, pad in Layout.pads do
+		table.insert(pads, { position = vector(pad.position), target = pad.target })
+	end
+end
+
+-- Distance to the nearest side of an octagonal platform (negative outside), and which way that side is
+local function edgeOf(zone: Zone, position: Vector3): (number, Vector3)
+	local offset = flat(position - zone.centre)
+	local furthest, way = -math.huge, Vector3.xAxis
+	for i = 0, 7 do
+		local normal = Vector3.new(math.cos(i * math.pi / 4), 0, math.sin(i * math.pi / 4))
+		local along = offset:Dot(normal)
+		if along > furthest then
+			furthest, way = along, normal
+		end
+	end
+	return zone.apothem - furthest, way
+end
+
+local function zoneAt(position: Vector3): Zone?
+	for _, zone in zones do
+		local height = position.Y - zone.centre.Y
+		if height > -4 and height < 16 and edgeOf(zone, position) > -1 then
+			return zone
+		end
+	end
+	return nil
+end
+
+local function bridgeAt(position: Vector3): Bridge?
+	for _, bridge in bridges do
+		local along = flat(position):Dot(bridge.way)
+		local across = (flat(position) - bridge.way * along).Magnitude
+		if along > bridge.from - 2 and along < bridge.to + 2 and across < bridge.width / 2 + 1 then
+			return bridge
+		end
+	end
+	return nil
+end
+
+local function nearestZone(position: Vector3): Zone
+	local best, distance = zones[1], math.huge
+	for _, zone in zones do
+		local away = -edgeOf(zone, position)
+		if position.Y - 3 < zone.centre.Y - 1 then
+			away += 1000 -- already below it: nobody gets back up
+		end
+		if away < distance then
+			best, distance = zone, away
+		end
+	end
+	return best
+end
+
+-- The next point to walk to on the way from one place to another. Bridges are the only roads.
+local function waypoint(from: Vector3, to: Vector3): Vector3
+	local here, there = zoneAt(from), zoneAt(to)
+	if here and here == there then
+		return to
+	end
+	if here and here.kind == "High" then
+		return Vector3.new(0, from.Y, 0) -- down the inner side, onto the centre
+	end
+	if there and there.kind == "High" and here then
+		for _, pad in pads do
+			if pad.target == there.name and zoneAt(pad.position + Vector3.new(0, 3, 0)) == here then
+				return pad.position
+			end
+		end
+	end
+	local onBridge = if here then nil else bridgeAt(from)
+	local target = bridgeAt(to)
+	local goalOuter = if there and there.kind == "Outer" then there.name elseif target then target.outer else nil
+	if onBridge then
+		return onBridge.way * (if onBridge.outer == goalOuter then onBridge.to + 5 else onBridge.from - 5)
+	end
+	if here then
+		local wanted = if here.kind == "Outer" then here.name else goalOuter
+		for _, bridge in bridges do
+			if bridge.outer == wanted then
+				local along = flat(from):Dot(bridge.way)
+				local across = (flat(from) - bridge.way * along).Magnitude
+				local outwards = here.kind ~= "Outer"
+				local mouth = if outwards then bridge.from - 3 else bridge.to + 3
+				if across > 2.5 then
+					return bridge.way * mouth -- line up with the bridge first
+				end
+				return bridge.way * (if outwards then bridge.to + 5 else bridge.from - 5)
+			end
+		end
+		return to
+	end
+	return nearestZone(from).centre
+end
+
+local function solid(position: Vector3): boolean
+	return HitboxService.ground(position, STEP_DOWN) ~= nil
+end
+
+-- The nearest direction to `way` that has ground under it. Nil: stay where you are.
+local function safeWay(position: Vector3, way: Vector3): (Vector3?, number)
+	for _, turn in TURNS do
+		local try = turned(way, turn)
+		if solid(position + try * LOOK_AHEAD) and solid(position + try * LOOK_AHEAD * 0.5) then
+			return try, math.abs(turn)
+		end
+	end
+	return nil, math.pi
+end
+
+-- Bodies ------------------------------------------------------------------------------------------
+local PARTS = { -- name, size, middle relative to the root part
+	{ "LowerTorso", Vector3.new(2, 0.4, 1), Vector3.new(0, -0.8, 0) },
+	{ "UpperTorso", Vector3.new(2, 1.6, 1), Vector3.new(0, 0.2, 0) },
+	{ "Head", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 1.6, 0) },
+	{ "LeftUpperArm", Vector3.new(0.9, 1, 0.9), Vector3.new(-1.45, 0.5, 0) },
+	{ "LeftLowerArm", Vector3.new(0.85, 0.9, 0.85), Vector3.new(-1.45, -0.45, 0) },
+	{ "LeftHand", Vector3.new(0.9, 0.3, 0.9), Vector3.new(-1.45, -1.05, 0) },
+	{ "RightUpperArm", Vector3.new(0.9, 1, 0.9), Vector3.new(1.45, 0.5, 0) },
+	{ "RightLowerArm", Vector3.new(0.85, 0.9, 0.85), Vector3.new(1.45, -0.45, 0) },
+	{ "RightHand", Vector3.new(0.9, 0.3, 0.9), Vector3.new(1.45, -1.05, 0) },
+	{ "LeftUpperLeg", Vector3.new(0.95, 1, 0.95), Vector3.new(-0.5, -1.5, 0) },
+	{ "LeftLowerLeg", Vector3.new(0.9, 0.7, 0.9), Vector3.new(-0.5, -2.35, 0) },
+	{ "LeftFoot", Vector3.new(0.95, 0.3, 1.1), Vector3.new(-0.5, -2.85, 0) },
+	{ "RightUpperLeg", Vector3.new(0.95, 1, 0.95), Vector3.new(0.5, -1.5, 0) },
+	{ "RightLowerLeg", Vector3.new(0.9, 0.7, 0.9), Vector3.new(0.5, -2.35, 0) },
+	{ "RightFoot", Vector3.new(0.95, 0.3, 1.1), Vector3.new(0.5, -2.85, 0) },
+} :: { { any } }
+local JOINTS = { -- name, from, to, place relative to the root part
+	{ "Root", "HumanoidRootPart", "LowerTorso", Vector3.new(0, -1, 0) },
+	{ "Waist", "LowerTorso", "UpperTorso", Vector3.new(0, -0.6, 0) },
+	{ "Neck", "UpperTorso", "Head", Vector3.new(0, 1, 0) },
+	{ "LeftShoulder", "UpperTorso", "LeftUpperArm", Vector3.new(-1, 0.75, 0) },
+	{ "LeftElbow", "LeftUpperArm", "LeftLowerArm", Vector3.new(-1.45, 0, 0) },
+	{ "LeftWrist", "LeftLowerArm", "LeftHand", Vector3.new(-1.45, -0.9, 0) },
+	{ "RightShoulder", "UpperTorso", "RightUpperArm", Vector3.new(1, 0.75, 0) },
+	{ "RightElbow", "RightUpperArm", "RightLowerArm", Vector3.new(1.45, 0, 0) },
+	{ "RightWrist", "RightLowerArm", "RightHand", Vector3.new(1.45, -0.9, 0) },
+	{ "LeftHip", "LowerTorso", "LeftUpperLeg", Vector3.new(-0.5, -1, 0) },
+	{ "LeftKnee", "LeftUpperLeg", "LeftLowerLeg", Vector3.new(-0.5, -2, 0) },
+	{ "LeftAnkle", "LeftLowerLeg", "LeftFoot", Vector3.new(-0.5, -2.7, 0) },
+	{ "RightHip", "LowerTorso", "RightUpperLeg", Vector3.new(0.5, -1, 0) },
+	{ "RightKnee", "RightUpperLeg", "RightLowerLeg", Vector3.new(0.5, -2, 0) },
+	{ "RightAnkle", "RightLowerLeg", "RightFoot", Vector3.new(0.5, -2.7, 0) },
+} :: { { any } }
+
+-- Used when Roblox cannot make a character (its servers are down): the same names and proportions, built from blocks
+local function buildByHand(): Model
+	local model = Instance.new("Model")
+	local places: { [string]: Vector3 } = { HumanoidRootPart = Vector3.zero }
+	local parts: { [string]: BasePart } = {}
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
+	root.Transparency = 1
+	root.CanCollide = false
+	root.Parent = model
+	parts.HumanoidRootPart = root
+	for _, row in PARTS do
+		local part = Instance.new("Part")
+		part.Name = row[1]
+		part.Size = row[2]
+		part.CFrame = CFrame.new(row[3])
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.CanCollide = row[1] == "UpperTorso" or row[1] == "LowerTorso" or row[1] == "Head"
+		part.Parent = model
+		parts[row[1]], places[row[1]] = part, row[3]
+	end
+	for _, row in JOINTS do
+		local joint = Instance.new("Motor6D")
+		joint.Name = row[1]
+		joint.Part0, joint.Part1 = parts[row[2]], parts[row[3]]
+		joint.C0 = CFrame.new(row[4] - places[row[2]])
+		joint.C1 = CFrame.new(row[4] - places[row[3]])
+		joint.Parent = parts[row[3]]
+	end
+	for _, side in { "Left", "Right" } do
+		local grip = Instance.new("Attachment")
+		grip.Name = side .. "GripAttachment"
+		grip.CFrame = CFrame.new(0, -0.15, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+		grip.Parent = parts[side .. "Hand"]
+	end
+	model.PrimaryPart = root
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.HipHeight = 2
+	humanoid.Parent = model
+	return model
+end
+
+-- Yields while Roblox makes the body
+local function prepareTemplate()
+	local ok, made = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end)
+	local model: Model = if ok and made then made else buildByHand()
+	if not ok then
+		warn(`BotService: using the plain body, because Roblox did not make one: {made}`)
+	end
+	for _, child in model:GetDescendants() do
+		if child:IsA("BaseScript") or child:IsA("BodyColors") then
+			child:Destroy()
+		end
+	end
+	template = model
+	templateReady = true
+end
 
 -- A character for a bot, not yet in Workspace
 function BotService.createCharacter(participant: Types.Participant): Model?
-	return nil
+	local deadline = os.clock() + 8
+	while not templateReady and os.clock() < deadline do
+		task.wait()
+	end
+	if not template then
+		template = buildByHand()
+	end
+	local model = (template :: Model):Clone()
+	model.Name = participant.name
+	local accent = COLOURS[math.abs(participant.id) % #COLOURS + 1]
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			local name = part.Name
+			part.Color = if name == "UpperTorso"
+					or name:find("Hand")
+					or name:find("Foot")
+				then accent
+				elseif name == "LowerTorso" or name:find("UpperLeg") then JOINT
+				else METAL
+		end
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.DisplayName = participant.name
+		humanoid.UseJumpPower = false
+		humanoid.JumpHeight = MOVEMENT.JumpHeight
+		humanoid.WalkSpeed = MOVEMENT.Walk
+	end
+	return model
 end
 
 -- A bot with a free negative id, a name and a weapon. BotService starts thinking for it when FighterService adds it.
 function BotService.newParticipant(): Types.Participant
-	return { id = -1, name = "Bot", player = nil, isBot = true, weapon = nil, confirmed = true }
+	if #nameOrder == 0 then
+		nameOrder = table.clone(NAMES)
+		rng:Shuffle(nameOrder)
+	end
+	local id = nextId
+	nextId -= 1
+	return {
+		id = id,
+		name = `Bot {table.remove(nameOrder)}`,
+		player = nil,
+		isBot = true,
+		weapon = WeaponConfig.Order[rng:NextInteger(1, #WeaponConfig.Order)],
+		confirmed = true,
+	}
+end
+
+-- Thinking ------------------------------------------------------------------------------------------
+local function setSpeed(fighter: Fighter, speed: number)
+	if math.abs(fighter.humanoid.WalkSpeed - speed) > 0.1 then
+		fighter.humanoid.WalkSpeed = speed
+	end
+end
+
+local function face(brain: Brain, yaw: number)
+	if brain.face then
+		brain.face.CFrame = CFrame.Angles(0, yaw, 0)
+	end
+end
+
+local function jump(fighter: Fighter)
+	if fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
+		fighter.humanoid.Jump = true
+	end
+end
+
+-- Near, weak, not already surrounded, and on the same platform if possible
+local function chooseTarget(brain: Brain, position: Vector3, now: number): Fighter?
+	local here = zoneAt(position)
+	local best: Fighter?, lowest = nil, math.huge
+	for _, other in FighterService.all() do
+		if other ~= brain.fighter and (brain.shunned[other.id] or 0) < now then
+			local place = other.root.Position
+			local there = zoneAt(place)
+			local cost = (place - position).Magnitude + rng:NextNumber() * 10
+			cost -= 15 * (1 - other.humanoid.Health / GameConfig.Fighter.Health)
+			if there ~= here then
+				cost += if there and there.kind == "High" then 80 else 25
+			end
+			if now < other.protectedUntil then
+				cost += 40
+			end
+			if other == brain.target then
+				cost -= 8
+			end
+			for _, mate in brains do
+				if mate ~= brain and mate.target == other then
+					cost += 12
+				end
+			end
+			if cost < lowest then
+				best, lowest = other, cost
+			end
+		end
+	end
+	return best
+end
+
+--[[
+	The direction to swing in. The blade carries its victim along, so to the right of an edge on the right, to the left of one on
+	the left, and upwards when the edge is straight behind them. Not always, or bots would be easy to read.
+]]
+local function swingAngle(brain: Brain, victim: Vector3, position: Vector3, yaw: number): number
+	local zone = zoneAt(victim)
+	if zone and rng:NextNumber() < 0.45 + brain.skill.aggression * 0.45 then
+		local _, edge = edgeOf(zone, victim)
+		local outward = unit(flat(victim - position))
+		if edge:Dot(outward) > 0.85 then
+			return math.pi / 2 + rng:NextNumber(-0.6, 0.6)
+		end
+		local right = Vector3.new(math.cos(yaw), 0, -math.sin(yaw))
+		return (if edge:Dot(right) >= 0 then 0 else math.pi) + rng:NextNumber(-0.7, 0.7)
+	end
+	return rng:NextNumber(-math.pi, math.pi)
+end
+
+local function countNear(fighter: Fighter, position: Vector3, radius: number): number
+	local count = 0
+	for _, other in FighterService.all() do
+		if other ~= fighter and (other.root.Position - position).Magnitude <= radius then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- Picks and starts an attack if there is a good one. Returns true if it did.
+local function tryAttack(brain: Brain, target: Fighter, position: Vector3, distance: number, now: number): boolean
+	local fighter, skill = brain.fighter, brain.skill
+	if now < brain.attackAt or now < target.protectedUntil then
+		return false
+	end
+	local weapon = WeaponConfig.Weapons[fighter.weapon]
+	local place = target.root.Position
+	-- aim where they are going, and miss a little
+	local lead = place + flat(target.root.AssemblyLinearVelocity) * (weapon.light.windup * 0.6)
+	local yaw = Swing.yawOf(unit(lead - position)) + math.rad(skill.aim) * rng:NextNumber(-1, 1)
+	local pitch = math.clamp(math.atan2(place.Y - position.Y, math.max(distance, 1)) / Swing.PITCH_SHARE, -1.2, 1.2)
+	local angle = swingAngle(brain, place, position, yaw)
+	local open = target.state == "Stunned" or target.state == "Recovery"
+
+	if CombatService.specialIn(fighter) <= 0 and rng:NextNumber() < skill.aggression * 0.5 then
+		local id = fighter.weapon
+		local good = if id == "DualDaggers"
+			then distance > 7 and distance < 24 and solid(position + unit(flat(place - position)) * 25)
+			elseif id == "BattleAxe" then distance < 8.5 and (open or target.state == "Blocking")
+			elseif id == "Spear" then distance < 9 or countNear(fighter, position, 11) >= 2
+			else distance < 11 or countNear(fighter, position, 15) >= 2
+		if good and CombatService.special(fighter, angle, yaw, pitch) then
+			brain.attackAt = now + weapon.special.windup + weapon.special.active + weapon.special.recovery
+			return true
+		end
+	end
+
+	local reach = weapon.light.range + Swing.BODY_RADIUS * 0.5
+	if distance > reach or distance < weapon.light.inner or math.abs(place.Y - position.Y) > 6 then
+		return false
+	end
+	if rng:NextNumber() > skill.aggression + (if open then 0.25 else 0) then
+		brain.attackAt = now + rng:NextNumber(0.12, 0.4)
+		return false
+	end
+	if rng:NextNumber() < (if open or target.state == "Blocking" then 0.45 else 0.18) then
+		if CombatService.attack(fighter, "ChargeStart", angle, yaw, pitch) then
+			brain.releaseAt = now + (if open then rng:NextNumber(0.1, 0.5) else rng:NextNumber(0.05, 1))
+			brain.attackAt = brain.releaseAt + weapon.heavy.windup + weapon.heavy.active + weapon.heavy.recovery
+			return true
+		end
+	elseif CombatService.attack(fighter, "Light", angle, yaw, pitch) then
+		local length = weapon.light.windup + weapon.light.active + weapon.light.recovery
+		brain.attackAt = now + length + rng:NextNumber(0, (1 - skill.aggression) * 0.7)
+		return true
+	end
+	return false
+end
+
+-- In the air with nothing underneath: lean back towards the nearest platform and dash for it
+local function saveYourself(brain: Brain, position: Vector3)
+	local fighter = brain.fighter
+	local home = nearestZone(position)
+	local back = unit(flat(home.centre - position))
+	KnockbackService.steer(fighter, back)
+	fighter.humanoid:Move(back)
+	if fighter.state ~= "Stunned" and position.Y < home.centre.Y + 9 and edgeOf(home, position) < 0 then
+		CombatService.dash(fighter, back)
+	end
+end
+
+local function think(brain: Brain, now: number)
+	local fighter, skill = brain.fighter, brain.skill
+	local humanoid, position = fighter.humanoid, fighter.root.Position
+	if not CombatService.isEnabled() then
+		humanoid:Move(Vector3.zero)
+		return
+	end
+	local airborne = humanoid.FloorMaterial == Enum.Material.Air
+	if airborne and now < brain.leapUntil and fighter.state ~= "Stunned" then
+		local way = unit(flat(-position))
+		humanoid:Move(way)
+		if fighter.root.AssemblyLinearVelocity.Y < -20 and edgeOf(zones[1], position) < 0 then
+			CombatService.dash(fighter, way)
+		end
+		return
+	end
+	-- on the way up there is nothing to save yet, and a launch pad carries its passenger over a gap on purpose
+	if airborne and fighter.root.AssemblyLinearVelocity.Y < 10 and HitboxService.ground(position, 40) == nil then
+		saveYourself(brain, position)
+		return
+	end
+	KnockbackService.steer(fighter, Vector3.zero)
+	if fighter.state == "Stunned" or KnockbackService.flying(fighter) then
+		brain.releaseAt, brain.blockAt, brain.dodgeAt = nil, nil, nil
+		humanoid:Move(Vector3.zero)
+		return
+	end
+
+	local target = brain.target
+	if not target or not target.alive or now >= brain.retargetAt then
+		target = chooseTarget(brain, position, now)
+		brain.target = target
+		brain.retargetAt = now + rng:NextNumber(1.5, 3)
+	end
+
+	-- answers to somebody else's swing, decided when it began
+	if brain.dodgeAt and now >= brain.dodgeAt then
+		brain.dodgeAt = nil
+		local threat = brain.guardFrom
+		if threat then
+			local away = unit(flat(position - threat.root.Position))
+			local way = safeWay(position + turned(away, brain.side) * 8, turned(away, brain.side))
+			if way and CombatService.dash(fighter, turned(away, brain.side)) then
+				return
+			end
+		end
+	end
+	if brain.blockAt and now >= brain.blockAt then
+		brain.blockAt = nil
+		if now < brain.blockUntil and fighter.state == "Idle" then
+			CombatService.block(fighter, true)
+		end
+	end
+	if fighter.state == "Blocking" then
+		local threat = brain.guardFrom
+		if now >= brain.blockUntil or not threat or not threat.alive then
+			CombatService.block(fighter, false)
+		else
+			fighter.yaw = Swing.yawOf(unit(threat.root.Position - position))
+			face(brain, fighter.yaw)
+		end
+	elseif now >= brain.blockUntil then
+		CombatService.block(fighter, false)
+	end
+
+	if not target then
+		local way = safeWay(position, unit(flat(-position)))
+		humanoid:Move(if way and flat(position).Magnitude > 12 then way else Vector3.zero)
+		return
+	end
+
+	local place = target.root.Position
+	local offset = flat(place - position)
+	local distance = offset.Magnitude
+	-- a raised weapon close by: sometimes the arms go up before anything has happened
+	if target.state == "Windup" and fighter.state == "Idle" and not brain.blockAt and distance < 11 then
+		if rng:NextNumber() < skill.block * 0.3 then
+			brain.guardFrom = target
+			brain.blockAt = now + skill.reaction * 0.4
+			brain.blockUntil = now + rng:NextNumber(0.5, 0.9)
+		end
+	end
+	local zone = zoneAt(position)
+	local same = zoneAt(place) == zone
+	local weapon = WeaponConfig.Weapons[fighter.weapon]
+	local toTarget = unit(offset)
+
+	if brain.releaseAt and now >= brain.releaseAt then
+		brain.releaseAt = nil
+		local yaw = Swing.yawOf(toTarget) + math.rad(skill.aim) * rng:NextNumber(-0.7, 0.7)
+		CombatService.attack(fighter, "ChargeRelease", swingAngle(brain, place, position, yaw), yaw, 0)
+		face(brain, yaw)
+	elseif fighter.state == "Idle" and distance < 26 then
+		if tryAttack(brain, target, position, distance, now) then
+			face(brain, fighter.yaw)
+		end
+	end
+
+	-- where to go
+	local swinging = fighter.state == "Windup" or fighter.state == "Active" or fighter.state == "Recovery"
+	local wish: Vector3
+	local ideal = weapon.light.inner + (weapon.light.range - weapon.light.inner) * 0.72
+	if not same or distance > 22 then
+		wish = unit(flat(waypoint(position, place) - position))
+	else
+		if now >= brain.sideUntil then
+			brain.sideUntil = now + rng:NextNumber(0.8, 2.2)
+			brain.side = if rng:NextNumber() < 0.5 then 1 else -1
+		end
+		-- circle in a way that puts the opponent between this bot and the edge
+		local around = turned(toTarget, math.pi / 2) * brain.side
+		if zone then
+			local _, edge = edgeOf(zone, place)
+			around = if edge:Dot(turned(toTarget, math.pi / 2)) > 0.25
+				then -turned(toTarget, math.pi / 2)
+				elseif edge:Dot(turned(toTarget, math.pi / 2)) < -0.25 then turned(toTarget, math.pi / 2)
+				else around
+		end
+		local closing = if now < brain.attackAt and not swinging
+			then math.clamp((distance - ideal - 3) / 4, -1, 1) -- waiting: a step further out
+			else math.clamp((distance - ideal) / 3, -1, 1)
+		wish = unit(toTarget * closing + around * (1 - math.abs(closing)) * 0.7)
+	end
+
+	local onPurpose = zone ~= nil and zone.kind == "High" and not same -- the way down is over the edge
+	local way: Vector3? = nil
+	if wish.Magnitude > 0 then
+		if onPurpose and zone then
+			way = wish
+			if edgeOf(zone, position) < 3.5 and humanoid.WalkSpeed > MOVEMENT.Walk * 1.15 then
+				jump(fighter)
+				brain.leapUntil = now + 2
+			end
+		else
+			local bend
+			way, bend = safeWay(position, wish)
+			if bend > 1.3 and not same then
+				-- the bridge is broken: leave this one to somebody else for a while
+				brain.shunned[target.id] = now + 6
+				brain.retargetAt = 0
+			end
+		end
+	end
+	humanoid:Move(way or Vector3.zero)
+
+	-- close to an edge with an enemy on top: get back inside before they swing
+	if zone and same and not swinging and distance < 9 and CombatService.dashIn(fighter) <= 0 then
+		local room, edge = edgeOf(zone, position)
+		if room < 6 and edge:Dot(toTarget) < 0.2 and rng:NextNumber() < 0.08 + skill.aggression * 0.12 then
+			CombatService.dash(fighter, unit(-edge + turned(-edge, math.pi / 2) * brain.side * 0.6))
+		end
+	elseif same and distance > 13 and distance < 24 and rng:NextNumber() < 0.03 and way and solid(position + way * 14) then
+		CombatService.dash(fighter, way)
+	end
+
+	-- how fast, and which way to look
+	local running = not same or distance > 14
+	brain.runningSince = if running then brain.runningSince or now else nil
+	local speed = if brain.runningSince and now - brain.runningSince > MOVEMENT.SprintAfter then MOVEMENT.Sprint else MOVEMENT.Walk
+	if onPurpose then
+		speed = MOVEMENT.Sprint -- it takes a run-up to get across
+	end
+	speed *= weapon.walkScale
+	if swinging then
+		speed *= brain.moveScale
+	elseif fighter.state == "Blocking" then
+		speed *= GameConfig.Guard.MoveScale
+	end
+	setSpeed(fighter, speed)
+	if not swinging and fighter.state ~= "Blocking" then
+		local look = if distance < 24 or not way then toTarget else way
+		if look.Magnitude > 0 then
+			fighter.yaw = Swing.yawOf(look)
+			face(brain, fighter.yaw)
+		end
+	end
+
+	-- pushing against a pillar: hop and try the other side
+	if way and not swinging and (position - brain.lastPlace).Magnitude < 0.6 then
+		brain.stuckSince = brain.stuckSince or now
+		if now - (brain.stuckSince :: number) > 0.6 then
+			brain.stuckSince = nil
+			brain.side = -brain.side
+			brain.sideUntil = now + 1.5
+			jump(fighter)
+		end
+	else
+		brain.stuckSince = nil
+	end
+	brain.lastPlace = position
+end
+
+-- Somebody starts to swing. Everybody it could hit decides now what to do, and does it after their reaction time.
+local function onSwung(attacker: Fighter, def: Types.AttackDef, activeAt: number)
+	local own = brains[attacker]
+	if own then
+		own.moveScale = def.moveScale
+	end
+	local now = workspace:GetServerTimeNow()
+	local from = attacker.root.Position
+	local look = Vector3.new(-math.sin(attacker.yaw), 0, -math.cos(attacker.yaw))
+	for fighter, brain in brains do
+		if fighter ~= attacker and fighter.alive then
+			local offset = flat(fighter.root.Position - from)
+			if offset.Magnitude < def.range + 4 and (def.motion == "Spin" or unit(offset):Dot(look) > 0.3) then
+				local at = now + brain.skill.reaction * rng:NextNumber(0.8, 1.25)
+				local over = activeAt + def.active
+				if at >= over then
+					continue -- too fast for this one
+				end
+				local roll = rng:NextNumber()
+				if roll < brain.skill.block then
+					brain.guardFrom = attacker
+					brain.blockAt = at
+					brain.blockUntil = over + rng:NextNumber(0.08, 0.3)
+				elseif roll < brain.skill.block + 0.15 then
+					brain.guardFrom = attacker
+					brain.dodgeAt = at
+				end
+			end
+		end
+	end
+end
+
+local function wake(fighter: Fighter)
+	if fighter.player then
+		return
+	end
+	local root = fighter.root
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "BotAim"
+	anchor.Parent = root
+	-- turns the body smoothly to where the bot aims; walking alone would turn it to where it goes
+	local align = Instance.new("AlignOrientation")
+	align.Name = "BotAim"
+	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	align.Attachment0 = anchor
+	align.MaxTorque = 1e7
+	align.MaxAngularVelocity = 25
+	align.Responsiveness = 45
+	align.CFrame = CFrame.Angles(0, fighter.yaw, 0)
+	align.Parent = root
+	fighter.humanoid.AutoRotate = false
+	pcall(function()
+		root:SetNetworkOwner(nil) -- keep the simulation here, whoever comes near
+	end)
+	local now = workspace:GetServerTimeNow()
+	brains[fighter] = {
+		fighter = fighter,
+		skill = SKILLS[rng:NextInteger(1, #SKILLS)],
+		face = align,
+		nextThought = now + rng:NextNumber(0, THINK),
+		target = nil,
+		retargetAt = 0,
+		attackAt = now + rng:NextNumber(0.3, 1),
+		releaseAt = nil,
+		blockAt = nil,
+		blockUntil = 0,
+		guardFrom = nil,
+		dodgeAt = nil,
+		side = if rng:NextNumber() < 0.5 then 1 else -1,
+		sideUntil = 0,
+		moveScale = 1,
+		lastPlace = root.Position,
+		stuckSince = nil,
+		runningSince = nil,
+		leapUntil = 0,
+		shunned = {},
+	}
+end
+
+function BotService.init()
+	FighterService.Added:Connect(wake)
+	FighterService.Removed:Connect(function(fighter: Fighter)
+		brains[fighter] = nil
+	end)
+	CombatService.Swung:Connect(onSwung)
+	DamageService.Damaged:Connect(function(victim: Fighter, from: Fighter?)
+		local brain = brains[victim]
+		if brain and from and from.alive and rng:NextNumber() < 0.5 then
+			brain.target = from
+			brain.retargetAt = workspace:GetServerTimeNow() + 2.5
+		end
+	end)
+end
+
+function BotService.start()
+	task.spawn(prepareTemplate)
+	RunService.Heartbeat:Connect(function()
+		local now = workspace:GetServerTimeNow()
+		for fighter, brain in brains do
+			if not fighter.alive then
+				-- let go of the body, so that it can fall over
+				if brain.face then
+					brain.face.Enabled = false
+				end
+				brains[fighter] = nil
+			elseif
+				now >= brain.nextThought
+				-- what was decided earlier happens on time, not at the next thought
+				or (brain.blockAt and now >= brain.blockAt)
+				or (brain.dodgeAt and now >= brain.dodgeAt)
+				or (brain.releaseAt and now >= brain.releaseAt)
+			then
+				brain.nextThought = now + THINK * rng:NextNumber(0.85, 1.2)
+				think(brain, now)
+			end
+		end
+	end)
 end
 
 return BotService
