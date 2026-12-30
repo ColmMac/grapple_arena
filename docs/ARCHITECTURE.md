@@ -181,6 +181,22 @@ Capture the flag is played on a bigger map: `flagIslands` in `Main.json` adds an
 
 `arches` and `perches` are parts of `Static` (looks) and `Collision` (ground). Bots reach and leave a perch by hook, and jump off it if that does not work.
 
+### Maps, and the city
+
+The main game has two maps, listed in `src/shared/MapConfig.luau`. The attribute `Map` of `workspace` says which one a server has: `Islands`, `City`, or `Random` (as built) to pick one when it starts. Duels have their own arena, and the tutorial is always on the islands. `src/server/MapSetup.luau` decides this before anything reads a layout, moves the model from `ServerStorage` to `workspace.Arena` and sets the light. A map stays for as long as the server runs: all code reads its layout once.
+
+`Layouts/City.json` has the same form as `Main.json`, without what a city has no use for, and with these besides:
+
+| Field | What it is | Who needs it |
+|---|---|---|
+| `boxes` | everything solid | `ArenaFallback`, to play without the model |
+| `ledges` | edges of the quays | `Util/Ledges`: the hook of somebody who falls finds them |
+| `roofs` | flat places above the street | bots, to pull themselves up |
+| `streets` | a map of the ground in squares | `Util/StreetMap`: how bots walk round houses |
+| `flags` | where the flags stand | `ModeService` |
+
+Walls and floors are plain parts with Roblox's materials, seen and solid at once. The meshes on them have no body. `MapController` makes rain, steam, flicker and beacons on each client, and keeps only the nearest 40 lights on. The model marks the places with the attribute `Life`. Districts and routes: [CITY_ROUTES.md](CITY_ROUTES.md).
+
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
 
 Moving platforms are pure functions of server time (`Util/ArenaMotion`). Each client moves its own copy smoothly and sets `AssemblyLinearVelocity` so riders are carried; the server does the same more coarsely.

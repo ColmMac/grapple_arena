@@ -20,6 +20,8 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 | Team modes with bots: is it clear which team you are on, does the hill move too often, is the flag carrier too slow or too fast | `mode TDM`, `mode KOTH`, `mode CTF`, then `skip` until it starts; `mode random` undoes it |
 | Tutorial: are the texts clear, are the steps in a good order, are the bots easy enough, is it too long | Press Play in Studio with a fresh save, or `tutorial` and then Play; `tutorial off` switches it off |
 | Tutorial on its own server: the way there and back | Published place, a new account |
+| Blackwater, the city: is it bright enough to see people, is there too much or too little rain, do the routes feel good | `lune run tools/map_place City`, open `build/GrappleCity.rbxl`; routes in [CITY_ROUTES.md](CITY_ROUTES.md) |
+| Blackwater on a phone: frame rate, and how long the shapes take to appear | Private publish; `MeshSeconds` on workspace |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |
@@ -31,7 +33,9 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 
 - Duels (1v1, 2v2, 3v3): a small symmetrical arena, rounds without respawn, first to 3; queue across servers with teleport, parties, rematch, rating
 - Uploading the sounds (by hand, `tools/audio/upload.md`)
-- Emotes, victory poses, a second arena
+- Emotes, victory poses
+- A vote for the next map, or a change of map between matches: a server keeps its map for now
+- A sound of rain for the city
 
 ## Known bugs
 
