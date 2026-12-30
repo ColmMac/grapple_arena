@@ -3,6 +3,7 @@
 	Entry point of the interface. Starts the parts and decides, from what the server says about the match, which screen is on
 	top (Flow.luau has the rule). Everything else is in the modules beside this one; docs/UI.md is the map.
 ]]
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
@@ -130,6 +131,7 @@ end
 
 function UIController.start()
 	hideRobloxUi()
+	GuiService.AutoSelectGuiEnabled = false -- the Select button opens our menu; Router chooses what is selected
 	State.on("Match", function()
 		decide()
 		applyVisibility()

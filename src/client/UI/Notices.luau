@@ -316,6 +316,7 @@ local function bigWord(text: string, color: Color3)
 		})
 		local label = Kit.heading(frame, "", 100, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
 		Kit.outline(label, if compact then 3 else 5, 0.15)
+		frame.Visible = not Router.isOpen()
 		count = { frame = frame, label = label }
 	end
 	local shown = count
@@ -398,12 +399,29 @@ function Notices.init()
 			end
 		end
 	end)
-	-- what is on screen was laid out for the old size
-	Root.Changed:Connect(function()
+	local function redraw()
 		local now = showing
 		if now then
 			now.frame:Destroy()
 			now.frame = draw(now.item)
+		end
+	end
+	Root.Changed:Connect(redraw) -- it was laid out for the old size
+	-- a banner shrinks to a line when a menu opens, and nothing else may cover the buttons
+	local open = false
+	Router.Changed:Connect(function()
+		if Router.isOpen() == open then
+			return
+		end
+		open = Router.isOpen()
+		redraw()
+		if count then
+			count.frame.Visible = not open
+		end
+		if open and callout then
+			task.cancel(callout.thread)
+			callout.frame:Destroy()
+			callout = nil
 		end
 	end)
 end

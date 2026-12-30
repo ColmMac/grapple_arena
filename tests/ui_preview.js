@@ -20,7 +20,7 @@ if (!browser) { console.log('No headless Chromium found; open build/ui/*.html in
   const child = spawn(browser, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--allow-file-access-from-files', '--hide-scrollbars', 'about:blank']);
   const address = await new Promise((done, fail) => {
     child.stderr.on('data', (text) => { const m = /ws:\/\/\S+/.exec(text); if (m) done(m[0]); });
-    child.on('exit', () => fail(new Error('the browser did not start')));
+    child.once('exit', () => fail(new Error('the browser did not start')));
   });
   const socket = new WebSocket(address);
   await new Promise((done) => (socket.onopen = done));
@@ -51,6 +51,10 @@ if (!browser) { console.log('No headless Chromium found; open build/ui/*.html in
     }
   };
   await Promise.all([1, 2, 3, 4].map(shoot));
-  await call('Browser.close');
-  setTimeout(() => { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); process.exit(0); }, 300);
+  const gone = new Promise((done) => child.once('exit', done));
+  call('Browser.close');
+  await gone;
+  // Windows lets go of the files a moment after the program has ended; a folder left in the temp folder does no harm
+  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
+  process.exit(0);
 })();
