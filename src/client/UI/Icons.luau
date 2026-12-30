@@ -166,6 +166,24 @@ local SHAPES: { [string]: { Shape } } = {
 		{ x = 15.6, y = 8.4, w = 2.8, h = 10.4, rot = -45, r = 1 },
 		{ x = 15.6, y = 15.6, w = 2.8, h = 10.4, rot = 45, r = 1 },
 	},
+	Heavy = { -- a blow that lands
+		{ x = 12, y = 5, w = 7, h = 12, r = 1 },
+		{ x = 12, y = 12, w = 9.9, h = 9.9, rot = 45, r = 1 },
+		{ x = 4.4, y = 17, w = 2.8, h = 8, rot = 50, r = 1, dark = 0.2 },
+		{ x = 19.6, y = 17, w = 2.8, h = 8, rot = -50, r = 1, dark = 0.2 },
+		{ x = 12, y = 22, w = 2.8, h = 4.4, r = 1, dark = 0.2 },
+	},
+	Jump = {
+		{ x = 12, y = 10.4, w = 3, h = 15, r = 1 },
+		{ x = 8.6, y = 6.8, w = 3, h = 11, rot = 45, r = 1 },
+		{ x = 15.4, y = 6.8, w = 3, h = 11, rot = -45, r = 1 },
+		{ x = 12, y = 21.4, w = 15, h = 2.6, r = 1, dark = 0.3 },
+	},
+	Aim = { -- where a held attack goes
+		{ x = 7, y = 12, w = 13, h = 3, r = 1 },
+		{ x = 17, y = 8.6, w = 3, h = 11, rot = -45, r = 1 },
+		{ x = 17, y = 15.4, w = 3, h = 11, rot = 45, r = 1 },
+	},
 	Shield = {
 		{ x = 12, y = 6.6, w = 16, h = 8, r = 1.4 },
 		{ x = 12, y = 12.4, w = 11.4, h = 11.4, rot = 45, r = 1.6 },
@@ -290,6 +308,20 @@ function Icons.tint(icon: Instance, color: Color3)
 				if stroke then
 					stroke.Color = shade(color, dark)
 				end
+			end
+		end
+	end
+end
+
+-- transparency: 0 solid, 1 invisible
+function Icons.fade(icon: Instance, transparency: number)
+	for _, part in icon:GetDescendants() do
+		if part:IsA("Frame") and part:GetAttribute("Dark") ~= nil then
+			local stroke = part:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				stroke.Transparency = transparency
+			else
+				part.BackgroundTransparency = transparency
 			end
 		end
 	end

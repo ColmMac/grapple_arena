@@ -273,7 +273,9 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 				if row.kind == "Slider" then
 					local _, set = Kit.slider(line, {
 						min = row.min or 0,
-						max = row.max or 1,
+						max = if row.name == "TouchScale"
+							then math.min(row.max or 1, math.floor(Layout.touchLimit(canvas) * 20) / 20) -- more has no effect on this screen
+							else row.max or 1,
 						step = row.step or 0.1,
 						value = value,
 						format = row.format or tostring,

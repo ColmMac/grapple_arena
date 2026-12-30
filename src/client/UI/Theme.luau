@@ -41,7 +41,8 @@ Theme.Font = {
 Theme.Time = { Quick = 0.12, Normal = 0.2, Slow = 0.3 }
 
 -- Drawing order of the layers
-Theme.Order = { Backdrop = 5, Hud = 10, Screens = 20, Notices = 30 }
+-- (Touch: the buttons for thumbs; TouchEdit: the same while the player moves them about, above everything)
+Theme.Order = { Backdrop = 5, Touch = 5, Hud = 10, Screens = 20, Notices = 30, TouchEdit = 40 }
 
 -- Fewer moving things: the player's own setting, or the one of their device
 function Theme.calm(): boolean

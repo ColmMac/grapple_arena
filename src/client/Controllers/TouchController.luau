@@ -6,6 +6,8 @@
 	Every finger is followed by its own InputObject from the moment it touches down, and keeps the job it started with. So a thumb
 	that slides off a button does not turn the camera, and any number of buttons can be held while walking and looking.
 	The buttons are plain frames that take no input themselves; one place decides what a touch means.
+
+	How they look comes from the interface: UI/Kit draws the same dials as on a computer, UI/Icons the pictures.
 ]]
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -13,28 +15,37 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Net = require(ReplicatedStorage:WaitForChild("Shared").Net)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
 local Intents = require(script.Parent.Parent.Intents)
 local TouchLayout = require(script.Parent.Animation.TouchLayout)
 local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
 local MovementController = require(script.Parent.MovementController)
+local UI = script.Parent.Parent.UI
+local Format = require(UI.Format)
+local Icons = require(UI.Icons)
+local Kit = require(UI.Kit)
+local Layout = require(UI.Layout)
+local Root = require(UI.Root)
+local Theme = require(UI.Theme)
 
 local TouchController = {}
 
 local player = Players.LocalPlayer
 
-local INK = Color3.fromRGB(18, 20, 30)
-local LIGHT = Color3.fromRGB(245, 246, 250)
-local ACCENTS: { [string]: Color3 } = {
-	Attack = Color3.fromRGB(255, 176, 72),
-	Heavy = Color3.fromRGB(255, 104, 88),
-	Special = Color3.fromRGB(186, 130, 255),
-	Block = Color3.fromRGB(110, 178, 255),
-	Dash = Color3.fromRGB(92, 240, 200),
-	Jump = Color3.fromRGB(245, 246, 250),
+local Color = Theme.Color
+local LOOKS: { [string]: { icon: string, color: Color3 } } = {
+	Attack = { icon = "Weapons", color = Color.Gold }, -- shows the weapon as soon as there is one
+	Heavy = { icon = "Heavy", color = Color.GoldDeep },
+	Special = { icon = "Special:Greatsword", color = Color.Gold }, -- takes the picture and colour of the weapon
+	Block = { icon = "Shield", color = Color.Guard },
+	Dash = { icon = "Dash", color = Color.Cream },
+	Jump = { icon = "Jump", color = Color.Cream },
 }
+local FACE = 100 -- buttons are drawn this large, and a UIScale brings them to size
 local COOLDOWNS: { [string]: boolean } = { Special = true, Dash = true }
 local DRAGS: { [string]: boolean } = { Attack = true, Heavy = true }
 local DRAG_START = 0.2 -- of the button's size, before a moved finger counts as a direction
@@ -42,14 +53,10 @@ local STICK_DEAD = 0.12
 
 type Button = {
 	name: string,
-	frame: Frame,
-	disc: Frame,
-	ring: UIStroke,
+	frame: Frame, -- place and size on the screen
 	scale: UIScale,
+	dial: Kit.Dial,
 	arrow: Frame,
-	sweep: Frame?,
-	halves: { UIGradient },
-	count: TextLabel?,
 	pressed: number, -- 0 to 1, eased
 }
 type Finger = { job: string, start: Vector2, at: Vector2, angle: number? }
@@ -58,7 +65,9 @@ local gui: ScreenGui
 local area: Frame
 local stickBase: Frame
 local stickKnob: Frame
-local panel: Frame
+local stickRim: UIStroke
+local knobRim: UIStroke
+local panel: Frame? -- the bar with Reset and Done
 local buttons: { [string]: Button } = {}
 local layout: TouchLayout.Layout = TouchLayout.compute(812, 375, 1)
 local fingers: { [InputObject]: Finger } = {}
@@ -66,234 +75,104 @@ local editing = false
 local shown = false
 
 -- Drawing -----------------------------------------------------------------------------------------
-local function round(parent: Instance)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = parent
-end
-
-local function block(parent: Instance, x: number, y: number, width: number, height: number, turn: number, color: Color3?): Frame
-	local bar = Instance.new("Frame")
-	bar.AnchorPoint = Vector2.new(0.5, 0.5)
-	bar.Position = UDim2.fromScale(x, y)
-	bar.Size = UDim2.fromScale(width, height)
-	bar.Rotation = turn
-	bar.BackgroundColor3 = color or LIGHT
-	bar.BorderSizePixel = 0
-	bar.Parent = parent
-	round(bar)
-	return bar
-end
-
-local function group(parent: Instance, x: number, y: number, size: number, turn: number): Frame
-	local holder = Instance.new("Frame")
-	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	holder.Position = UDim2.fromScale(x, y)
-	holder.Size = UDim2.fromScale(size, size)
-	holder.Rotation = turn
-	holder.BackgroundTransparency = 1
-	holder.Parent = parent
-	return holder
-end
-
--- A ">" turned by `turn` degrees
-local function chevron(parent: Instance, x: number, y: number, size: number, turn: number)
-	local holder = group(parent, x, y, size, turn)
-	block(holder, 0.5, 0.31, 0.62, 0.17, 45)
-	block(holder, 0.5, 0.69, 0.62, 0.17, -45)
-end
-
-local ICONS: { [string]: (Frame, Color3) -> () } = {
-	Attack = function(at, color)
-		block(at, 0.57, 0.43, 0.52, 0.09, -45)
-		block(at, 0.38, 0.62, 0.27, 0.08, 45, color)
-		block(at, 0.31, 0.69, 0.16, 0.08, -45)
-	end,
-	Heavy = function(at, color)
-		block(at, 0.47, 0.53, 0.58, 0.09, -45)
-		local head = block(at, 0.65, 0.35, 0.36, 0.22, 45, color)
-		local corner = head:FindFirstChildOfClass("UICorner")
-		if corner then
-			corner.CornerRadius = UDim.new(0.25, 0)
-		end
-	end,
-	Block = function(at, color)
-		local shield = block(at, 0.5, 0.49, 0.4, 0.48, 0, color)
-		local corner = shield:FindFirstChildOfClass("UICorner")
-		if corner then
-			corner.CornerRadius = UDim.new(0.32, 0)
-		end
-		block(at, 0.5, 0.49, 0.06, 0.34, 0, INK)
-		block(at, 0.5, 0.43, 0.26, 0.06, 0, INK)
-	end,
-	Dash = function(at)
-		chevron(at, 0.37, 0.5, 0.42, 0)
-		chevron(at, 0.61, 0.5, 0.42, 0)
-	end,
-	Jump = function(at)
-		chevron(at, 0.5, 0.4, 0.46, -90)
-		block(at, 0.5, 0.58, 0.08, 0.32, 0)
-	end,
-	Special = function(at, color)
-		block(at, 0.5, 0.5, 0.6, 0.08, 0)
-		block(at, 0.5, 0.5, 0.6, 0.08, 90)
-		block(at, 0.5, 0.5, 0.38, 0.08, 45, color)
-		block(at, 0.5, 0.5, 0.38, 0.08, -45, color)
-		block(at, 0.5, 0.5, 0.17, 0.17, 45)
-	end,
-}
-
---[[
-	The dark part of a cooldown shrinks clockwise. A disc cannot be cut into a pie slice directly, so it is made from two
-	halves: each shows a full disc through a window, and a hard-edged gradient hides everything on one side of a turning line.
-]]
-local function sweepOf(parent: Frame): (Frame, { UIGradient })
-	local holder = group(parent, 0.5, 0.5, 1, 0)
-	holder.Name = "Cooldown"
-	holder.ZIndex = 3
-	holder.Visible = false
-	local halves: { UIGradient } = {}
-	for i = 0, 1 do
-		local window = Instance.new("Frame")
-		window.Position = UDim2.fromScale(0.5 - i * 0.5, 0) -- the right half first
-		window.Size = UDim2.fromScale(0.5, 1)
-		window.BackgroundTransparency = 1
-		window.ClipsDescendants = true
-		window.Parent = holder
-		local disc = Instance.new("Frame")
-		disc.Position = UDim2.fromScale(i - 1, 0)
-		disc.Size = UDim2.fromScale(2, 1)
-		disc.BackgroundColor3 = INK
-		disc.BackgroundTransparency = 0.2
-		disc.BorderSizePixel = 0
-		disc.Parent = window
-		round(disc)
-		local gradient = Instance.new("UIGradient")
-		gradient.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.499, 1),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		gradient.Parent = disc
-		halves[i + 1] = gradient
-	end
-	return holder, halves
-end
+local MIDDLE = { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }
 
 local function makeButton(name: string): Button
-	local color = ACCENTS[name]
-	local frame = group(area, 0, 0, 0, 0)
-	frame.Name = name
-	local scale = Instance.new("UIScale")
-	scale.Parent = frame
-
-	local disc = Instance.new("Frame")
-	disc.Name = "Disc"
-	disc.Size = UDim2.fromScale(1, 1)
-	disc.BackgroundColor3 = INK
-	disc.BorderSizePixel = 0
-	disc.Parent = frame
-	round(disc)
-	local ring = Instance.new("UIStroke")
-	ring.Color = color
-	ring.Thickness = if name == "Attack" then 3 else 2
-	ring.Parent = disc
-	local icon = group(frame, 0.5, 0.5, 1, 0)
-	icon.Name = "Icon"
-	icon.ZIndex = 2
-	ICONS[name](icon, color)
+	local look = LOOKS[name]
+	local frame = Kit.frame(area, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5) })
+	local face = Kit.frame(frame, MIDDLE)
+	face.Name = "Face"
+	face.Size = UDim2.fromOffset(FACE, FACE)
+	local scale = Kit.new("UIScale", {}, face) :: UIScale
+	local dial = Kit.dial(face, FACE, look.icon, look.color, MIDDLE, true)
 
 	-- points where the finger drags, from the rim outwards
-	local arrow = group(frame, 0.5, 0.5, 1, 0)
+	local arrow = Kit.frame(face, MIDDLE)
 	arrow.Name = "Arrow"
+	arrow.Size = UDim2.fromScale(1, 1)
 	arrow.Visible = false
 	arrow.ZIndex = 4
-	block(arrow, 1.12, 0.5, 0.4, 0.07, 0, color)
-	chevron(arrow, 1.3, 0.5, 0.3, 0)
+	Icons.make(arrow, "Aim", 48, look.color, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1.28, 0.5) })
 
-	local button: Button = {
-		name = name,
-		frame = frame,
-		disc = disc,
-		ring = ring,
-		scale = scale,
-		arrow = arrow,
-		sweep = nil,
-		halves = {},
-		count = nil,
-		pressed = 0,
-	}
-	if COOLDOWNS[name] then
-		button.sweep, button.halves = sweepOf(frame)
-		local count = Instance.new("TextLabel")
-		count.Size = UDim2.fromScale(1, 1)
-		count.BackgroundTransparency = 1
-		count.Font = Enum.Font.GothamBold
-		count.TextColor3 = LIGHT
-		count.TextScaled = true
-		count.Text = ""
-		count.ZIndex = 5
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop, pad.PaddingBottom = UDim.new(0.3, 0), UDim.new(0.3, 0)
-		pad.Parent = count
-		count.Parent = button.sweep
-		button.count = count
-	end
-	return button
+	return { name = name, frame = frame, scale = scale, dial = dial, arrow = arrow, pressed = 0 }
 end
 
-local function makePanel(): Frame
-	local bar = Instance.new("Frame")
-	bar.Name = "Edit"
-	bar.AnchorPoint = Vector2.new(0.5, 0)
-	bar.Position = UDim2.new(0.5, 0, 0, 12)
-	bar.Size = UDim2.fromOffset(300, 84)
-	bar.BackgroundColor3 = INK
-	bar.BackgroundTransparency = 0.1
-	bar.Visible = false
-	bar.Active = true
-	bar.ZIndex = 20
-	bar.Parent = area
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = bar
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, 0, 0, 30)
-	label.Position = UDim2.fromOffset(0, 6)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 15
-	label.TextColor3 = LIGHT
-	label.Text = "Drag the buttons where you want them"
-	label.ZIndex = 21
-	label.Parent = bar
-	for i, text in { "Reset", "Done" } do
-		local button = Instance.new("TextButton")
-		button.Name = text
-		button.Position = UDim2.fromOffset(12 + (i - 1) * 142, 38)
-		button.Size = UDim2.fromOffset(134, 36)
-		button.BackgroundColor3 = if text == "Done" then ACCENTS.Attack else Color3.fromRGB(58, 62, 80)
-		button.TextColor3 = if text == "Done" then INK else LIGHT
-		button.Font = Enum.Font.GothamBold
-		button.TextSize = 15
-		button.Text = text
-		button.ZIndex = 21
-		button.Parent = bar
-		local edge = Instance.new("UICorner")
-		edge.CornerRadius = UDim.new(0, 8)
-		edge.Parent = button
-		button.Activated:Connect(function()
-			if text == "Done" then
-				TouchController.editLayout(false)
-			else
-				local settings = table.clone(State.get("Settings"))
-				settings.TouchLayout = {}
-				State.set("Settings", settings)
-			end
-		end)
+local function showWeapon()
+	local def = (WeaponConfig.Weapons :: any)[State.get("Weapon")]
+	if def then
+		buttons.Attack.dial.setIcon(def.id, LOOKS.Attack.color)
+		buttons.Special.dial.setIcon("Special:" .. def.id, def.color)
 	end
-	return bar
+end
+
+local function makeStick()
+	stickBase = Kit.frame(area, { Name = "Stick", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color.Ink })
+	Kit.round(stickBase)
+	stickRim = Kit.stroke(stickBase, Color.Cream, 2)
+	stickKnob = Kit.frame(stickBase, MIDDLE)
+	stickKnob.Name = "Knob"
+	stickKnob.BackgroundColor3 = Color.Bright
+	stickKnob.Size = UDim2.fromScale(0.42, 0.42)
+	Kit.round(stickKnob)
+	knobRim = Kit.stroke(stickKnob, Color.Cream, 2)
+	Kit.diamond(stickKnob, 0, Color.Cream, { Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.26, 0.26) })
+end
+
+-- The bar for moving the buttons about. In units like the rest of the interface, so it is as large as the menus are.
+local function showPanel()
+	if panel then
+		panel:Destroy()
+		panel = nil
+	end
+	if not editing then
+		return
+	end
+	local canvas = Root.canvas()
+	local compact = canvas.compact
+	local gap = if compact then 8 else 12
+	local textSize = if compact then 14 else 20
+	local textWidth = if compact then 128 else 190
+	local buttonWidth = if compact then 84 else 128
+	local tall = math.max(canvas.target, if compact then 44 else 56)
+	local width = gap * 5 + textWidth + buttonWidth * 2
+	-- in the middle, unless Roblox's own buttons at the top left are in the way
+	local x = math.max(canvas.width / 2 - width / 2, canvas.barLeft + 8)
+	local holder = Kit.frame(area, { Name = "Edit", Size = UDim2.fromScale(1 / canvas.scale, 1 / canvas.scale), ZIndex = 20 })
+	Kit.new("UIScale", { Scale = canvas.scale }, holder)
+	local bar = Kit.panel(holder, {
+		Name = "Bar",
+		Position = UDim2.fromOffset(math.max(math.min(x, canvas.width - 8 - width), 0), 8),
+		Size = UDim2.fromOffset(width, tall + gap * 2),
+		Active = true, -- a finger on it does not take hold of a button behind it
+	}, { radius = if compact then 14 else 18 })
+	Kit.text(bar, "Drag the buttons where you want them", textSize, {
+		Position = UDim2.fromOffset(gap * 2, 0),
+		Size = UDim2.new(0, textWidth, 1, 0),
+		TextWrapped = true,
+		FontFace = Theme.Font.Strong,
+	})
+	local function button(index: number, text: string, style: Kit.ButtonStyle, onActivate: () -> ())
+		Kit.button(bar, {
+			text = text,
+			style = style,
+			textSize = if compact then 17 else 24,
+			radius = if compact then 10 else 14,
+			onActivate = onActivate,
+			props = {
+				Position = UDim2.fromOffset(gap * 3 + textWidth + (index - 1) * (buttonWidth + gap), gap),
+				Size = UDim2.fromOffset(buttonWidth, tall),
+			},
+		})
+	end
+	button(1, "Reset", "Secondary", function()
+		local settings = table.clone(State.get("Settings"))
+		settings.TouchLayout = {}
+		State.set("Settings", settings)
+	end)
+	button(2, "Done", "Primary", function()
+		TouchController.editLayout(false)
+	end)
+	panel = holder
 end
 
 -- Layout ------------------------------------------------------------------------------------------
@@ -312,23 +191,23 @@ local function arrange()
 	if size.X < 50 or size.Y < 50 then
 		return
 	end
-	layout = TouchLayout.compute(size.X, size.Y, State.setting("TouchScale"), State.setting("TouchLayout"))
+	-- not so large that they cover the standings or the news
+	local scale = math.min(State.setting("TouchScale"), Layout.touchLimit(Layout.canvas(size.X, size.Y, true, 0, 0)))
+	layout = TouchLayout.compute(size.X, size.Y, scale, State.setting("TouchLayout"))
 	for name, button in buttons do
 		put(button.frame, layout.buttons[name])
 	end
 	restStick()
-	local opacity = math.clamp(State.setting("TouchOpacity"), 0.15, 1)
-	for _, button in buttons do
-		button.disc.BackgroundTransparency = 1 - 0.6 * opacity
-		button.ring.Transparency = 1 - opacity
-		for _, item in (button.frame:FindFirstChild("Icon") :: Frame):GetDescendants() do
-			if item:IsA("Frame") and item:FindFirstChildOfClass("UICorner") then
-				item.BackgroundTransparency = 1 - opacity
-			end
-		end
+	-- a little stronger than the number says: icons are made of overlapping shapes, which show when they are see-through
+	local opacity = math.min(math.clamp(State.setting("TouchOpacity"), 0.15, 1) * 1.2, 1)
+	for name, button in buttons do
+		button.scale.Scale = layout.buttons[name].size / FACE * (1 - 0.1 * button.pressed)
+		button.dial.setOpacity(opacity)
 	end
-	stickBase.BackgroundTransparency = 1 - 0.35 * opacity
+	stickBase.BackgroundTransparency = 1 - 0.4 * opacity
+	stickRim.Transparency = 1 - 0.45 * opacity
 	stickKnob.BackgroundTransparency = 1 - 0.8 * opacity
+	knobRim.Transparency = 1 - opacity
 end
 
 -- Fingers -----------------------------------------------------------------------------------------
@@ -550,21 +429,16 @@ local function update(dt: number)
 		if button.pressed ~= target then
 			local eased = button.pressed + (target - button.pressed) * (1 - math.exp(-28 * dt))
 			button.pressed = if math.abs(eased - target) < 0.01 then target else eased
-			button.scale.Scale = 1 - 0.1 * button.pressed
-			button.disc.BackgroundColor3 = INK:Lerp(ACCENTS[name], 0.55 * button.pressed)
+			button.scale.Scale = layout.buttons[name].size / FACE * (1 - 0.1 * button.pressed)
+			button.dial.setPressed(button.pressed)
+			button.frame.ZIndex = if button.pressed > 0 then 2 else 1 -- its arrow points across the neighbours
 		end
-		local sweep, count = button.sweep, button.count
-		if sweep and count then
+		if COOLDOWNS[name] then
 			local share, left = cooldown(name, now)
-			sweep.Visible = share > 0
+			button.dial.setReady(share <= 0)
 			if share > 0 then
-				local turned = (1 - share) * 360
-				button.halves[1].Rotation = math.min(turned, 180)
-				button.halves[2].Rotation = math.max(turned, 180)
-				local text = if left >= 1 then tostring(math.ceil(left)) else ""
-				if count.Text ~= text then
-					count.Text = text
-				end
+				button.dial.setShare(1 - share)
+				button.dial.setText(Format.cooldown(left))
 			end
 		end
 	end
@@ -577,7 +451,9 @@ function TouchController.editLayout(on: boolean)
 	end
 	dropAll()
 	editing = on
-	panel.Visible = on
+	-- while editing, above the match display and its messages: every button can be seen and the bar can be tapped
+	gui.DisplayOrder = if on then Theme.Order.TouchEdit else Theme.Order.Touch
+	showPanel()
 	State.set("EditingTouch", on) -- so the settings screen can come back when the player is done
 	refresh()
 	arrange()
@@ -594,7 +470,7 @@ function TouchController.init()
 	gui.Name = "TouchControls"
 	gui.ResetOnSpawn = false
 	gui.Enabled = false
-	gui.DisplayOrder = 5
+	gui.DisplayOrder = Theme.Order.Touch
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets -- clear of notches and rounded corners
 	area = Instance.new("Frame")
@@ -603,29 +479,18 @@ function TouchController.init()
 	area.BackgroundTransparency = 1
 	area.Parent = gui
 
-	stickBase = Instance.new("Frame")
-	stickBase.Name = "Stick"
-	stickBase.AnchorPoint = Vector2.new(0.5, 0.5)
-	stickBase.BackgroundColor3 = INK
-	stickBase.Parent = area
-	round(stickBase)
-	local rim = Instance.new("UIStroke")
-	rim.Color = LIGHT
-	rim.Transparency = 0.6
-	rim.Thickness = 2
-	rim.Parent = stickBase
-	stickKnob = block(stickBase, 0.5, 0.5, 0.42, 0.42, 0)
-
+	makeStick()
 	for _, name in TouchLayout.ORDER do
 		buttons[name] = makeButton(name)
 	end
-	panel = makePanel()
 	task.spawn(function()
 		gui.Parent = player:WaitForChild("PlayerGui")
 	end)
 
 	area:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
 	State.on("Settings", arrange)
+	State.on("Weapon", showWeapon)
+	Root.Changed:Connect(showPanel)
 	for _, key in { "Device", "Fighting", "MenuOpen" } do
 		State.on(key, refresh)
 	end
