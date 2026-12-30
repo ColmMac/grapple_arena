@@ -44,6 +44,8 @@ local STYLES: { [string]: Style } = {
 	Spear = { stand = 0.85, strings = { 1, 2, 2 }, rest = 0.9, heavy = 0.2, dashIn = 0.02, dashOut = 0.2, dodge = 0.16 },
 	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 0.7, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
 }
+local GUARD_UP = 0.6 -- times a bot's `block`: chance per thought to raise the guard while waiting within reach
+local HOP = 0.3 -- seconds before a shock ring that a jump over it has to begin
 local MAX_HUNTERS = 2 -- bots that may be after the same fighter at a time
 local NEWCOMER = 8 -- seconds after spawning in which only one of them may be after a person
 local DASH = MOVEMENT.DashSpeed * MOVEMENT.DashTime -- studs
@@ -94,6 +96,7 @@ type Brain = {
 	string: number, -- light attacks left in this string
 	restUntil: number, -- keeps out of reach until then, unless somebody leaves themselves open
 	leaveAt: number?, -- dashes away then
+	hopAt: number?, -- jumps over a shock ring then
 	releaseAt: number?, -- lets a held heavy attack go
 	blockAt: number?,
 	blockUntil: number,
@@ -664,6 +667,14 @@ local function think(brain: Brain, now: number)
 			end
 		end
 	end
+	if brain.hopAt and now >= brain.hopAt then
+		brain.hopAt = nil
+		if fighter.state == "Idle" or fighter.state == "Blocking" then
+			CombatService.block(fighter, false)
+			brain.blockUntil = 0
+			jump(fighter)
+		end
+	end
 	if brain.leaveAt and now >= brain.leaveAt then
 		brain.leaveAt = nil
 		if target and dashAway(brain, position, turned(unit(flat(position - target.root.Position)), brain.side * 0.5)) then
@@ -698,11 +709,21 @@ local function think(brain: Brain, now: number)
 	local offset = flat(place - position)
 	local distance = offset.Magnitude
 	-- a raised weapon close by: sometimes the arms go up before anything has happened
-	if target.state == "Windup" and fighter.state == "Idle" and not brain.blockAt and distance < 11 then
-		if rng:NextNumber() < skill.block * (if now < brain.restUntil then 0.6 else 0.3) then
+	if fighter.state == "Idle" and not brain.blockAt and distance < 11 then
+		if target.state == "Windup" and rng:NextNumber() < skill.block * 0.4 then
 			brain.guardFrom = target
 			brain.blockAt = now + skill.reaction * 0.4
 			brain.blockUntil = now + rng:NextNumber(0.5, 0.9)
+		elseif
+			-- most swings are too quick to answer, so whoever has to wait in reach of one waits behind their guard
+			now < brain.restUntil
+			and fighter.guard > 45
+			and distance < WeaponConfig.Weapons[target.weapon].light.range + 2.5
+			and rng:NextNumber() < skill.block * GUARD_UP
+		then
+			brain.guardFrom = target
+			brain.blockAt = now
+			brain.blockUntil = math.min(now + rng:NextNumber(0.4, 1), brain.restUntil)
 		end
 	end
 	local zone = zoneAt(position)
@@ -836,9 +857,18 @@ local function onSwung(attacker: Fighter, def: Types.AttackDef, activeAt: number
 	local now = workspace:GetServerTimeNow()
 	local from = attacker.root.Position
 	local look = Vector3.new(-math.sin(attacker.yaw), 0, -math.cos(attacker.yaw))
+	local shock = (def :: any).shock -- specials only
 	for fighter, brain in brains do
 		if fighter ~= attacker and fighter.alive then
 			local offset = flat(fighter.root.Position - from)
+			if shock and offset.Magnitude < shock.radius + 3 and offset.Magnitude > def.range then
+				-- out of the blade's reach, but not out of the ring's
+				local hopAt = activeAt + def.active + shock.delay - HOP
+				if now + brain.skill.reaction <= hopAt and rng:NextNumber() < 0.25 + brain.skill.block then
+					brain.hopAt = hopAt + rng:NextNumber(-0.08, 0.08)
+				end
+				continue
+			end
 			if offset.Magnitude < def.range + 4 and (def.motion == "Spin" or unit(offset):Dot(look) > 0.3) then
 				local at = now + brain.skill.reaction * rng:NextNumber(0.8, 1.25)
 				local over = activeAt + def.active
@@ -895,6 +925,7 @@ local function wake(fighter: Fighter)
 		string = 1,
 		restUntil = 0,
 		leaveAt = nil,
+		hopAt = nil,
 		releaseAt = nil,
 		blockAt = nil,
 		blockUntil = 0,
@@ -958,6 +989,7 @@ function BotService.start()
 				or (brain.dodgeAt and now >= brain.dodgeAt)
 				or (brain.releaseAt and now >= brain.releaseAt)
 				or (brain.leaveAt and now >= brain.leaveAt)
+				or (brain.hopAt and now >= brain.hopAt)
 			then
 				brain.nextThought = now + THINK * rng:NextNumber(0.85, 1.2)
 				think(brain, now)
