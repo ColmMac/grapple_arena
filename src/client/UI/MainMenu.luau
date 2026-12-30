@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
+local ModeConfig = require(Shared.ModeConfig)
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
 local ProgressionConfig = require(Shared.ProgressionConfig)
@@ -51,6 +52,11 @@ local function describe(match: any): (string, string, number?)
 		detail = if missing > 0 then `{missing} more to start` else "Starting soon"
 	else
 		detail = `{match.joined or 0} of {GameConfig.Match.MaxPlayers} fighters`
+		local mode = if match.mode then ModeConfig.Modes[match.mode] else nil
+		if mode then
+			headline = mode.name
+			detail = `{PHASES[match.phase] or "Next match"}, {detail}`
+		end
 	end
 	return headline, detail, match.endsAt
 end

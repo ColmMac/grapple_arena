@@ -63,6 +63,8 @@ function H.boot(options: any?)
 		]] .. (patches.GameConfig or "")
 		patches.ArenaConfig = "ArenaConfig.Events.Enabled = false ArenaConfig.Vent.Every = 1e6 " .. (patches.ArenaConfig or "")
 	end
+	-- always the same kind of match, unless a test asks for another
+	patches.ModeConfig = `ModeConfig.Order = \{ "{o.mode or "FFA"}" \} ` .. (patches.ModeConfig or "")
 	for name, code in patches do
 		Engine.patches[name] = function(source)
 			local at = source:match(".*()\nreturn [%w_]+%s*$")

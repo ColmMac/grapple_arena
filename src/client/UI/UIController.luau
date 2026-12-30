@@ -183,6 +183,9 @@ function UIController.start()
 					if snapshot.scoreboard then
 						State.set("Scoreboard", snapshot.scoreboard)
 					end
+					if snapshot.objective then
+						State.set("Objective", snapshot.objective)
+					end
 					if snapshot.arenaEvent then
 						State.set("ArenaEvent", snapshot.arenaEvent)
 					end

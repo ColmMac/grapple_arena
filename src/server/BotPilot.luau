@@ -216,7 +216,7 @@ end
 local function enemyNear(fighter: Fighter, position: Vector3): number
 	local nearest = math.huge
 	for _, other in FighterService.all() do
-		if other ~= fighter then
+		if not FighterService.friends(fighter, other) then
 			nearest = math.min(nearest, (other.root.Position - position).Magnitude)
 		end
 	end
@@ -262,6 +262,44 @@ local function hookFoe(mind: Mind, target: Fighter, position: Vector3, distance:
 	return how
 end
 
+-- Over there on the hook, all the way or a good part of it. False if there is no good point for it.
+local function swingTo(
+	mind: Mind,
+	goal: Vector3,
+	foe: Fighter?,
+	position: Vector3,
+	velocity: Vector3,
+	distance: number,
+	afoot: boolean
+): boolean
+	if throw(mind, goal, foe, bestPoint(position, velocity, goal, 16)) then
+		return true
+	end
+	if goal.Y > position.Y + 8 or not afoot then
+		-- up onto something, or over a gap: hook the edge itself
+		local near = goal
+		local hook = BotFlight.edge(position, ROPE.Range - 2, function(top)
+			return (top - near).Magnitude < 26 and world.solid(top)
+		end)
+		if throw(mind, goal, foe, hook) then
+			return true
+		end
+	end
+	-- not all the way there, but a good part of it
+	if distance > 50 or not afoot then
+		if throw(mind, goal, foe, bestPoint(position, velocity, goal, distance * 0.65)) then
+			return true
+		end
+		local step = BotFlight.edge(position, ROPE.Range - 2, function(top)
+			return (top - goal).Magnitude < distance - 15 and world.solid(top)
+		end)
+		if step and throw(mind, step.point, foe, step) then
+			return true
+		end
+	end
+	return false
+end
+
 --[[
 	On its feet: is this a moment for the hook? "Pull": the target is on its way here. Anything but "Refused" has used the hook.
 	afoot: the target can be walked to over ground there is.
@@ -300,32 +338,20 @@ function BotPilot.consider(mind: Mind, target: Fighter, position: Vector3, afoot
 		end
 	end
 	local goal = if HitboxService.ground(place, 30) then place else world.home(place) + Vector3.new(0, CombatRules.Feet, 0)
-	if throw(mind, goal, target, bestPoint(position, velocity, goal, 16)) then
-		return "Fly"
+	return if swingTo(mind, goal, target, position, velocity, distance, afoot) then "Fly" else "Refused"
+end
+
+-- On the way to a place, not to a fighter
+function BotPilot.travel(mind: Mind, goal: Vector3, position: Vector3, afoot: boolean, now: number): boolean
+	local fighter = mind.fighter
+	if now < mind.considerAt or fighter.state ~= "Idle" or GrappleService.readyIn(fighter) > 0 then
+		return false
 	end
-	if goal.Y > position.Y + 8 or not afoot then
-		-- up onto something, or over a gap: hook the edge itself
-		local near = goal
-		local hook = BotFlight.edge(position, ROPE.Range - 2, function(top)
-			return (top - near).Magnitude < 26 and world.solid(top)
-		end)
-		if throw(mind, goal, target, hook) then
-			return "Fly"
-		end
+	mind.considerAt = now + rng:NextNumber(0.3, 0.8) * (0.6 + mind.skill.reaction)
+	if rng:NextNumber() > mind.skill.rope or treacherous(goal) then
+		return false
 	end
-	-- not all the way there, but a good part of it
-	if distance > 50 or not afoot then
-		if throw(mind, goal, target, bestPoint(position, velocity, goal, distance * 0.65)) then
-			return "Fly"
-		end
-		local step = BotFlight.edge(position, ROPE.Range - 2, function(top)
-			return (top - goal).Magnitude < distance - 15 and world.solid(top)
-		end)
-		if step and throw(mind, step.point, target, step) then
-			return "Fly"
-		end
-	end
-	return "Refused"
+	return swingTo(mind, goal, nil, position, fighter.root.AssemblyLinearVelocity, (goal - position).Magnitude, afoot)
 end
 
 -- Nothing but air below. True once it hangs on a rope again.

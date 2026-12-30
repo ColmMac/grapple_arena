@@ -153,6 +153,7 @@ local function foeNear(root: BasePart, from: Vector3, look: Vector3): (Model?, n
 	end
 	local help = if State.get("Device") == "Keyboard" then FOE_HELP else FOE_HELP_STICK
 	local best: Model?, most = nil, 0
+	local own = if player.Character then player.Character:GetAttribute("Team") else nil
 	for _, model in fighters:GetChildren() do
 		local body = model:FindFirstChild("HumanoidRootPart")
 		local id = model:GetAttribute("FighterId")
@@ -162,6 +163,7 @@ local function foeNear(root: BasePart, from: Vector3, look: Vector3): (Model?, n
 			and body:IsA("BasePart")
 			and typeof(id) == "number"
 			and id ~= player.UserId
+			and not (own and model:GetAttribute("Team") == own)
 			and model:GetAttribute("State") ~= "Dead"
 			and not model:GetAttribute("Protected")
 		then

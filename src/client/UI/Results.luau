@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
+local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local Signal = require(Shared.Util.Signal)
@@ -124,6 +125,8 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 			entry.place.Text = Format.place(item.place)
 			entry.place.TextColor3 = MEDALS[item.place] or (if item.mine then Color.Text else Color.Muted)
 			entry.name.Text = item.row.name
+			local team = ModeConfig.Teams[item.row.team or 0]
+			entry.name.TextColor3 = if team and not item.mine then team.color else Color.Text
 			local weapon = item.row.weapon or ""
 			if entry.weapon ~= weapon then
 				entry.weapon = weapon
@@ -238,11 +241,24 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		end
 	end
 	local mineWon = results.winnerId ~= nil and results.winnerId == Own.id
+	local verdict = if mineWon then "VICTORY" else "MATCH OVER"
+	local teamScores = results.scores
+	if teamScores then
+		local own = nil
+		for _, row in results.rows do
+			if row.id == Own.id then
+				own = row.team
+			end
+		end
+		mineWon = own ~= nil and results.winnerTeam == own
+		verdict = if not results.winnerTeam then "DRAW" elseif mineWon then "VICTORY" else "DEFEAT"
+		verdict ..= if own == 2 then ` {teamScores[2]}-{teamScores[1]}` else ` {teamScores[1]}-{teamScores[2]}`
+	end
 	local place = if results.mine then results.mine.placement else nil
 
 	-- header: my place, or the result in one word
 	local left = math.max(margin, canvas.barLeft + 10)
-	local title = Kit.heading(frame, if mineWon then "VICTORY" else "MATCH OVER", if compact then 24 else 50, {
+	local title = Kit.heading(frame, verdict, if compact then 24 else 50, {
 		Name = "Title",
 		Position = UDim2.fromOffset(left, if compact then 8 else 18),
 		Size = UDim2.fromOffset(if compact then 210 else 480, if compact then 38 else 62),

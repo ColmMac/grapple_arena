@@ -44,7 +44,11 @@ function ScoreRules.board(): Board
 end
 
 -- Somebody who left this match and came back carries on with the score they had
-function ScoreRules.join(board: Board, who: { id: number, name: string, isBot: boolean, weapon: Types.WeaponId? }, now: number): Row
+function ScoreRules.join(
+	board: Board,
+	who: { id: number, name: string, isBot: boolean, weapon: Types.WeaponId?, team: number? },
+	now: number
+): Row
 	local row = board.gone[who.id]
 	if row then
 		row.weapon = who.weapon
@@ -71,6 +75,7 @@ function ScoreRules.join(board: Board, who: { id: number, name: string, isBot: b
 			streakAtOut = 0,
 		}
 	end
+	row.team = who.team
 	row.outAt = nil
 	board.gone[who.id] = nil
 	board.rows[who.id] = row
@@ -153,6 +158,16 @@ function ScoreRules.eliminate(board: Board, event: Event, now: number, rules: Ru
 	return outcome
 end
 
+-- Points for something other than fighting: holding the hill, bringing a flag home
+function ScoreRules.award(board: Board, id: number, points: number, now: number): boolean
+	local row = board.rows[id]
+	if row then
+		row.score += points
+		row.reachedAt = now
+	end
+	return row ~= nil
+end
+
 -- Best first. A tie goes to whoever was eliminated less, then to whoever got to the score earlier.
 function ScoreRules.order(a: Row, b: Row): boolean
 	if a.score ~= b.score then
@@ -187,6 +202,7 @@ function ScoreRules.public(row: Row): Types.ScoreRow
 		assists = row.assists,
 		deaths = row.deaths,
 		streak = row.streak,
+		team = row.team,
 	}
 end
 

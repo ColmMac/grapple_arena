@@ -91,6 +91,7 @@ export type Fighter = {
 	protectedUntil: number, -- workspace:GetServerTimeNow() times
 	invulnerableUntil: number,
 	alive: boolean,
+	team: number?, -- 1 or 2 in a team mode
 }
 
 export type Participant = {
@@ -100,6 +101,7 @@ export type Participant = {
 	isBot: boolean,
 	weapon: WeaponId?,
 	confirmed: boolean,
+	team: number?,
 }
 
 -- Network payloads --------------------------------------------------------------------------------
@@ -111,6 +113,15 @@ export type MatchInfo = {
 	needed: number,
 	inMatch: boolean, -- is the receiving player taking part?
 	matchId: number,
+	mode: string?, -- ModeConfig.ModeId of this match, or of the next one while none runs; nil if not known yet
+}
+-- How the running mode stands. By team: 1 and 2
+export type ObjectiveInfo = {
+	mode: string,
+	scores: { number },
+	limit: number,
+	hill: { owner: number?, contested: boolean, movesAt: number }?,
+	flags: { { state: string, carrier: string? } }?, -- "Home", "Carried" or "Dropped"
 }
 
 export type ScoreRow = {
@@ -124,6 +135,7 @@ export type ScoreRow = {
 	assists: number,
 	deaths: number,
 	streak: number,
+	team: number?,
 }
 
 export type Notice = { text: string, style: "Info" | "Good" | "Bad" | "Big" | "Event", detail: string?, seconds: number? }
@@ -142,6 +154,9 @@ export type Results = {
 	matchId: number,
 	rows: { ScoreRow }, -- best first
 	winnerId: number?,
+	mode: string?,
+	scores: { number }?, -- of the teams, in a team mode
+	winnerTeam: number?, -- nil for a draw
 	mine: {
 		placement: number,
 		currency: number,

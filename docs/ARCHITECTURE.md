@@ -130,6 +130,10 @@ The floating hook points come from `ArenaLayout.hooks` and are made by `HookPoin
 
 Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s after each spawn. `DataService.Loaded` can fire twice for one player: first with a stand-in, then with the real save once it could be loaded. Purchases use `DataService.flush`, which says whether the save is really stored.
 
+## Modes
+
+The server picks one of `ModeConfig.Order` at random for every match, never the same twice in a row. `ModeService` keeps the points of the teams, the hill and the flags (parts in `workspace.Objectives`) and tells clients with `Objective`; `MatchService` makes the teams, keeps them even with bots and ends the match when `ModeService.decided()`. A fighter's side is `Fighter.team`, `ScoreRow.team` and the attribute `Team`; ask `FighterService.friends(a, b)` before treating somebody as an enemy. The attribute `Carrying` marks who has a flag and slows their rope to `ModeConfig.Flag.CarrierSpeed`. Bots ask `ModeService.goal` and `ModeService.quarry` where they are needed. Tests: `tests/modes.luau`; the harness plays FFA unless a test asks for another mode.
+
 ## Arena
 
 `src/shared/ArenaLayout.json` says where everything is and is read by Python, the bake tool, server and clients. `assets/roblox/Arena.rbxm` becomes `workspace.Arena`:

@@ -21,6 +21,7 @@ local ArenaService = require(script.Parent.ArenaService)
 local BotService = require(script.Parent.BotService)
 local CosmeticsService = require(script.Parent.CosmeticsService)
 local FighterService = require(script.Parent.FighterService)
+local ModeService = require(script.Parent.ModeService)
 local MovementService = require(script.Parent.MovementService)
 local WeaponService = require(script.Parent.WeaponService)
 
@@ -70,11 +71,11 @@ end
 
 -- Choosing a spot ---------------------------------------------------------------------------------------------
 -- The one farthest from its nearest enemy, with some luck mixed in, on ground that is going to stay
-local function choose(id: number): CFrame
+local function choose(id: number, team: number?): CFrame
 	local time = os.clock()
 	local others: { Vector3 } = {}
 	for _, fighter in FighterService.all() do
-		if fighter.id ~= id then
+		if fighter.id ~= id and not (team and fighter.team == team) then
 			table.insert(others, fighter.root.Position)
 		end
 	end
@@ -89,7 +90,10 @@ local function choose(id: number): CFrame
 		for _, other in others do
 			nearest = math.min(nearest, (other - spot.frame.Position).Magnitude)
 		end
-		local score = nearest + random:NextNumber() * JITTER - (if ArenaService.isSafe(spot.frame.Position) then 0 else 1e4)
+		local score = nearest
+			+ random:NextNumber() * JITTER
+			- (if ArenaService.isSafe(spot.frame.Position) then 0 else 1e4)
+			- (if ModeService.spawnable(team, spot.frame.Position) then 0 else 1e3)
 		if score > bestScore then
 			best, bestScore = spot, score
 		end
@@ -293,12 +297,13 @@ function SpawnService.spawn(participant: Types.Participant): Types.Fighter?
 	undress(model)
 	-- Bots stay loose until they are registered: whoever takes charge of them then cannot do it with an anchored body
 	root.Anchored = player ~= nil
-	place(model, root, choose(id))
+	place(model, root, choose(id, participant.team))
 	if not adopt(model) or stale() then
 		discard(id, model)
 		return nil
 	end
-	local fighter = FighterService.add(model, { id = id, name = participant.name, player = player, weapon = weapon })
+	local fighter =
+		FighterService.add(model, { id = id, name = participant.name, player = player, weapon = weapon, team = participant.team })
 	if not fighter then
 		discard(id, model)
 		return nil

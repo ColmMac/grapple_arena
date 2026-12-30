@@ -290,6 +290,13 @@ local function stopEvent(time: number)
 	announce({ id = current.def.id, name = current.def.name, phase = "Over", endsAt = time, detail = current.info.detail })
 end
 
+local forbidden: string? = nil
+
+-- An event the running mode cannot do with. Nil: all are welcome.
+function ArenaService.forbid(id: string?)
+	forbidden = id
+end
+
 local function stepEvents(time: number)
 	local current = event
 	if current then
@@ -308,7 +315,13 @@ local function stepEvents(time: number)
 		end
 	elseif running and nextEventAt and time >= nextEventAt and ArenaConfig.Events.Enabled then
 		local left = if endsAt then endsAt - time else math.huge
-		local def = ArenaMotion.chooseEvent(ArenaConfig.Events.List, lastEvent, left, ArenaConfig.Events.QuietAtEnd, random:NextNumber())
+		local open = {}
+		for _, each in ArenaConfig.Events.List do
+			if each.id ~= forbidden then
+				table.insert(open, each)
+			end
+		end
+		local def = ArenaMotion.chooseEvent(open, lastEvent, left, ArenaConfig.Events.QuietAtEnd, random:NextNumber())
 		nextEventAt = nil
 		if def then
 			ArenaService.startEvent(def.id)

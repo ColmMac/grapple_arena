@@ -59,6 +59,7 @@ local Requests: { [string]: Request } = {
 local Messages: { [string]: boolean } = {
 	Match = false, -- Types.MatchInfo
 	Scoreboard = false, -- { Types.ScoreRow }
+	Objective = false, -- Types.ObjectiveInfo
 	CombatFx = false, -- Types.CombatFx
 	Knockback = false, -- velocity: Vector3, stun: number; sent to the player who is launched
 	Notify = false, -- Types.Notice
