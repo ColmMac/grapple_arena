@@ -353,7 +353,10 @@ end
 function CameraController.start()
 	task.spawn(function()
 		-- fighters never block the view, whoever stands behind the player
-		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters") }
+		rays.FilterDescendantsInstances = {
+			workspace:WaitForChild("Fighters"),
+			workspace:WaitForChild("Arena"):WaitForChild("Hooks"), -- floating hook points are flown through
+		}
 	end)
 	calm = GuiService.ReducedMotionEnabled
 	RunService:BindToRenderStep("ArenaCamera", Enum.RenderPriority.Camera.Value, update)

@@ -175,7 +175,7 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 			placedAt = 0,
 			rewind = HitboxService.rewind(fighter, request.arrived - started),
 			lead = if player then math.min(player:GetNetworkPing() / 2, GameConfig.Net.MaxWindupCredit) else 0,
-			fastest = MOVEMENT.Sprint + def.lunge,
+			fastest = math.max(MOVEMENT.Sprint + def.lunge, MovementService.flying(fighter)),
 			path = nil,
 			log = {},
 		},

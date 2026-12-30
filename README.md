@@ -3,7 +3,7 @@
 A fast third-person free-for-all arena fighter for Roblox, on PC, mobile and gamepad. Pick one of four weapons, swing it in any direction, launch people off a floating island, and try not to follow them down.
 
 - **Four weapons**, one per match: Greatsword (Groundbreaker), Dual Daggers (Flashstep), Spear (Cyclone), Battle Axe (Executioner). Each has light, heavy, charged and special attacks.
-- **A grapple hook for everyone:** swing under the raised platforms and let go to fly, or hook the edge you were knocked off and be drawn back up.
+- **A grapple hook for everyone:** it pulls you in, builds up speed and swings you round wherever you look. Let go and you keep all of it. Hook the floating crystals over the gaps, go over the edges of platforms, or save yourself after being knocked off.
 - **Two ways out:** health runs out, or you leave the arena. Ring-outs score the same as eliminations.
 - **An arena that moves:** breakable bridges, launch pads, moving platforms, steam vents and five events, from low gravity to the collapse of the middle.
 - **5 minutes, 4 to 10 fighters.** Bots fill the places nobody has taken, so a match always starts.
@@ -26,7 +26,7 @@ Open `build/GrappleArena.rbxl` in Studio and press Play. Weapons and arena are p
 | Block, tap to parry | Right mouse | LT | Shield button |
 | Dash | Shift | B | Dash button |
 | Special | Q | Y | Special button |
-| Grapple, hold to swing, let go to fly | E | LB | Hold the hook button; drag on it to look around |
+| Grapple: hold, look where you want to swing, let go to fly (jump off for more) | E | LB | Hold the hook button; drag on it to look around |
 | Jump, sprint | Space, Ctrl | A, L3 | Jump button; sprinting starts by itself |
 | Look at your weapon | F | D-pad up | |
 | Scoreboard, menu | Tab, M | D-pad down, View | Tap the standings |

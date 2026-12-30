@@ -26,8 +26,8 @@ type Line = { part: BasePart, at: Vector3, length: number, ends: number }
 
 local RULES = GameConfig.Grapple
 local EARLY = 0.15 -- a request may be this early for its cooldown: the network does not deliver evenly
-local REACH = 10 -- studs: the fighter has moved on since the server last heard where it is
-local STRETCH = 22 -- a rope gives when a hard blow or a fast fall runs into it
+local REACH = 14 -- studs: the fighter has moved on since the server last heard where it is
+local STRETCH = 30 -- a rope gives when a fast fall runs into it, and it may be tied to the air above an edge (see Rope)
 local ON_PART = 1.5 -- studs the hook may be off the part's box
 local LATE = 0.5 -- the player's own device ends a rope in time; this is for one that does not
 
@@ -48,15 +48,15 @@ local function solid(part: BasePart): boolean
 	return part.CanCollide and part:IsDescendantOf(Workspace)
 end
 
--- byItself: the player let go, so their own device knows already. snapped: the fighter is where the rope does not reach.
-local function cut(fighter: Fighter, byItself: boolean, snapped: boolean?)
+-- by: "player" let go, so their own device knows already; "blow"; "reach": the fighter is where the rope does not reach; "end"
+local function cut(fighter: Fighter, by: "player" | "blow" | "reach" | "end")
 	if not lines[fighter] then
 		return
 	end
 	lines[fighter] = nil
-	readyAt[fighter] = Workspace:GetServerTimeNow() + RULES.Cooldown
-	MovementService.rope(fighter, false, not snapped)
-	tell(fighter, { k = "GrappleEnd", id = fighter.id }, not byItself)
+	readyAt[fighter] = Workspace:GetServerTimeNow() + (if by == "blow" then RULES.CutCooldown else RULES.Cooldown)
+	MovementService.rope(fighter, false, by ~= "reach")
+	tell(fighter, { k = "GrappleEnd", id = fighter.id, cut = if by == "blow" then true else nil }, by ~= "player")
 end
 
 -- at: where on the part, in the part's own space. False if there can be no such rope right now.
@@ -81,14 +81,14 @@ function GrappleService.throw(fighter: Types.Fighter, part: BasePart, at: Vector
 	if not (length <= RULES.Range + REACH) then -- this way round, a position that is not a number is refused too
 		return false
 	end
-	lines[fighter] = { part = part, at = at, length = length, ends = now + RULES.MaxTime + LATE }
+	lines[fighter] = { part = part, at = at, length = math.max(length, RULES.SwingLength), ends = now + RULES.MaxTime + LATE }
 	MovementService.rope(fighter, true)
 	tell(fighter, { k = "Grapple", id = fighter.id, part = part, at = at, t0 = now }, false)
 	return true
 end
 
 function GrappleService.letGo(fighter: Types.Fighter)
-	cut(fighter, true)
+	cut(fighter, "player")
 end
 
 function GrappleService.isRoped(fighter: Types.Fighter): boolean
@@ -101,26 +101,26 @@ local function step()
 	for fighter, line in lines do
 		local distance = (line.part.CFrame * line.at - fighter.root.Position).Magnitude
 		if not (distance <= line.length + STRETCH) then
-			cut(fighter, false, true)
+			cut(fighter, "reach")
 		elseif not on or not fighter.alive or now >= line.ends or not solid(line.part) then
-			cut(fighter, false)
+			cut(fighter, "end")
 		end
 	end
 end
 
 function GrappleService.init()
 	FighterService.Removed:Connect(function(fighter: Fighter)
-		cut(fighter, false)
+		cut(fighter, "end")
 		readyAt[fighter] = nil
 	end)
 	DamageService.Stunned:Connect(function(fighter: Fighter)
-		cut(fighter, false)
+		cut(fighter, "blow")
 	end)
 	Net.on("Grapple", function(player: Player, part: BasePart, at: Vector3)
 		local fighter = FighterService.ofPlayer(player)
 		if not fighter or not GrappleService.throw(fighter, part, at) then
 			if fighter then
-				cut(fighter, true) -- asked twice: neither side may be left with half a rope
+				cut(fighter, "player") -- asked twice: neither side may be left with half a rope
 			end
 			Net.fire(player, "CombatFx", { k = "GrappleEnd", id = player.UserId, refused = true })
 		end
@@ -128,7 +128,7 @@ function GrappleService.init()
 	Net.on("LetGo", function(player: Player)
 		local fighter = FighterService.ofPlayer(player)
 		if fighter then
-			cut(fighter, true)
+			cut(fighter, "player")
 		end
 	end)
 end

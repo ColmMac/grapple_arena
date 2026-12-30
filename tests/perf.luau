@@ -194,7 +194,17 @@ if part == "client" then
 				Engine.run(0.9)
 			end
 			ann:key("W", false)
-			return Engine.census()
+			-- effects come and go with every hit; what is there at the quietest moment is what stays
+			local least = Engine.census()
+			for _ = 1, 8 do
+				Engine.run(0.25)
+				for name, n in Engine.census() do
+					if type(n) == "number" then
+						least[name] = math.min(least[name], n)
+					end
+				end
+			end
+			return least
 		end
 		cycle()
 		local first = cycle()

@@ -74,17 +74,21 @@ What the numbers in `src/shared/WeaponConfig.luau` lead to. The tables are print
 
 ## The grapple hook
 
-It must be useful without making ring-outs meaningless. What holds it back, all in `GameConfig.Grapple`:
+It is meant to be a large part of the game: used all the time, for getting about, attacking and coming back. Everything is in `GameConfig.Grapple`.
 
 | Number | Value | Change it if |
 |---|---|---|
-| `Cooldown` | 6 s, from the end of the rope | people save themselves every time (raise it) or forget it exists (lower it) |
-| `Range` | 55 studs | strong launches no longer count (lower it) |
-| `MaxTime` | 3 s | people hang about out of reach (lower it) |
-| `ClimbSpeed` | 46 studs/s | being drawn up is too safe (lower it: it takes longer, and somebody can hit you) |
-| `LeastHop` | 58 studs/s | below about 52 a fighter no longer clears the ledge the hook is in |
+| `MaxTime` | 10 s | people hang about out of reach (lower it) |
+| `Cooldown` | 3 s, from the end of the rope | people save themselves every time (raise it) or forget it exists (lower it) |
+| `CutCooldown` | 6 s, when a blow took the rope away | hitting somebody off their rope is not worth it (raise it) |
+| `Range` | 75 studs | strong launches no longer count (lower it) |
+| `Pull`, `PullSpeed` | 105, 84 | it feels sluggish or hasty |
+| `Steer`, `PullAside` | 200, 0.15 | looking aside does not bend the way enough (more `Steer`, less `PullAside`) or too much |
+| `MaxSpeed` | 100 studs/s | people lose control or fly out of the arena (lower it) |
+| `Hop`, `JumpHop`, `JumpFlat` | 14, 34, 12% | letting go or jumping off gives too little or too much |
+| `OverFlatMost` | 42 studs/s | people fly over a platform instead of landing on it (lower it) |
 
-A stunned fighter cannot throw it, and any stun cuts the rope. In the tests a fall from close by takes 0.3 s to undo, a deep one 1.1 s.
+What keeps ring-outs worth something: a stunned fighter cannot throw it, a stun cuts the rope, and then it takes 6 seconds to come back, longer than a fall. Measured in the tests with 80 ms of delay: 45 studs to a floating hook point in 0.8 s at up to 91 studs/s, onto a raised platform in 0.6 s, back from a fall close by in 0.3 s and from a deep one in 0.9 s.
 
 ## How the launches are worked out
 

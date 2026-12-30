@@ -54,7 +54,7 @@ if part == "rules" then
 		local high, at = aim(START, HIGH)
 		local function ready()
 			H.S.Grapple.letGo(f)
-			Engine.run(RULES.Cooldown + 0.2)
+			Engine.run(RULES.CutCooldown + 0.2)
 			H.place(f, START, 0)
 			H.fresh(f)
 			eve:forget()
@@ -81,6 +81,7 @@ if part == "rules" then
 		check("a point in the empty air beside a part", not throw(high, V(0, 60, 0)))
 		check("a point that is not a number", not throw(high, V(0 / 0, 0, 0)))
 		local far = aim(V(-60, 130, 0), V(-84, 122, 0))
+		assert((far.Position - START).Magnitude > RULES.Range + 20, "not far enough")
 		check("something out of reach", not throw(far, V(0, 0, 0)))
 		check("another fighter", not G.throw(f, other.root, V(0, 0, 0)))
 		local loose = Engine.call(function()
@@ -100,7 +101,9 @@ if part == "rules" then
 
 		ready()
 		throw(high, at)
-		Engine.run(RULES.MaxTime + 0.8)
+		Engine.run(RULES.MaxTime - 0.5)
+		check("a rope lasts ten seconds", RULES.MaxTime == 10 and G.isRoped(f))
+		Engine.run(1.3)
 		check("nobody hangs on for ever", not G.isRoped(f))
 
 		ready()
@@ -109,8 +112,14 @@ if part == "rules" then
 		Engine.run(0.05)
 		check("a stun cuts the rope", not G.isRoped(f))
 		Engine.run(0.1)
-		local stunned = f.state == "Stunned"
-		check("and the player is told", #H.fx(eve, "GrappleEnd") >= 1 and stunned, f.state)
+		local ends = H.fx(eve, "GrappleEnd")
+		check("and the player is told", #ends >= 1 and ends[1].cut == true and f.state == "Stunned", f.state)
+		Engine.run(RULES.Cooldown + 0.3)
+		H.place(f, START, 0)
+		Engine.run(0.3)
+		check("it takes longer until the next one than after letting go", not throw(high, at))
+		Engine.run(RULES.CutCooldown - RULES.Cooldown)
+		check("but it comes", throw(high, at))
 
 		ready()
 		blow(f, V(-40, 30, 0))
@@ -142,9 +151,15 @@ if part == "rules" then
 		local near, spot = aim(V(-40, H.STAND, 13), V(-75, 119.5, 3))
 		check("another honest throw", throw(near, spot))
 		eve:forget()
+		check("somebody who stands is not flying", H.S.Movement.flying(f) == 0)
+		f.root.AssemblyLinearVelocity = V(0, 0, 90)
+		check("not even if their device says so", H.S.Movement.flying(f) == 0)
+		f.root.AssemblyLinearVelocity = V(0, 0, 0)
 		fly(70, 0.5)
+		local measured = H.S.Movement.flying(f)
+		check("the server measures the speed that blades are helped by", math.abs(measured - 70) < 8, measured)
 		check("the speed of a swing is allowed", eve.inbox.Correct == nil)
-		fly(70, 1)
+		fly(90, 1.2)
 		check("the rope snaps when its end is out of reach", not G.isRoped(f))
 		ready()
 		H.place(f, V(-40, H.STAND, 13), 0)
@@ -211,7 +226,7 @@ if part == "swing" then
 			press(false)
 			keys = Engine.Vector3.zero
 			H.place(f, position, 0)
-			Engine.run(RULES.Cooldown + 0.5)
+			Engine.run(RULES.CutCooldown + 0.4)
 			H.place(f, position, 0)
 			Engine.run(0.5)
 			me:forget()
@@ -240,50 +255,158 @@ if part == "swing" then
 			return out
 		end
 
+		local function flat(v: any): number
+			return V(v.X, 0, v.Z).Magnitude
+		end
+		local function told(what: string, out: any)
+			print(
+				string.format(
+					"      %-9s %.2f s, fastest %.0f, lowest %.0f, goes on with %.0f flat and %.0f up, now at %.0f %.0f %.0f",
+					what,
+					out.time,
+					out.fastest,
+					out.low,
+					flat(out.after),
+					out.after.Y,
+					f.root.Position.X,
+					f.root.Position.Y,
+					f.root.Position.Z
+				)
+			)
+		end
+		local point = V(68.37, 132, 28.32) -- a floating hook point over the gap
+		local FORWARD = V(0, 0, -1)
+
+		-- straight in, past it, and off
 		rested(START)
-		look(HIGH)
+		look(point)
 		Engine.run(0.3)
 		check("the reticle shows that there is something to hook", State.get("Hook") == true)
-		keys = V(0, 0, -1)
-		local a = swing(2.5, function(p, t)
-			return t > 0.5 and p.X > 82
+		keys = FORWARD
+		local speeds = {}
+		local a = swing(3, function(p, t)
+			table.insert(speeds, f.root.AssemblyLinearVelocity.Magnitude)
+			return t > 0.2 and (point - p):Dot(point - START) < 0
 		end)
-		print(string.format("      swing: %.2f s, fastest %.0f, lowest %.0f, leaves %s", a.time, a.fastest, a.low, tostring(a.after)))
+		told("in", a)
 		check("a rope on both sides", a.roped and a.server)
-		check("it swings: under the platform and out on the other side", f.root.Position.X > 80, f.root.Position)
-		check("with speed", a.fastest > 40 and a.fastest <= RULES.MaxSpeed + 8, a.fastest)
-		check("letting go throws upwards", a.after.Y > 40, a.after.Y)
-		local flat = V(a.after.X, 0, a.after.Z).Magnitude
+		check("it pulls hard: past the hook in about a second", a.time < 1.3, a.time)
+		check("faster and faster", speeds[30] > speeds[12] + 10 and a.fastest > 70, { speeds[12], speeds[30], a.fastest })
+		check("but not without end", a.fastest <= RULES.MaxSpeed + 4, a.fastest)
+		check("nothing is lost by letting go", flat(a.after) >= flat(a.velocity) - 1 and a.after.Y > a.velocity.Y, a.after)
 		Engine.run(0.35)
-		local later = f.root.AssemblyLinearVelocity
-		check("and keeps the speed", V(later.X, 0, later.Z).Magnitude > flat * 0.8, V(later.X, 0, later.Z).Magnitude / flat)
+		check("and it stays that way in the air", flat(f.root.AssemblyLinearVelocity) > flat(a.after) * 0.9)
 		check("the server let it go too", not G.isRoped(f))
-		check("it is never put back", me.inbox.Correct == nil, me.inbox.Correct and #me.inbox.Correct)
+		check("never put back", me.inbox.Correct == nil, me.inbox.Correct and #me.inbox.Correct)
 		check("nor refused", #H.fx(me, "GrappleEnd") == 0, #H.fx(me, "GrappleEnd"))
 		check("others see rope and end", #H.fx(ear, "Grapple") == 1 and #H.fx(ear, "GrappleEnd") == 1)
-		check("the dial counts down", State.get("Cooldowns").Grapple.length == RULES.Cooldown)
+		check("then the dial counts the cooldown", State.get("Cooldowns").Grapple.length == RULES.Cooldown)
 
-		-- knocked off: hook the edge, be drawn up, let go, land on the Crown again
+		-- the same throw twice, straight on and then looking to the side: round the hook instead of at it
+		local function flight(turn: number): (any, number)
+			rested(START)
+			look(point)
+			press(true)
+			Engine.run(0.25)
+			check("the dial counts the seconds on the rope", State.get("Cooldowns").Grapple.length == RULES.MaxTime)
+			local slowest = math.huge
+			for i = 1, 30 do
+				me:with(function()
+					if i <= 20 then
+						Camera.turn(math.rad(turn), 0)
+					end
+				end)
+				Engine.step()
+				slowest = math.min(slowest, f.root.AssemblyLinearVelocity.Magnitude)
+			end
+			press(false)
+			return f.root.Position, slowest
+		end
+		local straight = flight(0)
+		local right, speedRight = flight(4)
+		local left, speedLeft = flight(-4)
+		local across = V(point.X - START.X, 0, point.Z - START.Z).Unit:Cross(V(0, 1, 0)) -- to the right of the way there
+		local toRight, toLeft = (right - straight):Dot(across), (straight - left):Dot(across)
+		print(string.format("      looking aside for half a second leads %.0f studs right, %.0f studs left", toRight, toLeft))
+		check("looking aside swings round the hook", toRight > 8 and toLeft > 8, { toRight, toLeft })
+		check("without losing the speed", speedRight > 45 and speedLeft > 45, { speedRight, speedLeft })
+
+		-- off with the jump key: more than just letting go
+		rested(START)
+		look(point)
+		press(true)
+		Engine.run(0.6)
+		local was = f.root.AssemblyLinearVelocity
+		me:with(function()
+			Intents.Jump:Fire()
+		end)
+		Engine.run(0.05)
+		local now = f.root.AssemblyLinearVelocity
+		check("a jump lets go", not Move.roped())
+		check("and adds to the speed", now.Magnitude > was.Magnitude + 3 or was.Magnitude > 95, { was.Magnitude, now.Magnitude })
+		press(false)
+
+		-- ten seconds, looking about all the time, without touching the ground or upsetting the server
+		rested(START)
+		look(point)
+		keys = FORWARD
+		press(true)
+		local far, slowest, sum, n = 0, math.huge, 0, 0
+		for i = 1, math.floor((RULES.MaxTime - 0.4) * 60) do
+			me:with(function()
+				Camera.turn(math.rad(2.2), 0)
+			end)
+			Engine.step()
+			if i > 60 then
+				local speed = f.root.AssemblyLinearVelocity.Magnitude
+				far = math.max(far, (f.root.Position - point).Magnitude)
+				slowest = math.min(slowest, speed)
+				sum, n = sum + speed, n + 1
+			end
+		end
+		print(string.format("      ten seconds: %.0f studs a second on average, never more than %.0f studs away", sum / n, far))
+		check("still on the rope after nearly ten seconds", Move.roped() and G.isRoped(f))
+		check("and still flying about", sum / n > 25, sum / n)
+		check("within the rope's reach", far < RULES.SwingLength + RULES.MaxSpeed ^ 2 / (2 * RULES.Strength), far)
+		Engine.run(1)
+		check("then it is over for both", not Move.roped() and not G.isRoped(f))
+		check("and the server has nothing against any of it", me.inbox.Correct == nil)
+		press(false)
+
+		-- up onto a raised platform by the side of it
+		rested(START)
+		local side = V(71.2, 122, 3)
+		look(side)
+		keys = FORWARD
+		local up = swing(3, function(_, t)
+			return t > 0.2 and not Move.roped()
+		end)
+		Engine.run(0.9)
+		told("platform", up)
+		local p = f.root.Position
+		check("over the edge of a raised platform", p.Y > 126 or p.X > 97, p)
+		check("in one go", up.time < 1.6, up.time)
+
+		-- knocked off: hook the edge, be drawn up, land on the Crown again
 		rested(START)
 		local edge = V(48.5, 97, 14)
 		look(edge, V(60, 88, 14))
-		local start = f.root.Position
-		keys = V(0, 0, -1)
+		keys = FORWARD
 		local b = swing(2.9, function(_, t)
 			return t > 0.2 and not Move.roped()
 		end)
 		Engine.run(1)
-		local p = f.root.Position
-		print(string.format("      rescue: from %s, %.2f s on the rope, ends at %s", tostring(start), b.time, tostring(p)))
+		p = f.root.Position
+		told("rescue", b)
 		check("the edge is hooked while falling", b.roped and b.server, b.low)
 		check("and it brings the fighter back onto the Crown", p.Y > 102 and p.X < 49, p)
 		check("by itself, while the key is still held", b.time < 1.2, b.time)
 		check("without being put back by the server", me.inbox.Correct == nil)
 
-		-- further out, faster and deeper, and nobody touches the keys
+		-- further out, faster and deeper, and nobody touches the keys. The aim is on the rock below the edge, which is only scenery.
 		rested(START)
 		local deep = V(80, 72, 14)
-		look(edge, deep)
+		look(V(44, 86, 14), deep)
 		f.root.AssemblyLinearVelocity = V(50, -45, 0)
 		keys = Engine.Vector3.zero
 		b = swing(2.9, function(_, t)
@@ -291,20 +414,41 @@ if part == "swing" then
 		end)
 		Engine.run(1)
 		p = f.root.Position
-		print(string.format("      deep rescue: %.2f s on the rope, lowest %.0f, ends at %s", b.time, b.low, tostring(p)))
+		told("deep", b)
 		check("a deep fall can be survived too", p.Y > 102 and p.X < 49 and b.time < 2, p)
 		check("and the server has nothing against it", me.inbox.Correct == nil)
 
-		-- a hit takes the rope away on both sides
+		-- across a gap: the edge of an outer island, seen from the Crown
+		local rim = V(38, H.STAND, 26) -- beside the bridge
+		rested(rim)
+		look(V(70, 98, 54.6))
+		keys = FORWARD
+		b = swing(2, function(_, t)
+			return t > 0.15 and not Move.roped()
+		end)
+		Engine.run(0.8)
+		p = f.root.Position
+		told("gap", b)
+		check("across a gap at one go", b.roped and p.Y > 100 and p.Z > 54, p)
+
+		-- a hit takes the rope away on both sides, for longer
 		rested(START)
-		look(HIGH)
+		look(point)
 		press(true)
 		Engine.run(0.4)
 		check("on the rope", Move.roped() and G.isRoped(f))
 		blow(f, V(-40, 30, 0))
 		Engine.run(0.3)
 		check("a hit ends it for both", not Move.roped() and not G.isRoped(f))
+		check("and the hook takes longer to come back", State.get("Cooldowns").Grapple.length == RULES.CutCooldown)
 		press(false)
+
+		-- fighters fly through the floating rocks
+		rested(START)
+		H.place(f, point + V(-6, 0, 0), 0)
+		f.root.AssemblyLinearVelocity = V(60, 20, 0)
+		Engine.run(0.2)
+		check("hook points stop nobody", f.root.Position.X > point.X + 2, f.root.Position)
 
 		-- standing: the ground in front is nothing to swing from
 		rested(START)

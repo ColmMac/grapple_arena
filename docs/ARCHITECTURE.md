@@ -80,12 +80,16 @@ Things that are easy to get wrong here:
 
 Numbers: `GameConfig.Grapple`. The rope's effect on a body: `Util/Rope.luau`, pure maths.
 
-1. `Intents.Grapple(true)`. `GrappleController` looks for something solid in the middle of the screen, first with a ray, then with a ball that forgives a near miss, and checks that the fighter itself can reach it. Ten times a second it also writes the `State` key `Hook`, which the reticle shows.
-2. `MovementController.rope` hangs the own character on it at once. The height of the hook decides what kind of rope it is. At least `SwingAbove` studs over the ground last stood on, it is a swing: the rope takes away speed that leads out of its reach, keys push along the arc, and it shortens slowly in a swing and quickly for somebody who only dangles. Lower than that, there is no room to swing, so it draws the fighter straight up and over the ledge.
-3. `Net.Grapple(part, point)`. `GrappleService` checks fighter, cooldown, part, point and distance. A refusal comes back as `CombatFx {k="GrappleEnd", refused=true}` and costs nothing.
-4. Letting go, a jump, a dash, the ground, a hit or `MaxTime` ends it: `MovementController.RopeEnded`, then `Net.LetGo`. The server also cuts it by itself: on a stun, after `MaxTime`, when the part stops being solid, or when the fighter is further away than the rope reaches.
+1. `Intents.Grapple(true)`. `GrappleController` looks for a hook: first a floating hook point near the middle of the screen, then whatever solid thing the middle points at, then a ball that forgives a near miss, last the edge of an island whose rock is aimed at (that rock is scenery, a ray goes through it). The fighter itself must be able to reach it. Ten times a second the same search writes the `State` key `Hook`, which the reticle shows.
+2. `MovementController.rope` hangs the own character on it at once. The rope always pulls towards the hook, all of it while the player looks there and little when they look away, and the look and the keys push sideways: that is the whole difference between flying in and swinging. The rope shortens with the fighter but never below `SwingLength`, so they shoot past the hook; where it runs out it stretches and turns the flight instead of stopping it.
+3. A hook in the side of something with a top is not the target itself. `rise` says how far above it there is room to stand, the rope draws there, and `Rope.arrive` carries the fighter over the edge, not too fast, or they would fly off on the other side.
+4. A hook that is not above the ground last stood on (`SwingAbove`) draws in a straight line (`Rope.zip`): across a gap, or back up after a fall.
+5. `Net.Grapple(part, point)`. `GrappleService` checks fighter, cooldown, part, point and distance. A refusal comes back as `CombatFx {k="GrappleEnd", refused=true}` and costs nothing.
+6. Letting go, a jump, a dash, a blow, arriving or `MaxTime` ends it: `MovementController.RopeEnded`, then `Net.LetGo`. The ground does not. The server also cuts it by itself: on a stun (`cut = true`, longer cooldown), after `MaxTime`, when the part stops being solid, or when the fighter is further away than the rope reaches.
 
-`MovementService.rope` raises the speed limit while there is a rope and for a moment after an honest end. A rope that snapped because its fighter was somewhere else gives nothing. Bots do not use the hook.
+`MovementService.rope` raises the speed limit while there is a rope and for a moment after an honest end. A rope that snapped because its fighter was somewhere else gives nothing. `MovementService.flying` is the speed the server has measured itself; `CombatService` uses it to help the blades of fast attackers, so a device cannot claim a speed to reach further. Bots do not use the hook.
+
+The floating hook points come from `ArenaLayout.hooks` and are made by `HookPoints.luau` into `workspace.Arena.Hooks/HookN`: `Hit` (a ball with the attribute `HookPoint`, collision group `Hooks`), `Crystal`, `Rock`. Fighters, blades and the camera go through them.
 
 ## Match
 

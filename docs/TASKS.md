@@ -11,7 +11,7 @@ Combat, balance, bots, movement, camera, input, grapple hook, animation, weapons
 | What | How |
 |---|---|
 | Final version in Studio: look, sound, feel of all four weapons | Play; `Dev` commands in [TESTING.md](TESTING.md) |
-| Grapple hook: feel, rope, pose, cooldown | Hold E at a raised platform; jump off and hook the edge |
+| Grapple hook: speed, steering, cooldown, look of the hook points | Hold E at a floating crystal and look past it; hook the side of a raised platform; jump off and hook the edge |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |
