@@ -5,7 +5,7 @@
 	Fighting (true while the own character is alive in a match), Device ("Keyboard" | "Touch" | "Gamepad"), MenuOpen (true while a
 	menu needs the mouse), Settings (merged with defaults), Cooldowns ({Special = {start, length}, Dash = ..., Grapple = ...}, os.clock times),
 	Hook (true while the grapple hook is ready and there is something in the middle of the screen to throw it at; "Fighter" if that is
-	somebody else), Strike (true on the rope and just after it, while a held blow becomes a swing strike).
+	somebody else), HookFoe (the model of that fighter, or nil), Strike (true on the rope and just after it, while a held blow becomes a swing strike).
 	Events that are not state are signals: State.CombatFx, State.ArenaFx, State.Notify, State.KillFeed.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
