@@ -25,7 +25,7 @@ def clear():
 
 
 def material(look, glow=0.95):
-    """look: SmoothPlastic, Neon or Metal. The colour is the mesh's own times the object's."""
+    """look: SmoothPlastic, Plaster, Neon or Metal. The colour is the mesh's own times the object's."""
     m = bpy.data.materials.get(look)
     if m:
         return m
@@ -39,8 +39,8 @@ def material(look, glow=0.95):
     mul.inputs[0].default_value = 1
     link.new(col.outputs[0], mul.inputs[6]); link.new(ob.outputs["Color"], mul.inputs[7])
     link.new(mul.outputs[2], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = {"Metal": 0.35}.get(look, 0.55)
-    b.inputs["Specular IOR Level"].default_value = 0.35
+    b.inputs["Roughness"].default_value = {"Metal": 0.35, "Plaster": 1.0}.get(look, 0.55)
+    b.inputs["Specular IOR Level"].default_value = 0.05 if look == "Plaster" else 0.35
     if look == "Neon":  # as in Roblox: its own colour in any light, and a little bloom
         link.remove(b.inputs["Base Color"].links[0])
         b.inputs["Base Color"].default_value = (0, 0, 0, 1)

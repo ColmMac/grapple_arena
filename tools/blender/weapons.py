@@ -201,7 +201,7 @@ def battle_axe():
     grip = lathe([(0, -1.7), (0.19, -1.7, MAIN), (0.18, 1.0, MAIN), (0.19, 3.95, MAIN), (0, 3.95)], 8, MAIN, TAU / 16, 50) + wrapped(-1.52, 1.02, 0.235, 8)
     return dict(
         parts=dict(Blade=body, Edge=edge, Guard=guard, Grip=grip, Gem=light),
-        looks=dict(Blade="#6b5468", Edge="#ff4a20", Guard="#e8ab3f", Grip="#7a3230", Gem="#ff2f22"),
+        looks=dict(Blade="#7d4055", Edge="#ff4a20", Guard="#e8ab3f", Grip="#4a2f3a", Gem="#ff2f22"),
         base=(0, 1.85, 3.2), tip=(0, 1.85, 6.85), left=(0, 0, -1.15),
     )
 

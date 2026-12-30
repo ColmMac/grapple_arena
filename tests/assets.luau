@@ -405,6 +405,127 @@ for key, mesh in meshes do
 end
 check(#unused == 0, `meshes nobody uses: {table.concat(unused, ", ")}`)
 print(`arena: {parts} parts, {drawn} triangles drawn; {total} meshes, {closed} of them closed`)
+
+-- In the running game ---------------------------------------------------------------------------------------------------
+-- The real server in the imitated engine: do placeholders turn into meshes, and do fighters hold their weapons?
+local H = require("./harness") :: any
+local Engine = H.Engine
+local Instances = require("./engine/instance") :: any
+local Enum = Engine.Enum
+-- What MeshStore uses and the imitation does not know yet, as described in Roblox's documentation
+local made = { faces = 0, bad = 0 }
+Instances.method("EditableMesh", "BatchAdd", function(self, kind, items)
+	local data = self[1].mesh
+	local list = if kind == Enum.MeshAttribute.Vertex
+		then data.vertices
+		elseif kind == Enum.MeshAttribute.Normal then data.normals
+		else data.faces
+	local ids = table.create(#items)
+	for _, item in items do
+		if list == data.faces then
+			made.faces += 1
+			made.bad += if data.vertices[item[1]] and data.vertices[item[2]] and data.vertices[item[3]] then 0 else 1
+		end
+		table.insert(list, item)
+		table.insert(ids, #list)
+	end
+	return ids
+end)
+Instances.method("EditableMesh", "BatchSetFaceAttributes", function(self, faces, values)
+	made.bad += if #faces == #values and #faces == #self[1].mesh.faces then 0 else 1
+end)
+local released = 0
+Instances.method("EditableMesh", "Destroy", function()
+	released += 1 -- the content made from it lives on
+end)
+Instances.method("AssetService", "CreateDataModelContentAsync", function(_, content)
+	Engine.task.wait()
+	return Enum.CreateContentResult.Success, content
+end)
+
+H.boot({ fast = false })
+local World = Engine.service("Workspace")
+local Assets = Engine.service("ReplicatedStorage").Assets
+check(
+	Engine.untilTrue(120, function()
+		return Assets:GetAttribute("MeshesReady") == true
+	end),
+	"MeshStore finishes"
+)
+local MeshStore = H.S.MeshStore
+check(MeshStore.ready() and MeshStore.problem() == nil, `every mesh is made ({MeshStore.problem()})`)
+check(made.faces > 0 and made.bad == 0, `{made.bad} faces use points that do not exist`)
+local waiting, meshParts, hidden = 0, 0, 0
+for _, root in { World.Arena, Assets.Weapons } do
+	for _, part in root:GetDescendants() do
+		if part:IsA("BasePart") and part:GetAttribute("Mesh") then
+			waiting += if part:IsA("MeshPart") then 0 else 1
+			meshParts += 1
+			hidden += if part.Transparency == 1 then 1 else 0
+		end
+	end
+end
+check(released == total, `{total - released} EditableMeshes were left in memory`)
+check(waiting == 0, `{waiting} placeholders were not replaced`)
+check(hidden == 0, `{hidden} meshes stayed invisible`)
+for _, path in { "Pads", "Vents", "High", "Core", "Movers" } do
+	for _, m in World.Arena[path]:GetChildren() do
+		check(m.PrimaryPart and m.PrimaryPart.Name == "Hit" and m.PrimaryPart.Transparency == 1, `{path}/{m.Name}: Hit is left alone`)
+	end
+end
+
+local fighters = 0
+H.join("Ann")
+for i, id in H.Weapons.Order do
+	local fighter = H.bare(500 + i, i * 6, 20, id)
+	local look = nil
+	for name, cosmetic in H.Progression.Cosmetics do
+		if cosmetic.kind == "Skin" and cosmetic.weapon == id and cosmetic.parts.Blade and cosmetic.parts.Blade.color then
+			look = name
+			break
+		end
+	end
+	Engine.call(function()
+		H.S.Weapon.equip(fighter, look)
+		H.S.Weapon.equip(fighter, look) -- again: must not leave two
+	end)
+	Engine.run(0.1)
+	fighters += 1
+	local body, count = fighter.model, 0
+	for _, child in body:GetChildren() do
+		count += if child.Name == "Weapon" then 1 else 0
+	end
+	check(count == 1, `{id}: {count} weapons in the character`)
+	local weapon, joint = body:FindFirstChild("Weapon"), body.RightHand:FindFirstChild("WeaponGrip")
+	if not check(weapon and joint and joint.Part1 == weapon.PrimaryPart, `{id}: WeaponGrip joins the Handle to the right hand`) then
+		continue
+	end
+	local handle = weapon.PrimaryPart
+	check((handle.Position - body.RightHand.Position).Magnitude < 0.5, `{id}: the grip is in the hand`)
+	check(near((handle.Tip.WorldPosition - handle.Position).Magnitude, reach[id], 0.35), `{id}: Tip is where the blade ends`)
+	-- arms hanging down, every weapon points ahead and up
+	local ahead = body.HumanoidRootPart.CFrame.LookVector
+	local blade = (handle.Tip.WorldPosition - handle.Position).Unit
+	check(blade:Dot(ahead) > 0.5 and blade.Y > 0, `{id}: held pointing forward, not {blade}`)
+	for _, part in weapon:GetDescendants() do
+		if part:IsA("BasePart") then
+			check(not part.Anchored and part.Massless and not part.CanCollide, `{id}/{part.Name} hangs loose on the hand`)
+		end
+	end
+	local offhand = body.LeftHand:FindFirstChild("OffhandGrip")
+	check((offhand ~= nil) == (id == "DualDaggers"), `{id}: something in the left hand: {offhand ~= nil}`)
+	if offhand then
+		check((offhand.Part1.Position - body.LeftHand.Position).Magnitude < 0.5, `{id}: the second one is in the left hand`)
+	end
+	if check(look, `{id} has a skin that colours the blade`) then
+		local want = H.Progression.Cosmetics[look].parts.Blade.color
+		check(weapon.Blade.Color == want and weapon.Blade:IsA("MeshPart"), `{id}: {look} colours the blade`)
+	end
+end
+print(`running: {meshParts} parts became meshes, {fighters} weapons held`)
+checks += H.passed + H.failed
+failures += H.failed
+
 print(`{checks - failures} of {checks} checks passed`)
 if failures > 0 then
 	process.exit(1)

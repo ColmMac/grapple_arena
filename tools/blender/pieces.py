@@ -881,10 +881,10 @@ def cloud(seed, big=4, small=13):
         x, y, z, r, h = heap[k % len(heap)]
         a, up = rng.uniform(0, TAU), rng.uniform(0.15, 0.95)
         out = math.sqrt(1 - up * up)
-        balls.append((x + r * out * math.cos(a), y + r * out * math.sin(a), z + r * h * up * 0.95, r * rng.uniform(0.26, 0.52), 0.85))
+        balls.append((x + r * out * math.cos(a), y + r * out * math.sin(a), z + r * h * up * 0.95, r * rng.uniform(0.24, 0.52), 0.85))
     out = []
     for i, (x, y, z, r, h) in enumerate(balls):
-        s = blob("#ffffff", 2).turned("Z", rng.uniform(0, 72)).scaled(r, r, r * h).at(x, y, z)
+        s = blob("#ffffff", 2 if r > 0.115 else 1).turned("Z", rng.uniform(0, 72)).scaled(r, r, r * h).at(x, y, z)
         s.V[:, 2] = np.maximum(s.V[:, 2], flat_at)
         keep = []
         for f in s.F:
@@ -899,20 +899,23 @@ def cloud(seed, big=4, small=13):
 
 
 def horizon(seed, r=300):
-    """A huge island so far away that only its outline is left. Pale from the start, in case there is no haze."""
+    """A huge island so far away that only its outline is left: table mountains on a broad plate, a ragged underside.
+    Blunt shapes only, because sharp ones look like stars at that distance."""
     rng = random.Random(seed)
-    pts = lambda k, z, w: [(k * r * math.cos(a) * rng.uniform(0.85, 1.12), k * r * 0.45 * math.sin(a) * rng.uniform(0.85, 1.12), z + rng.uniform(-w, w)) for a in np.arange(9) * TAU / 9]
-    s = hull(pts(1.0, 0, 6) + pts(0.72, -r * 0.22, 14) + pts(0.36, -r * 0.44, 20) + [(rng.uniform(-0.1, 0.1) * r, 0, -r * 0.72)], "#ffffff", 0, merge=6)
-    for _ in range(4):  # smaller strands and peaks
-        x = rng.uniform(-0.62, 0.62) * r
-        q = rng.uniform(0.16, 0.30) * r
-        s += hull([(x + q * math.cos(a), q * 0.5 * math.sin(a), -2) for a in np.arange(6) * TAU / 6] + [(x + rng.uniform(-0.3, 0.3) * q, 0, -q * rng.uniform(1.6, 2.4))], "#ffffff", 0)
-    for _ in range(5):
-        x = rng.uniform(-0.66, 0.66) * r
-        q = rng.uniform(0.12, 0.26) * r
-        s += hull([(x + q * math.cos(a), q * 0.6 * math.sin(a), 0) for a in np.arange(6) * TAU / 6] + [(x + rng.uniform(-0.4, 0.4) * q, 0, q * rng.uniform(0.7, 1.5)), (x + rng.uniform(-0.5, 0.5) * q, 0, q * rng.uniform(0.4, 0.8))], "#ffffff", 0)
-    low, high = rgb("#b6a9c6"), rgb("#8f94bd")
-    return s.paint(lambda m, n, c: low + (high - low) * np.clip((m[:, 2:3] + r * 0.6) / (r * 0.9), 0, 1) * (0.94 + 0.08 * n[:, 2:3]))
+
+    def ring(x, w, z, k=9, deep=0.4, rough=0.08):
+        return [(x + w * math.cos(a) * rng.uniform(1 - rough, 1 + rough), w * deep * math.sin(a), z + rng.uniform(-0.02, 0.02) * r) for a in np.arange(k) * TAU / k]
+
+    s = hull(ring(0, r, 0) + ring(0, r * 0.93, -r * 0.10) + ring(rng.uniform(-0.05, 0.05) * r, r * 0.66, -r * 0.20), "#ffffff", 0)
+    for x, w, deep in ((-0.50, 0.30, 0.34), (-0.08, 0.40, 0.56), (0.42, 0.30, 0.40)):  # the rock it hangs on
+        x, w, deep = (x + rng.uniform(-0.06, 0.06)) * r, w * r, deep * r * rng.uniform(0.85, 1.15)
+        s += hull(ring(x, w, -r * 0.12, 7) + ring(x, w * 0.62, -r * 0.12 - deep * 0.55, 7) + ring(x + rng.uniform(-0.1, 0.1) * w, w * 0.20, -r * 0.12 - deep, 5), "#ffffff", 0)
+    main = rng.choice((-1, 1))
+    for x, w, high in ((0.28 * main, 0.34, 0.34), (0.10 * main, 0.17, 0.52), (-0.42 * main, 0.26, 0.17), (0.66 * main, 0.17, 0.13)):  # steps up to one summit
+        x, w, high = x * r, w * r, high * r * rng.uniform(0.9, 1.1)
+        s += hull(ring(x, w, -0.02 * r, 7) + ring(x, w * 0.80, high * 0.55, 7) + ring(x + rng.uniform(-0.1, 0.1) * w, w * 0.46, high, 6), "#ffffff", 0)
+    low, high = rgb("#aaa0c8"), rgb("#7f86b8")  # dissolves downwards
+    return s.paint(lambda m, n, c: (low + (high - low) * np.clip((m[:, 2:3] + r * 0.5) / (r * 0.8), 0, 1)) * (0.95 + 0.07 * n[:, 2:3]))
 
 
 def bush(rng, r, colours):
