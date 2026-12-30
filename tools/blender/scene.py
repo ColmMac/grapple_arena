@@ -39,7 +39,7 @@ def material(look, glow=0.95):
     mul.inputs[0].default_value = 1
     link.new(col.outputs[0], mul.inputs[6]); link.new(ob.outputs["Color"], mul.inputs[7])
     link.new(mul.outputs[2], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = {"Metal": 0.35, "Plaster": 1.0}.get(look, 0.55)
+    b.inputs["Roughness"].default_value = {"Metal": 0.35, "Plaster": 1.0, "Asphalt": 0.3, "Glass": 0.08, "Water": 0.12}.get(look, 0.55)
     b.inputs["Specular IOR Level"].default_value = 0.05 if look == "Plaster" else 0.35
     if look == "Neon":  # as in Roblox: its own colour in any light, and a little bloom
         link.remove(b.inputs["Base Color"].links[0])
@@ -116,6 +116,28 @@ def sky():
     """Late afternoon: a warm low sun, a blue-violet sky that fills the shadows"""
     world("#6f8fdc", "#f0c3b4", 0.78, "#a08cc4")
     sun((-0.72, -0.42, -0.55), 3.6, (1.0, 0.83, 0.62), 1.5)
+
+
+def lamp(at, colour, energy):
+    d = bpy.data.lights.new("Lamp", "POINT")
+    d.energy, d.color, d.shadow_soft_size = energy, lin(rgb(colour)), 0.6
+    ob = bpy.data.objects.new("Lamp", d)
+    ob.location = at
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def fog(density, colour):
+    """Fades every material into the air with distance: cheaper than a real volume"""
+    for m in bpy.data.materials:
+        n, link = m.node_tree.nodes, m.node_tree.links
+        end = n["Material Output"].inputs[0]
+        far, less, air, blend = n.new("ShaderNodeCameraData"), n.new("ShaderNodeMath"), n.new("ShaderNodeEmission"), n.new("ShaderNodeMixShader")
+        less.operation, less.use_clamp = "MULTIPLY", True
+        less.inputs[1].default_value = density
+        air.inputs[0].default_value = (*lin(rgb(colour)) * 0.45, 1)
+        link.new(far.outputs["View Distance"], less.inputs[0]); link.new(less.outputs[0], blend.inputs[0])
+        link.new(end.links[0].from_socket, blend.inputs[1]); link.new(air.outputs[0], blend.inputs[2]); link.new(blend.outputs[0], end)
 
 
 def camera(at, look, lens=50, ortho=None, far=6000):

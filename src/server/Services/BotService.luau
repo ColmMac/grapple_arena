@@ -244,10 +244,10 @@ local function zoneAt(position: Vector3): Zone?
 	return nil
 end
 
--- The small rocks round the arena. The way off them is the hook, or a long jump.
 local streets: StreetMap.Map? = if Layout.streets then StreetMap.new(Layout.streets) else nil
 local OVER_STREET = 7 -- studs above the street from which on somebody in a city stands on something
 
+-- The small rocks round the arena. The way off them is the hook, or a long jump.
 local function marooned(position: Vector3): boolean
 	if streets then
 		return position.Y - CombatRules.Feet > Layout.top + OVER_STREET -- on a roof: the same way off

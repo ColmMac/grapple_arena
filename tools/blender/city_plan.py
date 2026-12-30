@@ -72,6 +72,16 @@ class Plan:
         self.props.append(dict(piece=piece, args=tuple(args), at=(x, y, z), yaw=yaw, scale=scale if isinstance(scale, tuple) else (scale,) * 3, colour=colour, look=look,
                                group=group, shadow=shadow, light=light, tag=tag, tilt=tilt, name=self.name(piece.title().replace("_", ""))))
 
+    def lamps(self):
+        """The lights of the lanterns that no other light is near to: a street lamp does as well, and every light costs"""
+        near = [q["at"] for q in self.props if q["light"] and q["piece"] != "beacon"]
+        out = []
+        for l in self.lights:
+            if all(sum((i - j) ** 2 for i, j in zip(l["at"], at)) ** 0.5 > 32 for at in near):
+                out.append(l)
+                near.append(l["at"])
+        return out
+
     def lamp(self, x, y, z, colour=AMBER, reach=34, bright=1.1, flicker=False):
         self.lights.append(dict(at=(x, y, z), colour=colour, range=reach, brightness=bright, flicker=flicker))
 
@@ -94,7 +104,7 @@ class Plan:
                 if side in sides:
                     key = (style, round(width, 1), floors)
                     self.prop("facade", x, base, z, yaw, key, colour=kind["trim"], group="Facades")
-                    self.prop("lit", x, base, z, yaw, key + (self.rng.randrange(2),), colour="#b8803c", look="Neon", group="Facades", shadow=False)
+                    self.prop("lit", x, base, z, yaw, key, colour="#b8803c", look="Neon", group="Facades", shadow=False)
         return top
 
     def escape(self, x, z, yaw, floors, first=1, base=TOP):
@@ -122,7 +132,8 @@ class Plan:
         dx, dy, dz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
         flat = math.hypot(dx, dz)
         if abs(dy) < 0.5:
-            self.prop("cable", (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, -math.degrees(math.atan2(dz, dx)), (), (flat, flat * sag * 10, 1), "#17191c", group="Cables", shadow=False)
+            length = max(4, 6 * round(flat / 6))  # few lengths, stretched a little
+            self.prop("cable", (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, -math.degrees(math.atan2(dz, dx)), (length, sag), (flat / length, flat / length, 1), "#17191c", group="Cables", shadow=False)
         else:
             self.prop("rod", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, -math.degrees(math.atan2(dz, dx)), (), (math.sqrt(flat * flat + dy * dy), 1, 1), "#17191c", group="Cables",
                       shadow=False, tilt=math.degrees(math.atan2(dy, flat)))
@@ -177,7 +188,7 @@ class Plan:
         return lambda d, drop: (x + ex * d, y - drop, z + ez * d)
 
     def beacon(self, x, y, z):
-        self.prop("beacon", x, y, z, 0, (), colour=RED, look="Neon", group="Beacons", shadow=False, tag="Pulse", light=dict(color=RED, range=26, brightness=1.4))
+        self.prop("beacon", x, y, z, 0, (), colour=RED, look="Neon", group="Beacons", shadow=False, tag="Pulse")
 
     def water_tower(self, x, z, y, high=14, r=6.5):
         for dx in (-1, 1):
@@ -199,6 +210,11 @@ class Plan:
         size = (20, 8.6, 8) if yaw == 0 else (8, 8.6, 20)
         self.solid("Container", (x, TOP + level * 8.6 + 4.3, z), size, ("CorrodedMetal", c), "Props")
         self.prop("container", x, TOP + level * 8.6, z, yaw, colour=c, look="Metal", group="Details", shadow=False)
+
+    def wall_lamp(self, x, z, yaw):
+        a = math.radians(yaw)
+        for piece, out, y, colour, look, light in (("bracket", 1.6, 111.4, "#2a2e32", "Metal", None), ("bulb", 1.6, 110, AMBER, "Neon", dict(color=AMBER, range=24, brightness=0.9))):
+            self.prop(piece, x + math.sin(a) * out, y, z + math.cos(a) * out, yaw, (1.6,) if piece == "bracket" else (), colour=colour, look=look, shadow=False, light=light)
 
     def street_lamp(self, x, z, yaw=0):
         self.solid("LampPost", (x, TOP + 7.5, z), (0.8, 15, 0.8), STEEL, "Props", shadow=False)
@@ -322,7 +338,7 @@ def sign(p, text, x, y, z, yaw, wide, high, colour):
     a = math.radians(yaw)
     p.solid("Sign", (x + math.sin(a) * 0.4, y + high / 2, z + math.cos(a) * 0.4), (wide, high, 1), ("Metal", "#23272b"), "Signs", yaw)
     p.prop("sign_frame", x + math.sin(a) * 0.9, y, z + math.cos(a) * 0.9, yaw, (wide, high), colour="#3b3f42", look="Metal", group="Signs", shadow=False)
-    p.prop("letters", x + math.sin(a) * 1.0, y + high / 2, z + math.cos(a) * 1.0, yaw, (text, wide * 0.86, high * 0.62), colour=colour, look="Neon", group="Signs", shadow=False,
+    p.prop("letters", x + math.sin(a) * 1.0, y + high / 2, z + math.cos(a) * 1.0, yaw, (text, round(wide * 0.86), round(high * 0.62, 1)), colour=colour, look="Neon", group="Signs", shadow=False,
            tag="Flicker" if len(text) % 2 else None, light=dict(color=colour, range=30, brightness=0.9))
 
 
@@ -411,6 +427,9 @@ def old_town(p):
         p.block("Chimney", x - 1.6, z - 1.6, x + 1.6, z + 1.6, y, y + 8, ("Brick", "#4b3630"), "Rooftop")
         p.prop("chimney_pots", x, y + 8, z, 0, colour="#5a4a40", group="Rooftop", shadow=False)
     p.sign("BOOKS", 26, 112, -115, WEST, 13, 5, "#d8a860"); p.sign("CHANDLER & SON", -37, 148, -104.6, SOUTH, 20, 6, "#cfb98a"); p.sign("TIDEWAY", 69, 136, -103.4, SOUTH, 15, 6, CYAN)
+    for x, z, yaw in ((31, -135.9, SOUTH), (43, -126.1, NORTH), (57.9, -120, WEST), (48.1, -108, EAST), (63, -137.9, SOUTH), (-31, -135.9, SOUTH), (-48.1, -112, WEST), (-57.9, -122, EAST), (-64, -135.9, SOUTH), (-104, -145, EAST), (-116, -139.9, SOUTH),
+                      (-145, -160.1, NORTH), (-150, -141.9, SOUTH), (30, -167.9, SOUTH), (-30, -167.9, SOUTH), (62, -169.9, SOUTH), (-118, -169.9, SOUTH)):
+        p.wall_lamp(x, z, yaw)
     # washing lines, wires and lanterns over the alleys
     p.strung((48, -115), (58, -115), 130); p.strung((-58, -115), (-48, -115), 130); p.strung((48, -153), (58, -153), 131)
     p.strung((-26, -138), (26, -138), 140, (0.25, 0.75)); p.strung((-26, -109), (26, -109), 134); p.strung((-16, -176), (16, -176), 138)

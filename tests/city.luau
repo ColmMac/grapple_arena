@@ -1,11 +1,11 @@
 --!nocheck
 --[[
-	lune run tests/city <part>      parts: plan, fly, bots, modes
-	Blackwater, the city map. plan: can one get everywhere, by the numbers of the hook and with rays through the real walls. fly: the real
+	lune run tests/city <part>      parts: model, plan, fly, bots, modes
+	Blackwater, the city map. model: what Blender made has everything the layout says. plan: can one get everywhere, by the numbers of the hook and with rays through the real walls. fly: the real
 	client on its main routes, with a delay to the server. bots: eight of them fighting there. modes: every mode finds its places.
 ]]
 local process = require("@lune/process")
-local PARTS = { "plan", "fly", "bots", "modes" }
+local PARTS = { "model", "plan", "fly", "bots", "modes" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -49,7 +49,75 @@ local function everyStreet(f)
 	end
 end
 
-if part == "plan" then
+if part == "model" then
+	group("the model", {}, function()
+		local arena = Workspace.Arena
+		check("nothing had to be made of plain boxes", not table.concat(Engine.warnings, "\n"):find("no model for these"))
+		for _, name in { "Static", "Collision", "High", "Core", "Bridges", "Pads", "Vents", "Movers", "Spawns", "Hooks" } do
+			check(`{name} is there`, arena:FindFirstChild(name) ~= nil)
+		end
+		-- every solid box of the layout is a part one can stand on, hook and see
+		local bodies = {}
+		local seen, looks = 0, 0
+		local all = arena.Static:GetDescendants()
+		for _, p in arena.Collision:GetDescendants() do
+			table.insert(all, p)
+		end
+		for _, p in all do
+			if p:IsA("BasePart") then
+				looks += 1
+				if p.CanCollide then
+					table.insert(bodies, { at = p.Position, sum = p.Size.X + p.Size.Y + p.Size.Z })
+					seen += if p.Transparency < 1 then 1 else 0
+					check(`{p.Name} is anchored and can be hooked`, p.Anchored and p.CanQuery)
+				end
+			end
+		end
+		local missing = 0
+		for _, box in Layout.boxes do
+			local at, sum, found = V(box[1], box[2], box[3]), box[4] + box[5] + box[6], false
+			for _, body in bodies do
+				if math.abs(body.sum - sum) < 0.1 and (body.at - at).Magnitude < 0.1 then
+					found = true
+					break
+				end
+			end
+			missing += if found then 0 else 1
+		end
+		check("every box of the layout has its part: run tools/build_assets.sh if not", missing == 0, missing)
+		local lights, shadows, meshes = 0, 0, {}
+		local store = Engine.service("ServerStorage").Meshes
+		for _, thing in arena:GetDescendants() do
+			if thing:IsA("PointLight") then
+				lights += 1
+				shadows += if thing.Shadows then 1 else 0
+			elseif thing:IsA("BasePart") then
+				local mesh = thing:GetAttribute("Mesh")
+				if mesh and not meshes[mesh] then
+					meshes[mesh] = true
+					local place, name = mesh:match("^(.-)/(.+)$")
+					check(`the shape {mesh} is packed`, store[place]:FindFirstChild(name) ~= nil)
+				end
+				local stand = thing:GetAttribute("StandIn")
+				check(`{thing.Name} has a stand-in that exists`, not stand or store.City:FindFirstChild((stand:gsub("^City/", ""))) ~= nil)
+			end
+		end
+		local kinds = 0
+		for _ in meshes do
+			kinds += 1
+		end
+		print(`      {looks} parts, {seen} of them solid and seen, {kinds} shapes, {lights} lights`)
+		check("few enough parts", looks < 2300, looks)
+		check("few enough shapes", kinds < 280, kinds)
+		check("few enough lights, none with shadows", lights < 140 and shadows == 0, `{lights}, {shadows}`)
+		for _, place in Layout.pads do
+			check(
+				`{place.name} knows its platform`,
+				arena.Pads[place.name]:GetAttribute("Target") == place.target and arena.Pads[place.name].PrimaryPart ~= nil
+			)
+		end
+	end)
+elseif part == "plan" then
 	local hooks = {}
 	for _, place in Layout.hooks do
 		table.insert(hooks, vector(place.position))
