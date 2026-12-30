@@ -102,16 +102,6 @@ function Root.layer(name: string, order: number, full: boolean?): Frame
 	return stage
 end
 
--- For a layer that has been destroyed
-function Root.forget(stage: Frame)
-	for i, entry in stages do
-		if entry.stage == stage then
-			table.remove(stages, i)
-			return
-		end
-	end
-end
-
 function Root.init()
 	probe = screenGui("Canvas", 0, false)
 	canvas = measure()
