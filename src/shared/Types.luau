@@ -1,0 +1,196 @@
+--!strict
+-- Shapes of everything that crosses a module or network boundary. See docs/ARCHITECTURE.md.
+local Types = {}
+
+export type WeaponId = "Greatsword" | "DualDaggers" | "Spear" | "BattleAxe"
+export type AttackKind = "Light" | "Heavy" | "Charged" | "Special"
+export type Motion = "Arc" | "Thrust" | "Spin"
+export type EliminationCause = "Health" | "RingOut" | "Hazard" | "Left"
+
+-- One attack, as written in WeaponConfig. Times in seconds, distances in studs, speeds in studs per second.
+export type AttackDef = {
+	motion: Motion,
+	damage: number,
+	windup: number,
+	active: number,
+	recovery: number,
+	range: number, -- from the chest to the tip
+	inner: number, -- where the blade starts; closer than this it does not cut
+	radius: number, -- thickness of the blade for hits
+	arc: number, -- degrees swept (Arc), or whole turn count x 360 (Spin)
+	knockback: number, -- sideways launch speed
+	lift: number, -- upward launch speed
+	hitstun: number,
+	guardDamage: number,
+	lunge: number, -- forward push on the attacker as the swing starts
+	moveScale: number, -- walking speed while attacking
+	shake: number, -- camera feedback, 0 to 1
+	rehit: number?, -- seconds before the same target can be hit again (nil: once per swing)
+}
+
+export type SpecialDef = AttackDef & {
+	name: string,
+	description: string,
+	cooldown: number,
+	shock: { radius: number, damage: number, knockback: number, lift: number, delay: number }?, -- ring around the impact point
+	dash: { speed: number, duration: number }?,
+	invulnerable: number?, -- seconds without taking hits from the start
+	armour: number?, -- 0 to 1: share of hitstun and knockback ignored during the wind-up
+}
+
+export type WeaponDef = {
+	id: WeaponId,
+	name: string,
+	role: string,
+	description: string,
+	difficulty: number, -- 1 to 3
+	stats: { damage: number, speed: number, range: number, knockback: number }, -- 0 to 1, for the bars on the selection screen
+	color: Color3, -- accent used by the interface, trails and effects
+	grip: "TwoHanded" | "OneHanded" | "Dual",
+	walkScale: number,
+	dashCooldown: number,
+	comboWindow: number, -- seconds after recovery in which the next light continues the combo
+	light: AttackDef,
+	heavy: AttackDef,
+	charged: AttackDef, -- at full charge; weaker charges fall between heavy and this
+	special: SpecialDef,
+}
+
+-- Anyone who can fight: a player or a bot. Owned by FighterService; other systems read it and change it through services.
+export type FighterState = "Idle" | "Windup" | "Active" | "Recovery" | "Blocking" | "Stunned" | "Dashing" | "Dead"
+export type Fighter = {
+	id: number, -- UserId, or a negative number for a bot
+	name: string,
+	player: Player?, -- nil for bots
+	model: Model,
+	root: BasePart,
+	humanoid: Humanoid,
+	weapon: WeaponId,
+	state: FighterState,
+	yaw: number, -- where the fighter aims, from its last request
+	pitch: number,
+	guard: number,
+	protectedUntil: number, -- workspace:GetServerTimeNow() times
+	invulnerableUntil: number,
+	alive: boolean,
+}
+
+export type Participant = {
+	id: number,
+	name: string,
+	player: Player?,
+	isBot: boolean,
+	weapon: WeaponId?,
+	confirmed: boolean,
+}
+
+-- Network payloads --------------------------------------------------------------------------------
+export type MatchPhase = "Waiting" | "Intermission" | "WeaponSelect" | "Countdown" | "Active" | "Ending" | "Results"
+export type MatchInfo = {
+	phase: MatchPhase,
+	endsAt: number?, -- server time the phase ends, nil if it waits for something
+	joined: number, -- people signed up, bots included
+	needed: number,
+	inMatch: boolean, -- is the receiving player taking part?
+	matchId: number,
+}
+
+export type ScoreRow = {
+	id: number,
+	name: string,
+	isBot: boolean,
+	weapon: WeaponId?,
+	score: number,
+	eliminations: number,
+	ringOuts: number,
+	assists: number,
+	deaths: number,
+	streak: number,
+}
+
+export type Notice = { text: string, style: "Info" | "Good" | "Bad" | "Big" | "Event", detail: string?, seconds: number? }
+export type KillEntry = {
+	killerId: number?,
+	killer: string?,
+	victimId: number,
+	victim: string,
+	weapon: WeaponId?,
+	cause: EliminationCause,
+	assists: { string },
+	streak: number, -- the killer's streak after this one
+}
+
+export type Results = {
+	matchId: number,
+	rows: { ScoreRow }, -- best first
+	winnerId: number?,
+	mine: {
+		placement: number,
+		currency: number,
+		breakdown: { { label: string, amount: number } },
+		masteryXp: number,
+		unlocked: { string },
+	}?,
+}
+
+-- What the owner sees of their own save
+export type ProfileView = {
+	currency: number,
+	owned: { [string]: boolean },
+	equipped: { [string]: string }, -- slot -> cosmetic id; see ProgressionConfig.Slots
+	mastery: { [string]: { xp: number, level: number } },
+	stats: { [string]: number },
+	settings: { [string]: any },
+	challenges: { { id: string, text: string, progress: number, goal: number, reward: number, done: boolean } },
+	saving: boolean, -- false when data could not be loaded, so nothing will be saved
+}
+
+-- Something every client shows. `id` is a fighter id. t0 is a server time (workspace:GetServerTimeNow()).
+export type CombatFx =
+	{
+		k: "Swing",
+		id: number,
+		weapon: WeaponId,
+		attack: AttackKind,
+		angle: number,
+		yaw: number,
+		pitch: number,
+		t0: number,
+		charge: number,
+		combo: number,
+	}
+	| { k: "Charge", id: number, t0: number }
+	| { k: "Cancel", id: number }
+	| {
+		k: "Hit",
+		from: number?,
+		to: number,
+		damage: number,
+		pos: Vector3,
+		dir: Vector3,
+		attack: AttackKind?,
+		weapon: WeaponId?,
+		blocked: boolean,
+		stun: number,
+	}
+	| { k: "Parry", by: number, against: number, pos: Vector3 }
+	| { k: "GuardBreak", id: number, pos: Vector3 }
+	| { k: "Dash", id: number, dir: Vector3, t0: number }
+	| { k: "Shock", id: number, weapon: WeaponId, pos: Vector3, radius: number }
+	| { k: "Elim", victim: number, killer: number?, cause: EliminationCause, pos: Vector3, effect: string? }
+	| { k: "Spawn", id: number, pos: Vector3 }
+
+export type ArenaEventInfo = {
+	id: string,
+	name: string,
+	phase: "Warning" | "Active" | "Over",
+	endsAt: number,
+	detail: string?,
+}
+export type ArenaFx =
+	{ k: "Pad", pad: string, id: number }
+	| { k: "Plank", bridge: string, plank: string, state: "Crack" | "Break" | "Restore" }
+	| { k: "Vent", vent: string, state: "Warn" | "Erupt", at: number }
+	| { k: "Platform", name: string, state: "Shake" | "Fall" | "Restore", at: number }
+
+return Types

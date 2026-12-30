@@ -1,0 +1,287 @@
+{
+ "about": "Single source of truth for where things are. Read by tools/blender (Python), tools/bake.luau, the server and the clients. Studs; y up; `top` is a walking surface. Platforms are regular octagons with flat sides facing 0, 45, 90... degrees; `apothem` is centre to flat side. Angles in degrees, x = cos, z = sin.",
+ "top": 100,
+ "bounds": {
+  "radius": 235,
+  "floor": 58
+ },
+ "centre": {
+  "name": "Crown",
+  "position": [0, 100, 0],
+  "apothem": 48,
+  "core": 15,
+  "thickness": 6
+ },
+ "outer": [
+  {
+   "name": "Outer1",
+   "angle": 45,
+   "position": [76.37, 100, 76.37],
+   "apothem": 22,
+   "thickness": 5
+  },
+  {
+   "name": "Outer2",
+   "angle": 135,
+   "position": [-76.37, 100, 76.37],
+   "apothem": 22,
+   "thickness": 5
+  },
+  {
+   "name": "Outer3",
+   "angle": 225,
+   "position": [-76.37, 100, -76.37],
+   "apothem": 22,
+   "thickness": 5
+  },
+  {
+   "name": "Outer4",
+   "angle": 315,
+   "position": [76.37, 100, -76.37],
+   "apothem": 22,
+   "thickness": 5
+  }
+ ],
+ "elevated": [
+  {
+   "name": "High1",
+   "angle": 0,
+   "position": [84, 124, 0],
+   "apothem": 13,
+   "thickness": 4
+  },
+  {
+   "name": "High2",
+   "angle": 90,
+   "position": [0, 124, 84],
+   "apothem": 13,
+   "thickness": 4
+  },
+  {
+   "name": "High3",
+   "angle": 180,
+   "position": [-84, 124, 0],
+   "apothem": 13,
+   "thickness": 4
+  },
+  {
+   "name": "High4",
+   "angle": 270,
+   "position": [0, 124, -84],
+   "apothem": 13,
+   "thickness": 4
+  }
+ ],
+ "bridges": [
+  {
+   "name": "Bridge1",
+   "angle": 45,
+   "from": 48,
+   "to": 86,
+   "width": 11,
+   "planks": 8,
+   "thickness": 1.2,
+   "top": 100
+  },
+  {
+   "name": "Bridge2",
+   "angle": 135,
+   "from": 48,
+   "to": 86,
+   "width": 11,
+   "planks": 8,
+   "thickness": 1.2,
+   "top": 100
+  },
+  {
+   "name": "Bridge3",
+   "angle": 225,
+   "from": 48,
+   "to": 86,
+   "width": 11,
+   "planks": 8,
+   "thickness": 1.2,
+   "top": 100
+  },
+  {
+   "name": "Bridge4",
+   "angle": 315,
+   "from": 48,
+   "to": 86,
+   "width": 11,
+   "planks": 8,
+   "thickness": 1.2,
+   "top": 100
+  }
+ ],
+ "movers": [
+  {
+   "name": "Mover1",
+   "from": [76.4, 100, -45],
+   "to": [76.4, 100, 45],
+   "size": [14, 2, 16],
+   "period": 14,
+   "phase": 0
+  },
+  {
+   "name": "Mover2",
+   "from": [-76.4, 100, 45],
+   "to": [-76.4, 100, -45],
+   "size": [14, 2, 16],
+   "period": 14,
+   "phase": 0
+  }
+ ],
+ "pads": [
+  {
+   "name": "Pad1",
+   "position": [42, 100, 0],
+   "radius": 3.5,
+   "target": "High1"
+  },
+  {
+   "name": "Pad2",
+   "position": [0, 100, 42],
+   "radius": 3.5,
+   "target": "High2"
+  },
+  {
+   "name": "Pad3",
+   "position": [-42, 100, 0],
+   "radius": 3.5,
+   "target": "High3"
+  },
+  {
+   "name": "Pad4",
+   "position": [0, 100, -42],
+   "radius": 3.5,
+   "target": "High4"
+  },
+  {
+   "name": "Pad5",
+   "position": [60.45, 100, 77.96],
+   "radius": 3.5,
+   "target": "High2"
+  },
+  {
+   "name": "Pad6",
+   "position": [-77.96, 100, 60.45],
+   "radius": 3.5,
+   "target": "High3"
+  },
+  {
+   "name": "Pad7",
+   "position": [-60.45, 100, -77.96],
+   "radius": 3.5,
+   "target": "High4"
+  },
+  {
+   "name": "Pad8",
+   "position": [77.96, 100, -60.45],
+   "radius": 3.5,
+   "target": "High1"
+  }
+ ],
+ "pillars": [
+  {
+   "name": "Pillar1",
+   "position": [26.79, 100, 11.1],
+   "radius": 2.2,
+   "height": 13
+  },
+  {
+   "name": "Pillar2",
+   "position": [-11.1, 100, 26.79],
+   "radius": 2.2,
+   "height": 13
+  },
+  {
+   "name": "Pillar3",
+   "position": [-26.79, 100, -11.1],
+   "radius": 2.2,
+   "height": 13
+  },
+  {
+   "name": "Pillar4",
+   "position": [11.1, 100, -26.79],
+   "radius": 2.2,
+   "height": 13
+  }
+ ],
+ "vents": [
+  {
+   "name": "Vent1",
+   "position": [79.2, 100, 79.2],
+   "radius": 5
+  },
+  {
+   "name": "Vent2",
+   "position": [-79.2, 100, 79.2],
+   "radius": 5
+  },
+  {
+   "name": "Vent3",
+   "position": [-79.2, 100, -79.2],
+   "radius": 5
+  },
+  {
+   "name": "Vent4",
+   "position": [79.2, 100, -79.2],
+   "radius": 5
+  }
+ ],
+ "spawns": [
+  {
+   "name": "Spawn1",
+   "position": [89.81, 100, 71.42]
+  },
+  {
+   "name": "Spawn2",
+   "position": [71.42, 100, 89.81]
+  },
+  {
+   "name": "Spawn3",
+   "position": [-71.42, 100, 89.81]
+  },
+  {
+   "name": "Spawn4",
+   "position": [-89.81, 100, 71.42]
+  },
+  {
+   "name": "Spawn5",
+   "position": [-89.81, 100, -71.42]
+  },
+  {
+   "name": "Spawn6",
+   "position": [-71.42, 100, -89.81]
+  },
+  {
+   "name": "Spawn7",
+   "position": [71.42, 100, -89.81]
+  },
+  {
+   "name": "Spawn8",
+   "position": [89.81, 100, -71.42]
+  },
+  {
+   "name": "Spawn9",
+   "position": [14.54, 100, 35.11]
+  },
+  {
+   "name": "Spawn10",
+   "position": [-35.11, 100, 14.54]
+  },
+  {
+   "name": "Spawn11",
+   "position": [-14.54, 100, -35.11]
+  },
+  {
+   "name": "Spawn12",
+   "position": [35.11, 100, -14.54]
+  }
+ ],
+ "lobbyCamera": {
+  "position": [70, 150, 120],
+  "lookAt": [0, 104, 0]
+ }
+}

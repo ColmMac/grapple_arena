@@ -1,0 +1,53 @@
+--!strict
+-- The only server Script. Starts everything in two steps: init() prepares, start() begins. A part that fails does not stop the others.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+require(ReplicatedStorage.Shared.Net) -- makes the remotes before anything else
+
+-- Earlier entries may be used by later ones during init
+local ORDER = {
+	"MeshStore",
+	"DataService",
+	"FighterService",
+	"MovementService",
+	"KnockbackService",
+	"DamageService",
+	"HitboxService",
+	"CombatService",
+	"WeaponService",
+	"CosmeticsService",
+	"ArenaService",
+	"SpawnService",
+	"BotService",
+	"ScoreService",
+	"ProgressionService",
+	"MonetizationService",
+	"MatchService",
+	"DevService",
+}
+
+local parts: { { name: string, module: any } } = {}
+for _, name in ORDER do
+	local source = script.Services:FindFirstChild(name)
+	if source then
+		local ok, module = pcall(require, source)
+		if ok then
+			table.insert(parts, { name = name, module = module })
+		else
+			warn(`[Server] {name} did not load: {module}`)
+		end
+	else
+		warn(`[Server] {name} is missing`)
+	end
+end
+
+for _, step in { "init", "start" } do
+	for _, part in parts do
+		if part.module[step] then
+			local ok, problem = pcall(part.module[step])
+			if not ok then
+				warn(`[Server] {part.name}.{step} failed: {problem}`)
+			end
+		end
+	end
+end
+workspace:SetAttribute("ServerReady", true)

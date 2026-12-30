@@ -1,0 +1,2 @@
+-- Replaces Roblox's default health script, which slowly heals every character. Health here only changes through
+-- DamageService, so this script is empty on purpose.

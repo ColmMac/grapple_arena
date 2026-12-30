@@ -1,0 +1,5 @@
+std = "roblox_offline"
+exclude = ["tools/**", "tests/**"]
+
+[lints]
+mixed_table = "allow"

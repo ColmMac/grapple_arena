@@ -1,0 +1,139 @@
+--!strict
+--[[
+	Where a blade is during an attack. Hit detection (server), animation and trails (client) all ask this module, so what
+	a player sees is what hits. No services, no state: it also runs in the tests.
+
+	Aim space: the chest is the origin, -Z is where the fighter aims, +X right, +Y up.
+	`angle` is the direction the blade travels on screen, any value: 0 = to the right, pi/2 = up, pi = left, -pi/2 = down.
+	`s` runs from 0 to 1 over the active phase.
+]]
+local Types = require(script.Parent.Parent.Types)
+type AttackDef = Types.AttackDef
+
+local Swing = {}
+
+Swing.CHEST_HEIGHT = 0.6 -- above the root part's centre
+Swing.PITCH_SHARE = 0.65 -- how much of the camera's tilt the swing follows
+Swing.BODY_RADIUS = 1.35 -- a fighter's body for hits: an upright capsule
+Swing.BODY_HALF = 1.6
+
+local STEP = 1.2 -- longest distance the tip may move between two checks, in studs
+
+function Swing.yawOf(look: Vector3): number
+	return math.atan2(-look.X, -look.Z)
+end
+
+-- The aim space of a fighter standing at `position` (its root part's centre)
+function Swing.frame(position: Vector3, yaw: number, pitch: number): CFrame
+	return CFrame.new(position + Vector3.new(0, Swing.CHEST_HEIGHT, 0)) * CFrame.fromOrientation(pitch * Swing.PITCH_SHARE, yaw, 0)
+end
+
+-- Speeds up, then slows down a little: 0 -> 0, 1 -> 1
+function Swing.ease(s: number): number
+	s = math.clamp(s, 0, 1)
+	return s * s * (3 - 2 * s)
+end
+
+-- Direction of the blade when it is turned `phi` radians away from straight ahead, along a swing with this angle
+function Swing.along(angle: number, phi: number): Vector3
+	local side = math.sin(phi)
+	return Vector3.new(math.cos(angle) * side, math.sin(angle) * side, -math.cos(phi))
+end
+
+-- Blade in aim space at s: its direction from the chest, and how far out it starts and ends
+function Swing.blade(def: AttackDef, angle: number, s: number): (Vector3, number, number)
+	local e = Swing.ease(s)
+	if def.motion == "Spin" then
+		-- turns round the body, the way the swing points, tilted by its slope
+		local way = if math.cos(angle) >= 0 then 1 else -1
+		local turn = way * math.rad(def.arc) * s
+		local tilt = 0.18 * math.sin(angle) * math.cos(turn)
+		return Vector3.new(math.sin(turn), tilt, -math.cos(turn)).Unit, def.inner, def.range
+	elseif def.motion == "Thrust" then
+		-- starts drawn back on the far side and drives through the middle
+		local out = Swing.ease(math.min(s / 0.6, 1))
+		local dir = Swing.along(angle, math.rad(def.arc) * 0.5 * (e - 0.5))
+		return dir, def.inner, def.inner + (def.range - def.inner) * math.max(out, 0.25)
+	end
+	local half = math.rad(def.arc) / 2
+	return Swing.along(angle, half * (2 * e - 1)), def.inner, def.range
+end
+
+-- Closest approach of the segments p1-q1 and p2-q2: distance, and the point on the first
+function Swing.segments(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3): (number, Vector3)
+	local d1, d2, r = q1 - p1, q2 - p2, p1 - p2
+	local a, e, f = d1:Dot(d1), d2:Dot(d2), d2:Dot(r)
+	local s, t = 0, 0
+	if a > 1e-6 then
+		local c = d1:Dot(r)
+		if e > 1e-6 then
+			local b = d1:Dot(d2)
+			local denom = a * e - b * b
+			s = if denom > 1e-6 then math.clamp((b * f - c * e) / denom, 0, 1) else 0
+			t = (b * s + f) / e
+			if t < 0 then
+				t, s = 0, math.clamp(-c / a, 0, 1)
+			elseif t > 1 then
+				t, s = 1, math.clamp((b - c) / a, 0, 1)
+			end
+		else
+			s = math.clamp(-c / a, 0, 1)
+		end
+	elseif e > 1e-6 then
+		t = math.clamp(f / e, 0, 1)
+	end
+	local on1 = p1 + d1 * s
+	return (on1 - (p2 + d2 * t)).Magnitude, on1
+end
+
+export type Contact = { index: number, point: Vector3, direction: Vector3, s: number }
+
+--[[
+	Everything the blade touches between two moments of a swing.
+	from/to:  the attacker's aim space at s0 and s1 (it may have moved in between)
+	bodies:   root positions of the possible targets
+	Returns one contact per body at most, in the order they are reached. `direction` is the way the blade was moving.
+]]
+function Swing.sweep(def: AttackDef, angle: number, from: CFrame, to: CFrame, s0: number, s1: number, bodies: { Vector3 }): { Contact }
+	local contacts: { Contact } = {}
+	local touched: { [number]: boolean } = {}
+	local travel = (to.Position - from.Position).Magnitude
+	if def.motion == "Spin" then
+		travel += math.rad(def.arc) * (s1 - s0) * def.range
+	else
+		travel += math.rad(def.arc) * math.abs(Swing.ease(s1) - Swing.ease(s0)) * def.range + (if def.motion == "Thrust"
+			then def.range * (s1 - s0)
+			else 0)
+	end
+	local steps = math.clamp(math.ceil(travel / STEP), 1, 64)
+	local reach = def.radius + Swing.BODY_RADIUS
+	local up = Vector3.new(0, Swing.BODY_HALF, 0)
+	for i = 0, steps do
+		local k = i / steps
+		local s = s0 + (s1 - s0) * k
+		local frame = from:Lerp(to, k)
+		local dir, inner, outer = Swing.blade(def, angle, s)
+		local world = frame:VectorToWorldSpace(dir)
+		local base, tip = frame.Position + world * inner, frame.Position + world * outer
+		for index, body in bodies do
+			if not touched[index] then
+				local distance, point = Swing.segments(base, tip, body - up, body + up)
+				if distance <= reach then
+					touched[index] = true
+					local ahead = Swing.blade(def, angle, math.min(s + 0.02, 1))
+					local behind = Swing.blade(def, angle, math.max(s - 0.02, 0))
+					local moving = frame:VectorToWorldSpace(ahead - behind)
+					table.insert(contacts, {
+						index = index,
+						point = point,
+						direction = if moving.Magnitude > 1e-4 then moving.Unit else frame.LookVector,
+						s = s,
+					})
+				end
+			end
+		end
+	end
+	return contacts
+end
+
+return Swing

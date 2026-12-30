@@ -1,0 +1,113 @@
+# Architecture
+
+The contract every part of the game is built against. If code and this file disagree, fix one of them in the same commit.
+
+## Workflow
+
+- **Rojo** project (`default.project.json`), Luau in `--!strict`. `rojo build -o build/GrappleArena.rbxl` makes a place that runs in Studio with nothing to import.
+- `tools/check.sh` runs every automated check. Formatting: `stylua src`. Lint: `selene src` (0 errors, no new warnings).
+- 3D assets: `tools/blender/*.py` build them in Blender, `tools/bake.luau` packs them into `assets/roblox/*.rbxm`. The server turns the packed geometry into MeshParts at startup, so nothing has to be uploaded to play in Studio.
+- No invented asset ids anywhere. Something that needs an upload has an id of 0 and a working fallback.
+
+## Layout
+
+| Path | In the game | Contents |
+|---|---|---|
+| `src/shared` | `ReplicatedStorage.Shared` | Types, all configuration, `Net`, `WeaponModels` |
+| `src/shared/Util` | `ReplicatedStorage.Shared.Util` | Pure modules: no services, no state. Tested on their own |
+| `src/server/Services` | `ServerScriptService.Server.Services` | One module per system |
+| `src/client/Controllers` | `StarterPlayerScripts.Client.Controllers` | One module per concern |
+| `src/client/UI` | `StarterPlayerScripts.Client.UI` | Interface, built in code |
+| `assets/blender`, `assets/roblox`, `assets/audio` | | Sources, packed models, sounds |
+
+Exactly one Script and one LocalScript (`init.server.luau`, `init.client.luau`). They call `init()` on every module, then `start()`. **Neither may yield**: spawn a thread for loops and waiting. In `init`, connect signals and make instances; in `start`, begin work that needs the others.
+
+Server modules may require each other when there is no cycle. Direction: Match -> Spawn, Score, Arena, Progression, Bot -> Combat -> Damage -> Knockback -> Movement -> Fighter. Going the other way, use signals (`DamageService.Eliminated`, `FighterService.Added`, `MatchService.PhaseChanged`). Client: UI and controllers talk through `State` and `Intents`; a controller may call another's public functions.
+
+The typed stubs in `src` are the interfaces. Signatures are fixed; to change one, change it here and tell the lead.
+
+## Who trusts whom
+
+The server decides everything that matters: hits, damage, cooldowns, knockback strength, eliminations, score, currency. A client sends **requests** (`Net.Requests`): press attack at this angle, dash that way. No request carries damage, a target or a position. `Net` drops requests over their rate limit or failing their checks before any handler runs; services then check state and cooldown.
+
+Characters are simulated by their own player's device, as usual in Roblox. Three things keep that honest: `MovementService` compares movement with what is allowed and puts cheaters back; `KnockbackService` checks that a launched player really flew, and moves them itself if not; hits use the positions the server saw.
+
+## Fighters
+
+`FighterService` holds one `Types.Fighter` per living player or bot. Attributes on the character model tell every client what it needs (server writes, clients read):
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `FighterId` | number | UserId, or negative for a bot |
+| `Weapon` | string | weapon id |
+| `State` | string | `Types.FighterState` |
+| `Guard` | number | 0 to 100 |
+| `Protected` | boolean | spawn protection is on |
+| `AimYaw` | number | where it aims, for others to turn it (written at most 10 times a second) |
+| `Skin`, `Trail`, `ElimEffect`, `Title` | string | cosmetics worn |
+| `DisplayName` | string | name to show |
+
+Health is `Humanoid.Health` (max 100, the default regeneration script is replaced by an empty one). Fighter models live in `workspace.Fighters`. Collision group `Fighters` does not collide with itself. Characters are R15.
+
+`StarterPlayer.AvatarJointUpgrade` may give characters `AnimationConstraint` joints in place of `Motor6D`. Code that poses joints must handle both; both have `Transform`.
+
+## An attack, from click to elimination
+
+1. `InputController` fires `Intents.Light(angle)`. The angle is where the swing travels on screen, any value: 0 right, pi/2 up, pi left, -pi/2 down.
+2. `CombatController` checks its own copy of the cooldowns, plays the swing at once (`AnimationController.swing`, `EffectsController.swing`), and sends `Attack`.
+3. `CombatService` checks fighter state, timing and cooldown, starts the wind-up (shortened by up to `Net.MaxWindupCredit` to make up for the trip), and broadcasts `CombatFx {k="Swing"}`. Clients skip the broadcast for their own fighter if they predicted it. Refused: `AttackResult(seq, false)`.
+4. During the active phase, every Heartbeat, `Swing.sweep` runs between the last and the current progress against the positions of others, looked up in the past by the attacker's delay (at most `Net.MaxRewind`). A target is hit once per swing (or once per `rehit`). A wall between the two blocks the hit.
+5. `DamageService.apply` handles protection, dodge, parry, block, damage, stun, knockback and credit, then broadcasts `Hit` or `Parry`.
+6. `KnockbackService.launch` tells the victim's client to fly (`Knockback`). Falling below `ArenaLayout.bounds.floor` or outside `bounds.radius` is a ring-out (`ArenaService`).
+7. `DamageService.Eliminated` reaches `ScoreService` (points, kill feed) and `MatchService` (respawn).
+
+`Util/Swing.luau` is the only description of a blade's path. Hit detection, arm animation and trails all call it, with the same angle and timing. That is what makes any direction work, not four.
+
+Heavy and charged: press sends `ChargeStart`, letting go sends `ChargeRelease`. Held shorter than `ChargeStart` seconds it is a heavy attack, longer a charged one. The server measures the time.
+
+Launch velocity = (direction pushed outwards from the attacker, mixed with the blade's direction) x knockback + up x lift, times missing-health scale, momentum and event scale. The blade's direction matters: an upward swing launches higher, a sideways one pushes sideways.
+
+## Match
+
+`Waiting -> Intermission -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> Intermission ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing. Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
+
+## Arena
+
+`src/shared/ArenaLayout.json` says where everything is and is read by Python, the bake tool, server and clients. `assets/roblox/Arena.rbxm` becomes `workspace.Arena`:
+
+| Path under `workspace.Arena` | What |
+|---|---|
+| `Static` | anchored scenery, no collision |
+| `Collision` | invisible anchored parts: the ground people stand on |
+| `Core` | Model per wedge, `Core1` to `Core8`: the middle that can collapse |
+| `Bridges/BridgeN/PlankM` | Model: collision part `Hit` (PrimaryPart) and visuals |
+| `High/HighN` | Model per high platform, PrimaryPart `Hit`: can fall |
+| `Pads/PadN` | Model, PrimaryPart `Hit`, attribute `Target` |
+| `Movers/MoverN` | Model, PrimaryPart `Hit` |
+| `Vents/VentN` | Model, PrimaryPart `Hit` |
+| `Spawns/SpawnN` | invisible part facing the centre |
+
+A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
+
+Moving platforms are pure functions of server time (`Util/ArenaMotion`). Each client moves its own copy smoothly and sets `AssemblyLinearVelocity` so riders are carried; the server does the same more coarsely.
+
+## Files and owners
+
+Six areas, one branch each. Edit only your own files. Shared files (`Types`, `Net`, `GameConfig`, `State`, `Intents`, entry scripts, `default.project.json`, this document) belong to the lead: ask for changes in your report.
+
+| Area, branch | Files |
+|---|---|
+| Combat, `feature/combat` | Services: Fighter, Combat, Hitbox, Damage, Knockback, Bot. `CombatController`. `Util/Swing`, `Util/CombatRules`, `Util/Credit`, `WeaponConfig` |
+| Movement and input, `feature/movement` | `MovementService`. Controllers: Input, Touch, Camera, Movement, Animation (and files in `Controllers/Animation/`) |
+| Blender and assets, `feature/assets` | `tools/blender`, `tools/bake.luau`, `assets/blender`, `assets/roblox`, `MeshStore`, `WeaponService`, `WeaponModels`, `ArenaLayout.json` |
+| UI, `feature/ui` | `src/client/UI` |
+| Game systems, `feature/game-systems` | Services: Match, Score, Spawn, Arena, Data, Progression, Cosmetics, Monetization. `ArenaController`, `ArenaConfig`, `ProgressionConfig`, `MonetizationConfig`, `Util/ArenaMotion`, `Util/ScoreRules`, `Util/ProgressionRules`, `Util/ProfileSchema` |
+| QA and effects, `feature/qa` | `tests`, `tools/check.sh`, `tools/audio`, `assets/audio`, `DevService`, `EffectsController`, `AudioController`, `SoundConfig` |
+
+## Rules of thumb
+
+- Every connection, thread and instance made for a player or character is cleaned up when it goes (`Util/Maid`).
+- Nothing allocates per frame in a hot loop without need; effects are pooled.
+- Pure logic goes in `Util` and gets a test.
+- Sizes on screen: work from 640x360 up to ultrawide, and leave Roblox's top bar and phone notches free.
+- Comments say why, in plain words.

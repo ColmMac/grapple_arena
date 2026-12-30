@@ -1,0 +1,27 @@
+# Build output (rojo build recreates it)
+/build/
+sourcemap.json
+*.rbxl.lock
+*.rbxlx.lock
+
+# Blender backups and caches
+*.blend1
+*.blend2
+__pycache__/
+
+# Editor and OS state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Reference pictures from other games stay on this computer
+/docs/references/images/
+
+# Secrets and personal configuration
+.env
+.env.*
+*.key
+*.token
+.claude/settings.local.json
+.mcp.json
