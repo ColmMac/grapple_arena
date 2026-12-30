@@ -88,44 +88,18 @@ local function colorsOf(item: Cosmetic): { Color3 }
 	return out
 end
 
-local function sequence(colors: { Color3 }): ColorSequence
-	if #colors == 1 then
-		return ColorSequence.new(colors[1])
-	end
-	local points = {}
-	for i, color in colors do
-		table.insert(points, ColorSequenceKeypoint.new((i - 1) / (#colors - 1), color))
-	end
-	return ColorSequence.new(points)
+-- What WeaponPreview shows besides the weapon
+local function showOf(item: Cosmetic): WeaponPreview.Show?
+	return if item.kind == "Skin" then nil else { kind = item.kind, colors = colorsOf(item), style = item.style }
+end
+local function bladeFor(item: Cosmetic): string
+	return weaponOf(item) or State.get("Weapon") or WeaponConfig.Order[1]
 end
 
--- A small drawing of the item, for its card
-local function sample(parent: Instance, item: Cosmetic, size: number)
+-- Titles are words and badges are flat signs: they are shown the way they are worn, over a head
+local function flat(parent: Instance, item: Cosmetic, size: number)
 	parent:SetAttribute("Turned", "Inside") -- see hideAtEdges in Kit
-	local colors = colorsOf(item)
-	local middle = { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }
-	if item.kind == "Trail" then
-		for i = 1, 3 do -- a swing fading away behind itself
-			local streak = Kit.frame(parent, {
-				BackgroundColor3 = Color.White,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0.5, (i - 2) * size * 0.26),
-				Size = UDim2.fromOffset(size * (1.6 - math.abs(i - 2) * 0.45), size * 0.14),
-				Rotation = -18,
-			})
-			Kit.round(streak, size * 0.07)
-			Kit.new("UIGradient", { Color = sequence(colors), Transparency = NumberSequence.new(1, 0) }, streak)
-		end
-	elseif item.kind == "ElimEffect" then
-		for i = 1, 8 do
-			local angle = i / 8 * math.pi * 2
-			local far = size * (if i % 2 == 0 then 0.48 else 0.34)
-			Kit.diamond(parent, size * (if i % 2 == 0 then 0.13 else 0.2), colors[(i - 1) % #colors + 1], {
-				Position = UDim2.new(0.5, math.cos(angle) * far, 0.5, math.sin(angle) * far),
-			})
-		end
-		Kit.diamond(parent, size * 0.26, colors[1], { Position = UDim2.fromScale(0.5, 0.5) })
-	elseif item.kind == "Title" then
+	if item.kind == "Title" then
 		Kit.heading(parent, item.name, Kit.fit(item.name, math.min(size * 0.36, 22), size * 1.85, true), {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
@@ -133,13 +107,27 @@ local function sample(parent: Instance, item: Cosmetic, size: number)
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = Color.Text,
 		})
-	elseif item.kind == "Badge" then
-		local badge = Kit.diamond(parent, size * 0.56, colors[1], { Position = UDim2.fromScale(0.5, 0.5) })
-		Kit.stroke(badge, Color.Edge, math.max(2, size * 0.035))
-		Icons.make(parent, item.style or weaponOf(item) or "Trophy", size * 0.42, Color.White, middle)
 	else
-		Icons.make(parent, weaponOf(item) or "Weapons", size, colors[1], middle)
+		local badge = Kit.diamond(parent, size * 0.56, colorsOf(item)[1], { Position = UDim2.fromScale(0.5, 0.5) })
+		Kit.stroke(badge, Color.Edge, math.max(2, size * 0.035))
+		Icons.make(
+			parent,
+			item.style or weaponOf(item) or "Trophy",
+			size * 0.42,
+			Color.White,
+			{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }
+		)
 	end
+end
+
+-- The item on its card: the thing itself, turning
+local function sample(parent: Instance, item: Cosmetic, size: number, list: ScrollingFrame)
+	if item.kind == "Title" or item.kind == "Badge" then
+		flat(parent, item, size)
+		return
+	end
+	local preview = WeaponPreview.new(parent, nil, { within = list, icon = size })
+	preview.set(bladeFor(item), if item.kind == "Skin" then item.id else nil, showOf(item))
 end
 
 type Status = { state: "Equipped" | "Owned" | "Price" | "Level" | "None", text: string }
@@ -184,8 +172,6 @@ end
 
 -- The large look at one item. Fills `area`; everything goes when the area is cleared.
 local function stageItem(area: Frame, item: Cosmetic, compact: boolean)
-	local weapon = weaponOf(item) or State.get("Weapon") or WeaponConfig.Order[1]
-	local colors = colorsOf(item)
 	if item.kind == "Title" then
 		-- as others see it: over the head
 		local size = if compact then 17 else 26
@@ -208,51 +194,11 @@ local function stageItem(area: Frame, item: Cosmetic, compact: boolean)
 		bar.set(0.8, true)
 		return
 	elseif item.kind == "Badge" then
-		sample(area, item, if compact then 90 else 170)
+		flat(area, item, if compact then 90 else 170)
 		return
 	end
-	if item.kind == "Trail" then
-		for i = 1, 4 do
-			local ribbon = Kit.frame(area, {
-				BackgroundColor3 = Color.White,
-				BackgroundTransparency = 0.15 * i,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5 - 0.03 * i, 0.38 + 0.07 * i),
-				Size = UDim2.new(0.95 - 0.1 * i, 0, 0, if compact then 7 else 14),
-				Rotation = -24,
-			})
-			Kit.round(ribbon, 7)
-			Kit.new("UIGradient", { Color = sequence(colors), Transparency = NumberSequence.new(1, 0.1) }, ribbon)
-		end
-	end
 	local preview = WeaponPreview.new(area, { ZIndex = 2 }, { drag = true, icon = if compact then 84 else 170 })
-	preview.set(weapon, if item.kind == "Skin" then item.id else nil)
-	if item.kind == "ElimEffect" and not Theme.calm() then
-		-- a burst every so often, from the same few diamonds
-		local bits = {}
-		for i = 1, 12 do
-			table.insert(
-				bits,
-				Kit.diamond(area, if compact then 9 else 16, colors[(i - 1) % #colors + 1], { ZIndex = 3, BackgroundTransparency = 1 })
-			)
-		end
-		task.spawn(function()
-			while area.Parent and bits[1].Parent do
-				for i, bit in bits do
-					local angle = i / #bits * math.pi * 2
-					local far = if i % 2 == 0 then 0.42 else 0.3
-					bit.Position = UDim2.fromScale(0.5, 0.5)
-					bit.BackgroundTransparency = 0
-					Kit.tween(
-						bit,
-						0.7,
-						{ Position = UDim2.fromScale(0.5 + math.cos(angle) * far, 0.5 + math.sin(angle) * far), BackgroundTransparency = 1 }
-					)
-				end
-				task.wait(1.7)
-			end
-		end)
-	end
+	preview.set(bladeFor(item), if item.kind == "Skin" then item.id else nil, showOf(item))
 end
 
 function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
@@ -518,7 +464,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		local foot = if compact then 32 else 48
 		Kit.glow(card, if compact then 74 else 128, tier.color, 0.2, { Position = UDim2.new(0.5, 0, 0.5, -foot / 2) })
 		local picture = Kit.frame(card, { Size = UDim2.new(1, 0, 1, -foot) })
-		sample(picture, item, if compact then 42 else 76)
+		sample(picture, item, if compact then 42 else 76, list)
 		Kit.heading(card, item.name, Kit.fit(item.name, if compact then 12 else 16, cellWidth - 14, true), {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 5, 1, if compact then -17 else -27),

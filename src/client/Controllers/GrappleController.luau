@@ -59,7 +59,7 @@ local function addRock(island: any, depth: number)
 		depth = depth,
 	})
 end
-addRock(ArenaLayout.centre, ROCK_DEPTH.centre)
+addRock(ArenaLayout.centre, ArenaLayout.centre.depth or ROCK_DEPTH.centre)
 for _, island in ArenaLayout.outer do
 	addRock(island, ROCK_DEPTH.outer)
 end

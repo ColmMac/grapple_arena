@@ -45,6 +45,7 @@ local mode: ModeConfig.Mode = ModeConfig.Modes.FFA
 local forced: ModeConfig.ModeId? = nil
 local running = false
 local scores = { 0, 0 }
+local round = 0 -- of a duel
 local flags: { Flag } = {}
 local folder: Folder? = nil
 local random = Random.new()
@@ -68,7 +69,8 @@ end
 
 -- Telling clients -------------------------------------------------------------------------------------------------
 function ModeService.info(): Types.ObjectiveInfo
-	local info: Types.ObjectiveInfo = { mode = mode.id, scores = table.clone(scores), limit = mode.limit }
+	local info: Types.ObjectiveInfo =
+		{ mode = mode.id, scores = table.clone(scores), limit = mode.limit, round = if mode.rounds then round else nil }
 	if mode.id == "KOTH" then
 		info.hill = { owner = hillOwner, contested = contested, movesAt = hillMoves }
 	elseif mode.id == "CTF" then
@@ -389,6 +391,8 @@ end
 function ModeService.spawnable(team: number?, at: Vector3): boolean
 	if not team then
 		return true
+	elseif mode.rounds then
+		return (at.X > 0) == (team == 1) -- each side has its island
 	elseif mode.id == "CTF" and flags[team] then
 		return flat(at):Dot(flat(flags[team].home)) > 0
 	elseif mode.id == "KOTH" and running then
@@ -432,7 +436,7 @@ end
 function ModeService.begin()
 	ModeService.clear()
 	scores = { 0, 0 }
-	held, hillOwner, contested, hillAt = 0, nil, false, 1
+	held, hillOwner, contested, hillAt, round = 0, nil, false, 1, 1
 	if mode.id == "KOTH" or mode.id == "CTF" then
 		local made = Instance.new("Folder")
 		made.Name = "Objectives"
@@ -461,6 +465,45 @@ function ModeService.setRunning(on: boolean)
 		hillMoves = now() + HILL.MoveEvery
 		publish()
 	end
+end
+
+-- A round of a duel is over. winner: nil if nobody won it.
+function ModeService.endRound(winner: number?)
+	if winner then
+		addPoints(winner, 1)
+	end
+	local function result(own: number): string
+		return `{scores[own]} - {scores[3 - own]}`
+	end
+	if not winner then
+		announce(
+			1,
+			{ text = "Round drawn", style = "Big", detail = result(1) },
+			{ text = "Round drawn", style = "Big", detail = result(2) }
+		)
+	elseif not ModeService.decided() then
+		announce(
+			winner,
+			{ text = "Round won", style = "Big", detail = result(winner) },
+			{ text = "Round lost", style = "Big", detail = result(3 - winner) }
+		)
+	end
+end
+
+function ModeService.nextRound()
+	round += 1
+	publish()
+end
+
+function ModeService.round(): number
+	return round
+end
+
+-- The other side has gone home: the duel is won, whatever the score
+function ModeService.forfeit(winner: number)
+	scores[winner] = mode.limit
+	publish()
+	announce(winner, { text = "They left", style = "Big", detail = "The duel is yours" }, { text = "Duel over", style = "Info" })
 end
 
 -- Has a team reached the limit?

@@ -1,0 +1,73 @@
+{
+  "about": "The small arena for 1v1, 2v2 and 3v3. Same form as Main.json; everything is mirrored, so neither team has the better side. `look` says which island of the big arena an island is made like; `team` on a spawn says whose it is.",
+  "kind": "Duel",
+  "top": 100,
+  "bounds": {"radius": 150, "floor": 62},
+  "centre": {"name": "Crown", "position": [0, 100, 0], "apothem": 28, "core": 15, "thickness": 6, "depth": 34},
+  "outer": [
+    {"name": "Outer1", "angle": 0, "position": [69, 100, 0], "apothem": 22, "thickness": 5, "look": "Outer4"},
+    {"name": "Outer2", "angle": 180, "position": [-69, 100, 0], "apothem": 22, "thickness": 5, "look": "Outer3"}
+  ],
+  "elevated": [
+    {"name": "High1", "angle": 90, "position": [0, 118, 54], "apothem": 13, "thickness": 4},
+    {"name": "High2", "angle": 270, "position": [0, 118, -54], "apothem": 13, "thickness": 4}
+  ],
+  "bridges": [
+    {"name": "Bridge1", "angle": 0, "from": 28, "to": 47, "width": 11, "planks": 4, "thickness": 1.2, "top": 100},
+    {"name": "Bridge2", "angle": 180, "from": 28, "to": 47, "width": 11, "planks": 4, "thickness": 1.2, "top": 100}
+  ],
+  "movers": [],
+  "pads": [
+    {"name": "Pad1", "position": [0, 100, 21.5], "radius": 3.5, "target": "High1"},
+    {"name": "Pad2", "position": [0, 100, -21.5], "radius": 3.5, "target": "High2"}
+  ],
+  "pillars": [
+    {"name": "Pillar1", "position": [13, 100, 18], "radius": 2.2, "height": 13},
+    {"name": "Pillar2", "position": [-13, 100, -18], "radius": 2.2, "height": 13},
+    {"name": "Pillar3", "position": [-13, 100, 18], "radius": 2.2, "height": 13},
+    {"name": "Pillar4", "position": [13, 100, -18], "radius": 2.2, "height": 13}
+  ],
+  "vents": [],
+  "spawns": [
+    {"name": "Spawn1", "position": [72, 100, 0], "team": 1},
+    {"name": "Spawn2", "position": [69, 100, 11], "team": 1},
+    {"name": "Spawn3", "position": [69, 100, -11], "team": 1},
+    {"name": "Spawn4", "position": [-72, 100, 0], "team": 2},
+    {"name": "Spawn5", "position": [-69, 100, 11], "team": 2},
+    {"name": "Spawn6", "position": [-69, 100, -11], "team": 2}
+  ],
+  "arches": [
+    {"name": "Arch1", "angle": 0, "distance": 23, "half": 11.3, "leg": 3.8, "under": 20, "lintel": 3.2},
+    {"name": "Arch2", "angle": 180, "distance": 23, "half": 11.3, "leg": 3.8, "under": 20, "lintel": 3.2}
+  ],
+  "perches": [
+    {"name": "Perch1", "position": [50, 103, 50], "mesh": "Islet3", "apothem": 7, "thickness": 2.5, "depth": 15},
+    {"name": "Perch2", "position": [-50, 103, 50], "mesh": "Islet3", "apothem": 7, "thickness": 2.5, "depth": 15},
+    {"name": "Perch3", "position": [-50, 103, -50], "mesh": "Islet3", "apothem": 7, "thickness": 2.5, "depth": 15},
+    {"name": "Perch4", "position": [50, 103, -50], "mesh": "Islet3", "apothem": 7, "thickness": 2.5, "depth": 15}
+  ],
+  "hooks": [
+    {"name": "Hook1", "position": [23, 118, 0], "bare": true},
+    {"name": "Hook2", "position": [-23, 118, 0], "bare": true},
+    {"name": "Hook3", "position": [11, 123, 11], "bare": true},
+    {"name": "Hook4", "position": [11, 123, -11], "bare": true},
+    {"name": "Hook5", "position": [-11, 123, 11], "bare": true},
+    {"name": "Hook6", "position": [-11, 123, -11], "bare": true},
+    {"name": "Hook7", "position": [0, 122, 24]},
+    {"name": "Hook8", "position": [0, 122, -24]},
+    {"name": "Hook9", "position": [42, 126, 22]},
+    {"name": "Hook10", "position": [42, 126, -22]},
+    {"name": "Hook11", "position": [-42, 126, 22]},
+    {"name": "Hook12", "position": [-42, 126, -22]},
+    {"name": "Hook13", "position": [20, 132, 40]},
+    {"name": "Hook14", "position": [20, 132, -40]},
+    {"name": "Hook15", "position": [-20, 132, 40]},
+    {"name": "Hook16", "position": [-20, 132, -40]},
+    {"name": "Hook17", "position": [70, 130, 0]},
+    {"name": "Hook18", "position": [-70, 130, 0]},
+    {"name": "Hook19", "position": [0, 144, 52]},
+    {"name": "Hook20", "position": [0, 144, -52]},
+    {"name": "Hook21", "position": [0, 146, 0]}
+  ],
+  "lobbyCamera": {"position": [52, 134, 78], "lookAt": [0, 103, 0]}
+}

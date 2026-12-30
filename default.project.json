@@ -25,6 +25,11 @@
         "$path": {
           "optional": "assets/roblox/Meshes.rbxm"
         }
+      },
+      "DuelArena": {
+        "$path": {
+          "optional": "assets/roblox/DuelArena.rbxm"
+        }
       }
     },
     "StarterPlayer": {
@@ -64,7 +69,12 @@
       "$properties": {
         "StreamingEnabled": false,
         "FallenPartsDestroyHeight": -150,
-        "Gravity": 130
+        "Gravity": 130,
+        "Attributes": {
+          "Kind": {
+            "String": "Main"
+          }
+        }
       },
       "Arena": {
         "$path": {

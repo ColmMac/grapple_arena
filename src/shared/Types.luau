@@ -120,6 +120,7 @@ export type ObjectiveInfo = {
 	mode: string,
 	scores: { number },
 	limit: number,
+	round: number?, -- of a duel
 	hill: { owner: number?, contested: boolean, movesAt: number }?,
 	flags: { { state: string, carrier: string? } }?, -- "Home", "Carried" or "Dropped"
 }

@@ -61,7 +61,6 @@ end
 local GameConfig = shared("GameConfig")
 local WeaponConfig = shared("WeaponConfig")
 local ArenaConfig = shared("ArenaConfig")
-local Layout = shared("ArenaLayout")
 local Progression = shared("ProgressionConfig")
 local Monetization = shared("MonetizationConfig")
 local ArenaMotion = shared("Util/ArenaMotion")
@@ -617,154 +616,160 @@ do
 	end
 end
 
--- Moving platforms ---------------------------------------------------------------------------------------------------------------
-section("Moving platforms")
-for _, place in Layout.movers do
-	local mover = ArenaMotion.mover(place)
-	local start = 1.8e9 -- server times look like this
-	local worst, jump, reach, fastest = 0, 0, math.huge, 0
-	local h = 1e-3
-	local last = ArenaMotion.sample(mover, start)
-	for i = 1, 2000 do
-		local t = start + i * mover.period / 1000
-		local position, velocity = ArenaMotion.sample(mover, t)
-		local measured = (ArenaMotion.sample(mover, t + h) - ArenaMotion.sample(mover, t - h)) / (2 * h)
-		worst = math.max(worst, (measured - velocity).Magnitude)
-		jump = math.max(jump, (position - last).Magnitude)
-		fastest = math.max(fastest, velocity.Magnitude)
-		reach = math.min(reach, (position - mover.to).Magnitude)
-		last = position
-	end
-	check(`{place.name}: the velocity is the change of position`, worst < 0.05, worst)
-	check(`{place.name}: it never jumps`, jump <= fastest * mover.period / 1000 + 0.01, jump)
-	check(`{place.name}: it reaches the far end`, reach < 0.05, reach)
-	local a, b = ArenaMotion.sample(mover, start), ArenaMotion.sample(mover, start + mover.period * 7)
-	check(`{place.name}: it repeats`, (a - b).Magnitude < 1e-3)
-	check(`{place.name}: people can stand on it`, fastest < 25, fastest)
-end
-
--- Launch pads ------------------------------------------------------------------------------------------------------------------------
-section("Launch pads")
-do
-	local normal = 130
-	local low
-	for _, event in ArenaConfig.Events.List do
-		if event.id == "LowGravity" then
-			low = normal * event.values.gravity
+for _, file in { "Main", "Duel" } do
+	local Layout = serde.decode("json", fs.readFile(`src/shared/Layouts/{file}.json`))
+	print(`-- {file}`)
+	-- Moving platforms ---------------------------------------------------------------------------------------------------------------
+	section("Moving platforms")
+	for _, place in Layout.movers do
+		local mover = ArenaMotion.mover(place)
+		local start = 1.8e9 -- server times look like this
+		local worst, jump, reach, fastest = 0, 0, math.huge, 0
+		local h = 1e-3
+		local last = ArenaMotion.sample(mover, start)
+		for i = 1, 2000 do
+			local t = start + i * mover.period / 1000
+			local position, velocity = ArenaMotion.sample(mover, t)
+			local measured = (ArenaMotion.sample(mover, t + h) - ArenaMotion.sample(mover, t - h)) / (2 * h)
+			worst = math.max(worst, (measured - velocity).Magnitude)
+			jump = math.max(jump, (position - last).Magnitude)
+			fastest = math.max(fastest, velocity.Magnitude)
+			reach = math.min(reach, (position - mover.to).Magnitude)
+			last = position
 		end
+		check(`{place.name}: the velocity is the change of position`, worst < 0.05, worst)
+		check(`{place.name}: it never jumps`, jump <= fastest * mover.period / 1000 + 0.01, jump)
+		check(`{place.name}: it reaches the far end`, reach < 0.05, reach)
+		local a, b = ArenaMotion.sample(mover, start), ArenaMotion.sample(mover, start + mover.period * 7)
+		check(`{place.name}: it repeats`, (a - b).Magnitude < 1e-3)
+		check(`{place.name}: people can stand on it`, fastest < 25, fastest)
 	end
-	local targets = {}
-	for _, high in Layout.elevated do
-		targets[high.name] = high
-	end
-	local BODY = 3 -- the middle of a body above the ground it stands on
 
-	-- flies in small steps, the way physics does, and says where the feet are when they come down to the platform's height
-	local function fly(from, velocity, gravity, changeIn, nextGravity, target)
-		local position, time, step = from, 0, 1 / 240
-		local top, lip = target.position[2] + BODY, nil
-		while time < 6 do
-			local g = if changeIn and time >= changeIn then nextGravity else gravity
-			local before = position
-			velocity -= Vector3.new(0, g * step, 0)
-			position += velocity * step
-			time += step
-			local out = Vector3.new(position.X - target.position[1], 0, position.Z - target.position[3]).Magnitude
-			if not lip and out <= target.apothem * 1.0824 then
-				lip = position.Y - top -- height over the edge when it gets there
-			end
-			if velocity.Y < 0 and position.Y <= top and before.Y > top then
-				return out, lip or -1, time
+	-- Launch pads ------------------------------------------------------------------------------------------------------------------------
+	section("Launch pads")
+	do
+		local normal = 130
+		local low
+		for _, event in ArenaConfig.Events.List do
+			if event.id == "LowGravity" then
+				low = normal * event.values.gravity
 			end
 		end
-		return math.huge, -1, time
-	end
-
-	local base = ArenaConfig.Pad.FlightTime
-	local function throw(pad, gravity, changeIn, nextGravity, offset)
-		local target = targets[pad.target]
-		local from = ArenaMotion.vector(pad.position) + Vector3.new(0, BODY, 0) + (offset or Vector3.zero)
-		local flight = ArenaMotion.flightTime(base, normal, gravity)
-		if changeIn and changeIn < flight then
-			flight = math.max(flight, ArenaMotion.flightTime(base, normal, nextGravity))
-		end
-		local to = ArenaMotion.vector(target.position) + Vector3.new(0, BODY, 0)
-		local velocity = ArenaMotion.launch(from, to, gravity, flight, changeIn, nextGravity)
-		check(
-			`{pad.name}: the formula ends on the platform`,
-			(ArenaMotion.flight(from, velocity, gravity, flight, changeIn, nextGravity) - to).Magnitude < 1e-2
-		)
-		return fly(from, velocity, gravity, changeIn, nextGravity, target)
-	end
-	for _, pad in Layout.pads do
-		for name, gravity in { normal = normal, low = low } do
-			for _, offset in { Vector3.zero, Vector3.new(pad.radius, 0, 0), Vector3.new(0, 0, -pad.radius) } do
-				local off, lip = throw(pad, gravity, nil, nil, offset)
-				check(`{pad.name} in {name} gravity lands near the middle`, off < 2.5, off)
-				check(`{pad.name} in {name} gravity clears the edge`, lip > 1, lip)
-			end
-		end
-		for _, changeIn in { 0.01, 0.3, 0.8, 1.2 } do
-			local off, lip = throw(pad, normal, changeIn, low)
-			check(`{pad.name} when gravity drops after {changeIn} s`, off < 2.5 and lip > 1, `{off} {lip}`)
-			off, lip = throw(pad, low, changeIn, normal)
-			check(`{pad.name} when gravity returns after {changeIn} s`, off < 2.5 and lip > 1, `{off} {lip}`)
-		end
-	end
-end
-
--- Places for the grapple hook -------------------------------------------------------------------------------------------
-section("Places for the grapple hook")
-do
-	local range = GameConfig.Grapple.Range
-	local hooks = {}
-	for _, place in Layout.hooks do
-		table.insert(hooks, ArenaMotion.vector(place.position))
-	end
-	local function within(from, reach)
-		local count = 0
-		for _, hook in hooks do
-			local distance = (hook - from).Magnitude
-			count += if distance > 1 and distance <= reach then 1 else 0
-		end
-		return count
-	end
-	local BODY = Vector3.new(0, 3, 0)
-	for _, group in { Layout.spawns, Layout.outer, Layout.elevated, Layout.perches } do
-		for _, place in group do
-			local count = within(ArenaMotion.vector(place.position) + BODY, range)
-			check(`{place.name}: at least two hook points in reach`, count >= 2, count)
-			check(`{place.name} is inside the bounds`, not ArenaMotion.outside(Layout.bounds, ArenaMotion.vector(place.position)))
-		end
-	end
-	for i, hook in hooks do
-		-- somebody who hangs on one is up to SwingLength away from it
-		local count = within(hook, range - 5)
-		check(`{Layout.hooks[i].name} leads on to at least two others`, count >= 2, count)
+		local targets = {}
 		for _, high in Layout.elevated do
-			local off = hook - ArenaMotion.vector(high.position)
-			local clear = math.abs(off.Y) > 8 or Vector3.new(off.X, 0, off.Z).Magnitude > high.apothem * 1.1 + 5
-			check(`{Layout.hooks[i].name} is clear of {high.name}`, clear)
+			targets[high.name] = high
+		end
+		local BODY = 3 -- the middle of a body above the ground it stands on
+
+		-- flies in small steps, the way physics does, and says where the feet are when they come down to the platform's height
+		local function fly(from, velocity, gravity, changeIn, nextGravity, target)
+			local position, time, step = from, 0, 1 / 240
+			local top, lip = target.position[2] + BODY, nil
+			while time < 6 do
+				local g = if changeIn and time >= changeIn then nextGravity else gravity
+				local before = position
+				velocity -= Vector3.new(0, g * step, 0)
+				position += velocity * step
+				time += step
+				local out = Vector3.new(position.X - target.position[1], 0, position.Z - target.position[3]).Magnitude
+				if not lip and out <= target.apothem * 1.0824 then
+					lip = position.Y - top -- height over the edge when it gets there
+				end
+				if velocity.Y < 0 and position.Y <= top and before.Y > top then
+					return out, lip or -1, time
+				end
+			end
+			return math.huge, -1, time
+		end
+
+		local base = ArenaConfig.Pad.FlightTime
+		local function throw(pad, gravity, changeIn, nextGravity, offset)
+			local target = targets[pad.target]
+			local from = ArenaMotion.vector(pad.position) + Vector3.new(0, BODY, 0) + (offset or Vector3.zero)
+			local flight = ArenaMotion.flightTime(base, normal, gravity)
+			if changeIn and changeIn < flight then
+				flight = math.max(flight, ArenaMotion.flightTime(base, normal, nextGravity))
+			end
+			local to = ArenaMotion.vector(target.position) + Vector3.new(0, BODY, 0)
+			local velocity = ArenaMotion.launch(from, to, gravity, flight, changeIn, nextGravity)
+			check(
+				`{pad.name}: the formula ends on the platform`,
+				(ArenaMotion.flight(from, velocity, gravity, flight, changeIn, nextGravity) - to).Magnitude < 1e-2
+			)
+			return fly(from, velocity, gravity, changeIn, nextGravity, target)
+		end
+		for _, pad in Layout.pads do
+			for name, gravity in { normal = normal, low = low } do
+				for _, offset in { Vector3.zero, Vector3.new(pad.radius, 0, 0), Vector3.new(0, 0, -pad.radius) } do
+					local off, lip = throw(pad, gravity, nil, nil, offset)
+					check(`{pad.name} in {name} gravity lands near the middle`, off < 2.5, off)
+					check(`{pad.name} in {name} gravity clears the edge`, lip > 1, lip)
+				end
+			end
+			for _, changeIn in { 0.01, 0.3, 0.8, 1.2 } do
+				local off, lip = throw(pad, normal, changeIn, low)
+				check(`{pad.name} when gravity drops after {changeIn} s`, off < 2.5 and lip > 1, `{off} {lip}`)
+				off, lip = throw(pad, low, changeIn, normal)
+				check(`{pad.name} when gravity returns after {changeIn} s`, off < 2.5 and lip > 1, `{off} {lip}`)
+			end
 		end
 	end
-	local low = 0
-	for _, hook in hooks do
-		low += if hook.Y <= Layout.top + 24 and Vector3.new(hook.X, 0, hook.Z).Magnitude < Layout.centre.apothem then 1 else 0
+
+	-- Places for the grapple hook -------------------------------------------------------------------------------------------
+	section("Places for the grapple hook")
+	do
+		local range = GameConfig.Grapple.Range
+		local hooks = {}
+		for _, place in Layout.hooks do
+			table.insert(hooks, ArenaMotion.vector(place.position))
+		end
+		local function within(from, reach)
+			local count = 0
+			for _, hook in hooks do
+				local distance = (hook - from).Magnitude
+				count += if distance > 1 and distance <= reach then 1 else 0
+			end
+			return count
+		end
+		local BODY = Vector3.new(0, 3, 0)
+		for _, group in { Layout.spawns, Layout.outer, Layout.elevated, Layout.perches } do
+			for _, place in group do
+				local count = within(ArenaMotion.vector(place.position) + BODY, range)
+				check(`{place.name}: at least two hook points in reach`, count >= 2, count)
+				check(`{place.name} is inside the bounds`, not ArenaMotion.outside(Layout.bounds, ArenaMotion.vector(place.position)))
+			end
+		end
+		for i, hook in hooks do
+			-- somebody who hangs on one is up to SwingLength away from it
+			local count = within(hook, range - 5)
+			check(`{Layout.hooks[i].name} leads on to at least two others`, count >= 2, count)
+			for _, high in Layout.elevated do
+				local off = hook - ArenaMotion.vector(high.position)
+				local clear = math.abs(off.Y) > 8 or Vector3.new(off.X, 0, off.Z).Magnitude > high.apothem * 1.1 + 5
+				check(`{Layout.hooks[i].name} is clear of {high.name}`, clear)
+			end
+		end
+		local low = 0
+		for _, hook in hooks do
+			low += if hook.Y <= Layout.top + 24 and Vector3.new(hook.X, 0, hook.Z).Magnitude < Layout.centre.apothem then 1 else 0
+		end
+		check("low hook points over the middle, to pass at the height of a sword", low >= 8, low)
 	end
-	check("low hook points over the middle, to pass at the height of a sword", low >= 8, low)
+
+	-- Arena rules --------------------------------------------------------------------------------------------------------------------------
+	section("Arena")
+	do
+		local bounds = Layout.bounds
+		check("the arena is inside its bounds", not ArenaMotion.outside(bounds, Vector3.new(0, 100, 0)))
+		check("below the floor is out", ArenaMotion.outside(bounds, Vector3.new(0, bounds.floor - 0.1, 0)))
+		check("too far away is out", ArenaMotion.outside(bounds, Vector3.new(bounds.radius, 120, 5)))
+		for _, spawn in Layout.spawns do
+			check(`{spawn.name} is inside`, not ArenaMotion.outside(bounds, ArenaMotion.vector(spawn.position)))
+		end
+	end
 end
 
--- Arena rules --------------------------------------------------------------------------------------------------------------------------
-section("Arena")
 do
-	local bounds = Layout.bounds
-	check("the arena is inside its bounds", not ArenaMotion.outside(bounds, Vector3.new(0, 100, 0)))
-	check("below the floor is out", ArenaMotion.outside(bounds, Vector3.new(0, bounds.floor - 0.1, 0)))
-	check("too far away is out", ArenaMotion.outside(bounds, Vector3.new(bounds.radius, 120, 5)))
-	for _, spawn in Layout.spawns do
-		check(`{spawn.name} is inside`, not ArenaMotion.outside(bounds, ArenaMotion.vector(spawn.position)))
-	end
-
 	local CFrame = roblox.CFrame
 	local box = CFrame.new(10, 0, 0) * CFrame.Angles(0, math.rad(90), 0)
 	local size = Vector3.new(2, 2, 8) -- turned: 8 along X

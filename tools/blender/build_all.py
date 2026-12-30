@@ -44,13 +44,17 @@ if "weapons" in only:
     if "--renders" in args:
         previews.weapon_pictures(W, os.path.join(ROOT, "assets/previews"))
 if "arena" in only:
-    A = arena.build()
-    write("arena", A.meshes, dict(parts=A.parts, groups=A.groups))
+    A = arena.build("Main")
+    D = arena.build("Duel", A.meshes)
+    write("arena", A.meshes, dict(arenas=dict(Arena=dict(parts=A.parts, groups=A.groups), DuelArena=dict(parts=D.parts, groups=D.groups))))
     print("arena", arena.count(A))
+    print("duel arena", arena.count(D))
     if "--blend" in args or "--renders" in args:
         previews.arena_scene(A)
     if "--blend" in args:
         scene.save(os.path.join(ROOT, "assets/blender/arena.blend"))
     if "--renders" in args:
         previews.arena_pictures(os.path.join(ROOT, "assets/previews"))
+        previews.arena_scene(D)
+        previews.arena_pictures(os.path.join(ROOT, "assets/previews"), previews.DUEL_VIEWS)
 print(f"done in {time.time() - t0:.0f} s")

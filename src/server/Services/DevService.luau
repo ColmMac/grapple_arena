@@ -24,6 +24,7 @@ local GrappleService = require(script.Parent.GrappleService)
 local MatchService = require(script.Parent.MatchService)
 local ModeConfig = require(ReplicatedStorage.Shared.ModeConfig)
 local ModeService = require(script.Parent.ModeService)
+local Place = require(ReplicatedStorage.Shared.Place)
 local MovementService = require(script.Parent.MovementService)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
@@ -164,6 +165,18 @@ Commands.mode = {
 			ModeService.force(nil)
 		end
 		return `now {ModeService.current().id}, next {if wanted == "" then "unchanged" else wanted}`
+	end,
+}
+
+Commands.duel = {
+	usage = "duel <1|2|3>   how many fight on each side from the next duel on; only in the place made by tools/duel_place",
+	run = function(_, words)
+		if not Place.isDuel() then
+			return "this is not a server for duels: open build/GrappleDuel.rbxl"
+		end
+		workspace:SetAttribute("TeamSize", tonumber(words[2]) or 1)
+		Place.apply()
+		return `{Place.teamSize()} against {Place.teamSize()} from the next duel on`
 	end,
 }
 

@@ -44,6 +44,7 @@ local LOST_AFTER = 1 -- seconds without a living fighter before the match looks 
 -- Somebody signed up: a person who pressed Play, or a bot filling a place
 type Entry = {
 	who: Types.Participant,
+	out: boolean, -- eliminated in this round of a duel
 	fielded: boolean, -- takes part in the match that is running
 	pickBy: number?, -- joined a running match and is still choosing a weapon, until this time
 	since: number?, -- playing the active phase since then
@@ -217,7 +218,7 @@ end
 	the rest: a character that failed to load, was reset from the menu, or was destroyed by something nobody thought of.
 ]]
 local function lookAfter(entry: Entry, time: number)
-	if entry.spawning then
+	if entry.spawning or entry.out then
 		return
 	end
 	local fighter = FighterService.get(entry.who.id)
@@ -229,7 +230,7 @@ local function lookAfter(entry: Entry, time: number)
 		if fighter and fighter.alive then
 			safely("eliminating a lost fighter", DamageService.eliminate, fighter, "Health")
 		end
-		if not entry.spawning then
+		if not entry.spawning and not entry.out then
 			planSpawn(entry, 0)
 		end
 	end
@@ -238,7 +239,7 @@ end
 -- Puts somebody into the match that is starting or running
 local function field(entry: Entry)
 	settleWeapon(entry.who)
-	entry.fielded = true
+	entry.fielded, entry.out = true, false
 	entry.pickBy = nil
 	entry.since = if phase == "Active" then now() else nil
 	planSpawn(entry, 0)
@@ -281,6 +282,7 @@ end
 local function newEntry(who: Types.Participant): Entry
 	local entry: Entry = {
 		who = who,
+		out = false,
 		fielded = false,
 		pickBy = nil,
 		since = nil,
@@ -410,7 +412,8 @@ local function join(player: Player)
 
 	if fighting() then
 		local left = if phase == "Active" and endsAt then endsAt - now() else math.huge
-		if left >= Match.JoinUntilLeft and (inField(false) < Match.MaxPlayers or dropBot()) then
+		local rounds = ModeService.current().rounds
+		if not rounds and left >= Match.JoinUntilLeft and (inField(false) < Match.MaxPlayers or dropBot()) then
 			entry.pickBy = now() + Match.WeaponSelect
 			local before = gone[id]
 			if before then
@@ -418,7 +421,7 @@ local function join(player: Player)
 				gone[id] = nil
 			end
 		else
-			notify(player, "You are in the next match", "Info", "This one is nearly over")
+			notify(player, "You are in the next match", "Info", if rounds then "A duel is running" else "This one is nearly over")
 		end
 	elseif phase == "Intermission" or phase == "WeaponSelect" then
 		balanceBots()
@@ -468,7 +471,15 @@ local function leave(id: number, offServer: boolean)
 	end
 	remove(entry)
 	if entry.fielded and not entry.who.isBot then
-		fillTeams()
+		local team = entry.who.team
+		if not (team and ModeService.current().rounds) then
+			fillTeams()
+		elseif fighting() then
+			local _, persons = sizes()
+			if persons[team] == 0 and persons[3 - team] > 0 then
+				ModeService.forfeit(3 - team) -- otherwise a bot takes the place in the next round
+			end
+		end
 	end
 	if phase == "Intermission" or phase == "WeaponSelect" then
 		balanceBots()
@@ -632,6 +643,20 @@ local function countdown()
 	end)
 end
 
+-- How many of each team are still in this round, and the health they have left
+local function standing(): ({ number }, { number })
+	local count, health = { 0, 0 }, { 0, 0 }
+	for _, entry in order do
+		local team = entry.who.team
+		if team and entry.fielded and not entry.out then
+			local fighter = FighterService.get(entry.who.id)
+			count[team] += 1
+			health[team] += if fighter and fighter.alive then fighter.humanoid.Health else 0
+		end
+	end
+	return count, health
+end
+
 local function active()
 	setPhase("Active", Match.Duration)
 	local time = now()
@@ -653,8 +678,71 @@ local function active()
 	safely("starting the mode", ModeService.setRunning, true)
 	hold(function()
 		-- nobody to play for, or nobody to play against
+		if ModeService.current().rounds then
+			local count = standing()
+			if count[1] == 0 or count[2] == 0 then
+				return true
+			end
+		end
 		return inField(true) == 0 or inField(false) < 2 or ModeService.decided()
 	end)
+end
+
+-- After the first round of a duel has been fought: counts it, and goes on until somebody has won
+local function moreRounds()
+	while inField(true) > 0 and not ModeService.decided() do
+		local rush = skipping
+		if not rush then
+			task.wait(ModeConfig.Duel.Settle)
+		end
+		local count, health = standing()
+		local winner: number? = ModeConfig.leader(count)
+		if count[1] == count[2] and math.abs(health[1] - health[2]) >= 1 then
+			winner = ModeConfig.leader(health)
+		end
+		ModeService.endRound(winner)
+		local time = now()
+		for _, entry in order do
+			if entry.since then
+				entry.played += time - entry.since
+				entry.since = nil
+			end
+		end
+		if ModeService.decided() or ModeService.round() >= ModeConfig.Duel.Most then
+			return
+		end
+		endsAt, skipping = time + ModeConfig.Duel.Pause, false
+		while endsAt and now() < endsAt and not skipping and inField(true) > 0 and not ModeService.decided() do
+			task.wait(TICK)
+		end
+		if inField(true) == 0 or ModeService.decided() then
+			return
+		end
+
+		safely("switching combat off", CombatService.setEnabled, false)
+		safely("stopping the arena", ArenaService.setRunning, false)
+		safely("resetting the arena", ArenaService.reset)
+		SpawnService.hold(true)
+		phase = "Countdown"
+		for _ = 1, Match.MaxPlayers do -- every place somebody left empty
+			fillTeams()
+		end
+		ModeService.nextRound()
+		for _, entry in order do
+			if entry.fielded then
+				entry.out = false
+				planSpawn(entry, 0)
+			end
+		end
+		setPhase("Countdown", ModeConfig.Duel.Countdown)
+		hold(function()
+			return inField(true) == 0 or ModeService.decided()
+		end)
+		if inField(true) == 0 or ModeService.decided() then
+			return
+		end
+		active()
+	end
 end
 
 local function finish(): Types.Results
@@ -754,6 +842,9 @@ local function round()
 		return
 	end
 	active()
+	if ModeService.current().rounds then
+		safely("the rounds of a duel", moreRounds)
+	end
 	local all = finish()
 	if inField(true) == 0 then
 		return -- everybody walked out; whoever is waiting for the next match need not sit through the results
@@ -823,7 +914,9 @@ function MatchService.init()
 	end)
 	DamageService.Eliminated:Connect(function(elimination: DamageService.Elimination)
 		local entry = entries[elimination.victim.id]
-		if entry and entry.fielded and phase == "Active" and elimination.cause ~= "Left" then
+		if entry and entry.fielded and ModeService.current().rounds then
+			entry.out = true
+		elseif entry and entry.fielded and phase == "Active" and elimination.cause ~= "Left" then
 			planSpawn(entry, Match.RespawnDelay)
 		end
 	end)

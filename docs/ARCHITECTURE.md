@@ -136,7 +136,7 @@ The server picks one of `ModeConfig.Order` at random for every match, never the 
 
 ## Arena
 
-`src/shared/ArenaLayout.json` says where everything is and is read by Python, the bake tool, server and clients. `assets/roblox/Arena.rbxm` becomes `workspace.Arena`:
+`src/shared/Layouts/Main.json` says where everything is and is read by Python, server and clients (these two through `ArenaLayout.luau`). `assets/roblox/Arena.rbxm` becomes `workspace.Arena`. Servers for duels (`Place.isDuel()`) use `Duel.json` and `DuelArena.rbxm` in the same way; `MatchService` then plays rounds without respawn (`moreRounds`):
 
 | Path under `workspace.Arena` | What |
 |---|---|

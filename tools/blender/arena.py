@@ -1,4 +1,4 @@
-"""Puts the arena together from src/shared/ArenaLayout.json: which piece goes where, what people stand on, and what moves.
+"""Puts the arena together from src/shared/Layouts/<name>.json: which piece goes where, what people stand on, and what moves.
 
 Result: meshes (name -> kit.Mesh) and a flat list of parts that tools/bake.luau turns into assets/roblox/Arena.rbxm.
 Placements are Blender matrices (z up). A layout angle runs from Roblox +x to +z, which is clockwise in Blender.
@@ -47,9 +47,10 @@ def shift(x=0, y=0, z=0, turn=0.0, scale=1.0, lean=0.0):
 
 
 class Arena:
-    def __init__(self):
-        self.layout = json.load(open(os.path.join(ROOT, "src/shared/ArenaLayout.json")))
-        self.meshes, self.parts, self.groups, self.shown = {}, [], {}, []
+    def __init__(self, name, meshes):
+        """meshes: finished shapes, shared by all arenas"""
+        self.layout = json.load(open(os.path.join(ROOT, f"src/shared/Layouts/{name}.json")))
+        self.meshes, self.parts, self.groups, self.shown = meshes, [], {}, []
 
     def group(self, path, kind="Folder", pivot=None, **attributes):
         self.groups[path] = dict(kind=kind, attributes=attributes, pivot=pivot)
@@ -100,12 +101,16 @@ class Arena:
         self.solid(path, name, from_axes(c, x, y, z), (thickness, l1, l2), colour, cls="WedgePart", **more)
 
 
-def build():
-    A = Arena()
+def build(name="Main", meshes=None):
+    A = Arena(name, {} if meshes is None else meshes)
     L = A.layout
     for path in ("Static", "Collision", "Core", "Bridges", "High", "Pads", "Movers", "Vents", "Spawns"):
         A.group(path)
-    centre(A, L)
+    if L.get("kind") == "Duel":
+        small_centre(A, L)
+    else:
+        centre(A, L)
+    standing(A, L)
     outer(A, L)
     rope_places(A, L)
     movable(A, L)
@@ -144,13 +149,35 @@ def centre(A, L):
         # on the walls below the launch pads, facing out
         a = 90 * k
         A.put("Static/Centre", f"Banner{k + 1}", "Arena/Banner", spot((x, top, z), a) @ shift(48.35, 0, -2.0, 180), colour)
+
+
+def small_centre(A, L):
+    """The middle of the duel arena: a meadow with two rings of stones round the same core"""
+    c = L["centre"]
+    ap = c["apothem"]
+    here = spot(c["position"])
+    A.group("Static/Centre")
+    A.mesh("DuelMoss", lambda: p.meadow(ap, 26, STYLE["Outer2"]["moss"], n=96), ao=0.45, reach=2.5, grade=p.patches(6, 0.09))
+    A.put("Static/Centre", "Ground", "Arena/DuelMoss", here, look=MATTE)
+    A.mesh("DuelPaving", p.duel_paving, ao=0.3, reach=1.0, floor=-0.1)
+    A.put("Static/Centre", "Paving", "Arena/DuelPaving", here, look=MATTE, shadow=False)
+    A.mesh("DuelRock", lambda: p.cliff(ap, 36, 47, ((0.80, 12, 0.26, 0.32, 0.70), (0.45, 6, 0.34, 0.70, 0.95), (0.0, 1, 0.38, 1.0, 1.0)), -0.7), ao=0.75, reach=7, tint="#6a3a66")
+    A.put("Static/Centre", "Rock", "Arena/DuelRock", here)
+
+
+def standing(A, L):
+    """What is solid in the middle, and the pillars on it"""
+    c = L["centre"]
+    x, top, z = c["position"]
+    ap, core, thick = c["apothem"], c["core"], c["thickness"]
+    small = L.get("kind") == "Duel"
     # what people stand on: eight boxes and sixteen wedges round the core
     s1, s2 = core * p.T8, ap * p.T8
     for k in range(8):
         a = math.radians(45 * k)
         out, side = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
         mid = (core + ap) / 2
-        floor = "RingRoad" if k % 2 else "RingPad"
+        floor = "DuelMoss" if small else "RingRoad" if k % 2 else "RingPad"
         A.solid("Collision", f"Ring{k + 1}", from_axes((x + out[0] * mid, top - thick / 2, z + out[1] * mid), (out[0], 0, out[1]), (0, 1, 0), (side[0], 0, side[1])), (ap - core, thick, 2 * s1), "#a3a2c4", stand=floor)
         for s, tag in ((-1, "A"), (1, "B")):
             corner = (x + out[0] * ap + side[0] * s1 * s, z + out[1] * ap + side[1] * s1 * s)
@@ -251,24 +278,26 @@ def dressing(seed, style, crystals=False):
 
 
 def outer(A, L):
-    for i, o in enumerate(L["outer"]):
+    for o in L["outer"]:
         name, pos, ap, thick = o["name"], o["position"], o["apothem"], o["thickness"]
-        style = STYLE[name]
+        look = o.get("look", name)  # the island of the big arena it is made like
+        i = int(look[-1]) - 1
+        style = STYLE[look]
         path = f"Static/{name}"
         A.group(path)
         here = spot(pos, o["angle"])
-        A.mesh(f"{name}Moss", lambda: p.meadow(ap, 20 + i, style["moss"]), ao=0.45, reach=2.5, grade=p.patches(i, 0.09))
-        A.put(path, "Ground", f"Arena/{name}Moss", here, look=MATTE)
-        A.mesh(f"{name}Paving", lambda: p.outer_paving(30 + i), ao=0.3, reach=1.0, floor=-0.1)
-        A.put(path, "Paving", f"Arena/{name}Paving", here, look=MATTE, shadow=False)
-        A.mesh(f"{name}Rock", lambda: p.cliff(ap, 30, 40 + i, ((0.79, 10, 0.30, 0.34, 0.72), (0.40, 5, 0.38, 0.72, 0.95), (0.0, 1, 0.40, 1.0, 1.0)), -0.7), ao=0.75, reach=6, tint="#6a3a66")
-        A.put(path, "Rock", f"Arena/{name}Rock", here)
-        A.mesh(f"{name}Dressing", lambda: dressing(50 + i, style, name == "Outer2"), ao=0.0, grade=lambda P, N: np.repeat(0.84 + 0.16 * np.clip(P[:, 2:3] / 0.8, 0, 1), 3, 1))
-        A.put(path, "Dressing", f"Arena/{name}Dressing", here, shadow=False)
-        A.mesh(f"{name}Mound", lambda: p.mound(random.Random(60 + i), 17.6, 27, 10.5, 2.6, 60 + i), ao=0.6, reach=4, tint="#6a3a66")
-        A.put(path, "Mound", f"Arena/{name}Mound", here)
-        A.octagon_boxes("Collision", name, pos, ap, thick, hexed(rgb(style["moss"][1])), f"{name}Moss")
-        landmark(A, name, path, here, pos, o["angle"], style)
+        A.mesh(f"{look}Moss", lambda: p.meadow(ap, 20 + i, style["moss"]), ao=0.45, reach=2.5, grade=p.patches(i, 0.09))
+        A.put(path, "Ground", f"Arena/{look}Moss", here, look=MATTE)
+        A.mesh(f"{look}Paving", lambda: p.outer_paving(30 + i), ao=0.3, reach=1.0, floor=-0.1)
+        A.put(path, "Paving", f"Arena/{look}Paving", here, look=MATTE, shadow=False)
+        A.mesh(f"{look}Rock", lambda: p.cliff(ap, 30, 40 + i, ((0.79, 10, 0.30, 0.34, 0.72), (0.40, 5, 0.38, 0.72, 0.95), (0.0, 1, 0.40, 1.0, 1.0)), -0.7), ao=0.75, reach=6, tint="#6a3a66")
+        A.put(path, "Rock", f"Arena/{look}Rock", here)
+        A.mesh(f"{look}Dressing", lambda: dressing(50 + i, style, look == "Outer2"), ao=0.0, grade=lambda P, N: np.repeat(0.84 + 0.16 * np.clip(P[:, 2:3] / 0.8, 0, 1), 3, 1))
+        A.put(path, "Dressing", f"Arena/{look}Dressing", here, shadow=False)
+        A.mesh(f"{look}Mound", lambda: p.mound(random.Random(60 + i), 17.6, 27, 10.5, 2.6, 60 + i), ao=0.6, reach=4, tint="#6a3a66")
+        A.put(path, "Mound", f"Arena/{look}Mound", here)
+        A.octagon_boxes("Collision", name, pos, ap, thick, hexed(rgb(style["moss"][1])), f"{look}Moss")
+        landmark(A, name, look, path, here, pos, o["angle"], style)
     for b in L["bridges"]:
         a = math.radians(b["angle"])
         A.mesh("Post", p.post, ao=0.45, reach=1.2)
@@ -311,7 +340,7 @@ def rope_places(A, L):
         A.octagon_boxes("Collision", q["name"], q["position"], q["apothem"], q["thickness"], p.MOSS[1], q["mesh"])
 
 
-def landmark(A, name, path, here, pos, angle, style):
+def landmark(A, name, look, path, here, pos, angle, style):
     """The one tall thing on each outer island, on the outer side so the floor stays free"""
     a = math.radians(angle)
     out, side = np.array([math.cos(a), 0, math.sin(a)]), np.array([math.sin(a), 0, -math.cos(a)])  # local +x and +y in Roblox
@@ -324,8 +353,8 @@ def landmark(A, name, path, here, pos, angle, style):
             X, Y = out * math.cos(q) - Y * math.sin(q), Y * math.cos(q) + out * math.sin(q)
         A.solid("Collision", f"{name}{tag}", from_axes(c, X, Y, np.cross(X, Y)), (sx, sz, sy), p.ROCK[1] if tag == "Mound" else "#6d6f9e", stand=stand)
 
-    block("Mound", f"{name}Mound", 22.4, 0, 0.5, 8.2, 20, 2.6)
-    if name == "Outer1":
+    block("Mound", f"{look}Mound", 22.4, 0, 0.5, 8.2, 20, 2.6)
+    if look == "Outer1":
         at = here @ shift(22.0, 0, 1.5)
         A.mesh("Gate", p.gate, ao=0.5, reach=3)
         A.mesh("GateGlow", p.gate_glow, ao=0)
@@ -334,7 +363,7 @@ def landmark(A, name, path, here, pos, angle, style):
         for s in (-1, 1):
             block("Leg" + "AB"[s > 0], "Gate", 22.0, 8 * s, 10, 4.6, 4.6, 17.4)
         block("Lintel", "Gate", 22.0, 0, 20.6, 4.6, 27, 3.8)
-    elif name == "Outer2":
+    elif look == "Outer2":
         at = here @ shift(22.2, 0, 1.2)
         A.mesh("Grove", p.grove, ao=0.25, reach=4, tint="#5a8fd0")
         A.mesh("GroveGlow", p.grove_glow, ao=0)
@@ -343,7 +372,7 @@ def landmark(A, name, path, here, pos, angle, style):
         block("CrystalA", "Grove", 22.6, 0, 10, 4.4, 4.4, 20)
         block("CrystalB", "Grove", 22.2, 5.8, 6, 3.6, 4.6, 12)
         block("CrystalC", "Grove", 22.2, -5.8, 7, 3.6, 4.6, 14)
-    elif name == "Outer3":
+    elif look == "Outer3":
         at = here @ shift(22.0, 0, 0.6, 0, 1.0, 11) @ Matrix.Rotation(math.radians(9), 4, "X")
         A.mesh("GiantSword", p.fallen_sword, ao=0.5, reach=2.5)
         A.put(path, "Landmark", "Arena/GiantSword", at)
@@ -393,9 +422,10 @@ def movable(A, L):
             A.solid(path, "Hit", from_axes(c, (math.cos(a), 0, math.sin(a)), (0, 1, 0), (-math.sin(a), 0, math.cos(a))), (step, b["thickness"], b["width"]), p.WOOD, primary=True, pivot=cframe(m), stand=f"Plank{v}")
             A.mesh(f"Plank{v}", lambda: p.plank(v), ao=0.5, reach=1.5)
             A.put(path, "Boards", f"Arena/Plank{v}", m @ shift(turn=180 * rng.randrange(2)))
-            r = i + 1 if i < 4 else 8 - i
+            r = i + 1 if i < n / 2 else n - i
+            r += 4 - n // 2  # a short bridge has only the middle of the rope
             A.mesh(f"Rail{r}", lambda: p.rail(r), ao=0)
-            A.put(path, "Rail", f"Arena/Rail{r}", m @ shift(turn=0 if i < 4 else 180), shadow=False)
+            A.put(path, "Rail", f"Arena/Rail{r}", m @ shift(turn=0 if i < n / 2 else 180), shadow=False)
     A.mesh("HighTop", p.high_top, ao=0.5, reach=2)
     A.mesh("HighRock", p.high_rock, ao=0.7, reach=5, tint="#6a3a66")
     A.mesh("HighGlow", p.high_glow, ao=0)

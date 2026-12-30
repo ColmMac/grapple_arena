@@ -1,5 +1,8 @@
 --!strict
 -- The only LocalScript. Starts everything in two steps: init() prepares, start() begins. A part that fails does not stop the others.
+local Place = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Place"))
+Place.apply() -- before anything reads the rules
+workspace:GetAttributeChangedSignal("TeamSize"):Connect(Place.apply)
 local State = require(script.State)
 State.init()
 

@@ -1,5 +1,5 @@
 --!strict
--- How the arena behaves. Where everything is: ArenaLayout.json.
+-- How the arena behaves. Where everything is: ArenaLayout.luau.
 local ArenaConfig = {}
 
 ArenaConfig.Bridge = {
