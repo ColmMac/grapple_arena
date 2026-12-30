@@ -113,6 +113,7 @@ function H.group(name: string, needs: { string }, f: () -> ())
 	local ok, problem = xpcall(f, function(text)
 		return `{text}\n{debug.traceback()}`
 	end)
+	Engine.core.enter(Engine.core.SERVER) -- an error may have left us in the shoes of a client
 	if not ok then
 		H.check(`{name}: the test ran to its end`, false, problem)
 	end

@@ -1,11 +1,11 @@
 --[[
-	lune run tests/effects <part>      parts: shows, limits, sounds
+	lune run tests/effects <part>      parts: shows, limits, sounds, game
 	The real client with invented events: every kind of CombatFx and ArenaFx, every weapon and elimination style. What it
 	proves: nothing errors, trails are on only while a blade can hit, pools never outgrow their caps, the right sounds
 	play. What it cannot prove: how any of it looks or sounds. That is in the Studio checklist of docs/TESTING.md.
 ]]
 local process = require("@lune/process")
-local PARTS = { "shows", "limits", "sounds" }
+local PARTS = { "shows", "limits", "sounds", "game" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -629,6 +629,101 @@ if part == "sounds" then
 				return g.Music.Volume == 0 and g.Effects.Volume == 0.5
 			end)
 		)
+	end)
+end
+-- No invented events here: a real client in a real match with the real weapons and the real arena
+if part == "game" then
+	local NEEDS = { "EffectsController", "DevService", "MatchService", "SpawnService", "WeaponService", "ArenaService", "BotService" }
+	group("a real fight", NEEDS, function()
+		H.removeAll()
+		local function say(line: string): string
+			Workspace:SetAttribute("DevAnswer", nil)
+			Workspace:SetAttribute("Dev", line)
+			Engine.untilTrue(40, function()
+				return Workspace:GetAttribute("DevAnswer") ~= nil
+			end)
+			return Workspace:GetAttribute("DevAnswer") or ""
+		end
+		say("bots 2; freeze on; phase Active")
+		check("the match runs", H.phase() == "Active", H.phase())
+		Engine.untilTrue(8, function()
+			local f = H.fighter(ann)
+			return f ~= nil and f.alive and not f.root.Anchored
+		end)
+		for _, weapon in H.Weapons.Order do
+			say("weapon " .. weapon)
+			say("god on; place 0 103.2 0 0")
+			Engine.run(2.5)
+			local f = H.fighter(ann)
+			if not check(`{weapon}: in the hands`, f ~= nil and f.weapon == weapon and f.model:FindFirstChild("Weapon") ~= nil) then
+				continue
+			end
+			local from, seen, wrong = #Engine.services.sounds, 0, 0
+			ann:button("MouseButton1", true)
+			Engine.run(0.05)
+			ann:button("MouseButton1", false)
+			local def = H.Weapons.Weapons[weapon].light
+			for _ = 1, math.ceil((def.windup + def.active + 0.4) * 60) do
+				Engine.step()
+				local on, all = trails(f)
+				seen += if on > 0 then 1 else 0
+				wrong = if all ~= (if weapon == "DualDaggers" then 2 else 1) then all else wrong
+			end
+			local heard = false
+			for i = from + 1, #Engine.services.sounds do
+				heard = heard or Engine.services.sounds[i].name == `{weapon}_Light`
+			end
+			check(`{weapon}: a click leaves a trail on the real blade`, seen >= 3, `{seen} frames`)
+			check(`{weapon}: one trail for each blade`, wrong == 0, wrong)
+			check(`{weapon}: and is heard`, heard)
+		end
+		-- a hit on a real opponent
+		say("dummy Spear 5")
+		Engine.run(0.5)
+		local particles, from = Engine.services.emitted, #Engine.services.sounds
+		ann:button("MouseButton1", true)
+		Engine.run(0.05)
+		ann:button("MouseButton1", false)
+		Engine.run(1)
+		local hit = false
+		for i = from + 1, #Engine.services.sounds do
+			hit = hit or Engine.services.sounds[i].name:find("_Hit") ~= nil
+		end
+		check("a hit is heard", hit)
+		check("and throws sparks", Engine.services.emitted - particles > 8, Engine.services.emitted - particles)
+	end)
+	group("the real arena", NEEDS, function()
+		-- a renamed model would silently switch an effect off: every name in the layout has to lead to something
+		local function made(fx: any): boolean
+			local before = Engine.services.emitted
+			arena(fx)
+			Engine.run(0.05)
+			return Engine.services.emitted > before
+		end
+		local map = Workspace.Arena
+		local at = Engine.serverTime()
+		ann:with(function()
+			Workspace.CurrentCamera.CFrame = CF.new(0, 130, 0)
+		end)
+		for _, pad in map.Pads:GetChildren() do
+			check(`{pad.Name} shows`, made({ k = "Pad", pad = pad.Name, id = 1 }))
+		end
+		for _, vent in map.Vents:GetChildren() do
+			check(`{vent.Name} shows`, made({ k = "Vent", vent = vent.Name, state = "Erupt", at = at }))
+		end
+		for _, folder in { map.High, map.Core } do
+			for _, platform in folder:GetChildren() do
+				if platform.ClassName == "Model" then
+					check(`{platform.Name} shows`, made({ k = "Platform", name = platform.Name, state = "Fall", at = at }))
+				end
+			end
+		end
+		for _, bridge in map.Bridges:GetChildren() do
+			local plank = bridge:FindFirstChildWhichIsA("Model")
+			check(`{bridge.Name} shows`, plank ~= nil and made({ k = "Plank", bridge = bridge.Name, plank = plank.Name, state = "Break" }))
+			Engine.run(0.3) -- the pool of splinters is small on purpose
+		end
+		H.clean("the arena")
 	end)
 end
 H.done()
