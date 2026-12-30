@@ -367,6 +367,9 @@ local function onMatch(match: any)
 			stopCount()
 		end)
 	elseif match.phase == "Ending" then
+		-- a warning about the arena means nothing any more
+		table.clear(queue)
+		hide()
 		Notices.show({ text = "TIME", style = "Big", detail = "That was the match", seconds = 3 })
 	end
 end

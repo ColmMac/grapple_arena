@@ -77,6 +77,7 @@ end
 
 -- A small drawing of the item, for its card
 local function sample(parent: Instance, item: Cosmetic, size: number)
+	parent:SetAttribute("Turned", true) -- see hideAtEdges in Kit
 	local colors = colorsOf(item)
 	local middle = { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }
 	if item.kind == "Trail" then

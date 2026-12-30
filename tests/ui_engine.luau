@@ -312,6 +312,19 @@ local function setParent(self, parent)
 	if parent then
 		table.insert(raw[parent].children, self)
 		fire(parent, "ChildAdded", self)
+		local at = parent
+		while at do
+			if raw[at].signals.DescendantAdded then
+				local function tell(item)
+					fire(at, "DescendantAdded", item)
+					for _, child in raw[item].children do
+						tell(child)
+					end
+				end
+				tell(self)
+			end
+			at = raw[at].parent
+		end
 	end
 	fire(self, "AncestryChanged", self, parent)
 end
@@ -1151,8 +1164,9 @@ function solve()
 				local world = if raw[anchor].class == "Attachment" then anchor.WorldPosition else pivotOf(anchor).Position
 				local spot, seen = camera:WorldToViewportPoint(world + screen.StudsOffsetWorldSpace + screen.StudsOffset)
 				local w, h = size.X.Offset, size.Y.Offset
-				raw[screen].at = { x = spot.X - w / 2, y = spot.Y - h / 2, w = w, h = h, scale = 1, seen = seen }
-				layoutChildren(screen, spot.X - w / 2, spot.Y - h / 2, w, h, 1)
+				local x, y = spot.X + (screen.SizeOffset.X - 0.5) * w, spot.Y - (screen.SizeOffset.Y + 0.5) * h
+				raw[screen].at = { x = x, y = y, w = w, h = h, scale = 1, seen = seen }
+				layoutChildren(screen, x, y, w, h, 1)
 			end
 		end
 	end

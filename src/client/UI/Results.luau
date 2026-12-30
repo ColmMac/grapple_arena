@@ -190,7 +190,7 @@ local function rewards(parent: Frame, results: any, compact: boolean, animate: b
 			Kit.sound("Reward")
 		end))
 	end
-	line(60, "Weapon mastery XP", mine.masteryXp or 0, "Weapons", Color.Info, after + 0.3)
+	line(60, "Mastery XP", mine.masteryXp or 0, "Weapons", Color.Info, after + 0.3)
 	local weapon = nil
 	for _, row in results.rows do
 		if row.id == Own.id then

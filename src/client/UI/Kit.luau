@@ -164,6 +164,7 @@ function Kit.diamond(parent: Instance?, size: number, color: Color3, props: Prop
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Rotation = 45,
 	})
+	diamond:SetAttribute("Turned", true) -- see hideAtEdges
 	Kit.round(diamond, math.max(1, size * 0.12))
 	return Kit.set(diamond, props)
 end
@@ -737,6 +738,49 @@ end
 
 -- Lists and tabs --------------------------------------------------------------------------------------
 -- A scrolling area that grows with what is in it. Leaves room for its bar on the right.
+--[[
+	Roblox does not promise to clip frames that are turned, and icons are full of them: they could stick out above and below a
+	list. So whatever carries the attribute "Turned" is hidden as soon as it is not completely inside the list.
+]]
+local function hideAtEdges(scroll: ScrollingFrame)
+	local turned: { GuiObject } = {}
+	local stale, waiting = true, false
+	local function look()
+		waiting = false
+		if not scroll:IsDescendantOf(game) then
+			return
+		end
+		if stale then
+			stale = false
+			turned = {}
+			for _, item in scroll:GetDescendants() do
+				if item:IsA("GuiObject") and item:GetAttribute("Turned") then
+					table.insert(turned, item)
+				end
+			end
+		end
+		local top = scroll.AbsolutePosition.Y - 2
+		local bottom = top + scroll.AbsoluteWindowSize.Y + 4
+		for _, item in turned do
+			local y = item.AbsolutePosition.Y
+			item.Visible = y >= top and y + item.AbsoluteSize.Y <= bottom
+		end
+	end
+	local function soon()
+		if not waiting then
+			waiting = true
+			task.delay(0.03, look) -- positions are only right after the next frame has been laid out
+		end
+	end
+	scroll.DescendantAdded:Connect(function()
+		stale = true
+		soon()
+	end)
+	for _, property in { "CanvasPosition", "AbsoluteWindowSize", "AbsoluteCanvasSize", "AbsolutePosition" } do
+		scroll:GetPropertyChangedSignal(property):Connect(soon)
+	end
+end
+
 function Kit.scroll(parent: Instance?, gap: number, props: Props?): ScrollingFrame
 	local scroll = Kit.new("ScrollingFrame", {
 		BackgroundTransparency = 1,
@@ -755,6 +799,7 @@ function Kit.scroll(parent: Instance?, gap: number, props: Props?): ScrollingFra
 	if gap >= 0 then
 		Kit.list(scroll, "Y", gap)
 	end
+	hideAtEdges(scroll)
 	scroll.Parent = parent
 	return scroll
 end

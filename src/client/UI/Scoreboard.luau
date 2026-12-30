@@ -1,5 +1,5 @@
 --!strict
--- The whole table, for as long as the key is held. The mouse stays with the fight.
+-- The whole table, for as long as the key is held; on a touch screen it opens and closes with a tap. The mouse stays with the fight.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -32,15 +32,15 @@ local function show()
 	local compact = canvas.compact
 	local maid = Maid.new()
 	local rows = #State.get("Scoreboard")
-	local height = if compact then 54 + rows * 27 else 118 + rows * 43
+	local height = if compact then 68 + rows * 27 else 118 + rows * 43
+	-- ten rows need the whole height of a phone, so there it stands beside Roblox's buttons instead of below them
+	local left = if compact then canvas.barLeft + 8 else 20
+	local width = math.min(canvas.width - left - (if compact then 10 else 20), if compact then 470 else 860)
 	local panel = Kit.panel(stage, {
 		Name = "Scoreboard",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, if compact then canvas.barHeight / 2 else 0),
-		Size = UDim2.fromOffset(
-			math.min(canvas.width - 40, if compact then 470 else 860),
-			math.min(height, canvas.height - canvas.barHeight - 20)
-		),
+		Position = if compact then UDim2.new(0, math.max(left + width / 2, canvas.width / 2), 0.5, 0) else UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(width, math.min(height, canvas.height - (if compact then 12 else canvas.barHeight + 20))),
 	}, { radius = if compact then 14 else 24 })
 	Kit.pad(panel, if compact then 10 else 28, if compact then 8 else 20, if compact then 6 else 18)
 	current = { frame = panel, maid = maid }
@@ -51,7 +51,29 @@ local function show()
 	maid:give(State.on("Scoreboard", function(scores)
 		fill(scores, Own.id)
 	end))
+	if canvas.touch then
+		-- outside the padding of the panel, so that every spot of it closes it
+		local close = Kit.new("TextButton", {
+			Name = "Close",
+			Text = "",
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			AnchorPoint = panel.AnchorPoint,
+			Position = panel.Position,
+			Size = panel.Size,
+			ZIndex = 5,
+		}, stage) :: TextButton
+		maid:give(close)
+		maid:give(close.Activated:Connect(hide))
+	end
 	Kit.pop(panel, 0.96, 0.15)
+end
+
+-- For the small table of the HUD, which can be tapped
+function Scoreboard.open()
+	if allowed and not current then
+		show()
+	end
 end
 
 function Scoreboard.setActive(on: boolean)

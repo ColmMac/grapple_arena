@@ -162,7 +162,7 @@ local function screens(size, tag)
 		from = 1,
 		to = 102,
 		damage = 18,
-		pos = V3.new(8, 6, -14),
+		pos = V3.new(9, 4, -14),
 		dir = V3.new(1, 0, 0),
 		attack = "Light",
 		weapon = "Greatsword",
@@ -174,7 +174,7 @@ local function screens(size, tag)
 		from = 1,
 		to = 102,
 		damage = 38,
-		pos = V3.new(10, 7, -14),
+		pos = V3.new(9, 4.5, -14),
 		dir = V3.new(1, 0, 0),
 		attack = "Charged",
 		weapon = "Greatsword",
@@ -186,7 +186,7 @@ local function screens(size, tag)
 		from = 1,
 		to = -3,
 		damage = 6,
-		pos = V3.new(-12, 6, -26),
+		pos = V3.new(-14, 3, -30),
 		dir = V3.new(1, 0, 0),
 		attack = "Light",
 		weapon = "Greatsword",
@@ -226,17 +226,7 @@ local function screens(size, tag)
 		streak = 3,
 	})
 	me.Humanoid.Health = 0
-	E.run(4)
-	E.receive("KillFeed", {
-		killerId = 102,
-		killer = "Mirabel_77",
-		victimId = 1,
-		victim = "Rowan",
-		weapon = "Spear",
-		cause = "RingOut",
-		assists = {},
-		streak = 3,
-	})
+	E.run(1.2)
 	E.run(0.8)
 	shot(`{tag}_eliminated`)
 	E.key("M")

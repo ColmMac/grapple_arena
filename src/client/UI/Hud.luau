@@ -19,6 +19,7 @@ local Layout = require(script.Parent.Layout)
 local Own = require(script.Parent.Own)
 local Parts = require(script.Parent.Parts)
 local Root = require(script.Parent.Root)
+local Scoreboard = require(script.Parent.Scoreboard)
 local Theme = require(script.Parent.Theme)
 
 local Color, Font = Theme.Color, Theme.Font
@@ -224,6 +225,20 @@ local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, mai
 				TextXAlignment = Enum.TextXAlignment.Right,
 			}),
 		}
+	end
+	if Root.canvas().touch then -- there is no key to hold on a phone
+		local open = Kit.new("TextButton", {
+			Name = "OpenScoreboard",
+			Text = "",
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Position = UDim2.fromOffset(zones.board.x, zones.board.y),
+			Size = UDim2.fromOffset(zones.board.w, zones.board.h),
+		}, frame) :: TextButton
+		open.Activated:Connect(function()
+			Kit.sound("UIClick")
+			Scoreboard.open()
+		end)
 	end
 	maid:give(State.on("Scoreboard", function(scores)
 		local top = Board.top(scores, Own.id, 4)

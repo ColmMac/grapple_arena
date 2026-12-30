@@ -241,6 +241,7 @@ function Icons.make(parent: Instance?, name: string, size: number, color: Color3
 	icon.BackgroundTransparency = 1
 	icon.BorderSizePixel = 0
 	icon.Size = UDim2.fromOffset(size, size)
+	icon:SetAttribute("Turned", true) -- see hideAtEdges in Kit
 	for key, value in props or {} do
 		(icon :: any)[key] = value
 	end
