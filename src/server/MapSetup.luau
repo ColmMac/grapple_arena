@@ -63,11 +63,17 @@ local function light(look: MapConfig.Look)
 end
 
 function MapSetup.build()
+	local map = Place.map()
+	for _, other in MapConfig.Maps do -- this server will never need them
+		local spare = if other.model and other ~= map then ServerStorage:FindFirstChild(other.model) else nil
+		if spare then
+			spare:Destroy()
+		end
+	end
 	if Place.isDuel() then
 		take("DuelArena")
 		return
 	end
-	local map = Place.map()
 	if map.model then
 		take(map.model)
 	end
