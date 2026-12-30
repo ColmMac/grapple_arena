@@ -112,7 +112,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 	-- header: what to do, and how long there is for it
 	local margin = if compact then 12 else 48
 	local left = math.max(margin, canvas.barLeft + 10)
-	Kit.heading(frame, "CHOOSE YOUR WEAPON", if compact then 24 else 40, {
+	local title = Kit.heading(frame, "CHOOSE YOUR WEAPON", if compact then 24 else 40, {
 		Name = "Title",
 		Position = UDim2.fromOffset(left, if compact then 10 else 22),
 		Size = UDim2.new(1, -left - 150, 0, if compact then 34 else 50),
@@ -132,7 +132,9 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 	local first: GuiObject? = nil
 
 	local function refresh()
-		confirm.setText(if confirmed then "READY - CHANGE" else "CONFIRM")
+		title.Text = if confirmed then "WAITING FOR THE OTHERS" else "CHOOSE YOUR WEAPON"
+		confirm.setText(if confirmed then "READY" else "CONFIRM")
+		confirm.setIcon(if confirmed then "Check" else chosen :: string)
 		confirm.setStyle(if confirmed then "Secondary" else "Primary")
 	end
 	local function choose(weapon: string)
@@ -198,7 +200,6 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			end
 			preview.set(weapon, skinOf(weapon))
 			Parts.weaponInfo(panel, weapon, true, false)
-			confirm.label.TextSize = if confirmed then 17 else 20
 		end
 		showInfo(chosen :: string)
 	else

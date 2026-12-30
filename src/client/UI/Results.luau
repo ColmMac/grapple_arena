@@ -144,7 +144,7 @@ end
 local function rewards(parent: Frame, results: any, compact: boolean, animate: boolean, maid: Maid.Maid)
 	local mine = results.mine
 	local size = if compact then 14 else 18
-	local list = Kit.scroll(parent, if compact then 4 else 8, { Name = "Rewards" })
+	local list = Kit.scroll(parent, if compact then 4 else 6, { Name = "Rewards" })
 	if not mine then
 		Kit.text(list, "Join the next match to earn rewards.", size, { TextColor3 = Color.Muted })
 		return
@@ -264,7 +264,7 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	local across = if compact then usable else math.min(usable, 1500)
 	local start = (canvas.width - across) / 2
 	local sideWidth = if compact then across * 0.36 else math.min(400, across * 0.33)
-	local winnerHeight = if compact then 0 else height * 0.46
+	local winnerHeight = if compact then 0 else height * 0.36
 
 	-- winner spotlight; on a phone it is a strip above the table
 	local function spotlight(box: Frame, small: boolean)
@@ -290,7 +290,7 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 			return
 		end
 		if def then
-			local preview = WeaponPreview.new(box, { Size = UDim2.new(1, 0, 1, -70) }, { drag = true, icon = 110 })
+			local preview = WeaponPreview.new(box, { Size = UDim2.new(1, 0, 1, -66) }, { drag = true, icon = 90 })
 			preview.set(def.id, nil)
 		end
 		Kit.text(box, "WINNER", 17, {

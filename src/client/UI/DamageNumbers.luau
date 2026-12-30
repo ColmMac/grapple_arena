@@ -71,16 +71,16 @@ local function show(position: Vector3, text: string, size: number, color: Color3
 	slot.label.TextTransparency = 0
 	slot.stroke.Transparency = 0
 	slot.stroke.Thickness = math.max(1.5, size * 0.07)
-	-- numbers in quick succession fan out instead of covering each other
-	local side = ((turn * 7) % 5 - 2) * 0.55
+	-- they jump to the left and right of the fighter in turns: above is where the name is
+	local side = (if turn % 2 == 0 then -1 else 1) * (1.7 + (turn % 3) * 0.45)
 	local calm = Theme.calm()
-	slot.gui.StudsOffsetWorldSpace = Vector3.new(side, 0.6, 0)
+	slot.gui.StudsOffset = Vector3.new(side, -0.6, 0)
 	slot.gui.Enabled = true
 	slot.scale.Scale = if calm then 1 else 1.5
 	if not calm then
 		Kit.tween(slot.scale, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
 	end
-	Kit.tween(slot.gui, LIFE, { StudsOffsetWorldSpace = Vector3.new(side * 1.6, if calm then 1.4 else 3.4, 0) })
+	Kit.tween(slot.gui, LIFE, { StudsOffset = Vector3.new(side * 1.5, if calm then 0.2 else 1.6, 0) })
 	task.delay(LIFE * 0.55, function()
 		if slot.busy == id then
 			Kit.tween(slot.label, LIFE * 0.45, { TextTransparency = 1 })

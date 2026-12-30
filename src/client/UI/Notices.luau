@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Everything that is announced: banners from the server, warnings about the arena, the countdown, and what you just did.
-	Two places during a match: the banner high on the screen, the callout near the middle. In the menus, a line at the bottom.
+	Two places during a match: the banner high on the screen, the callout near the middle. In the menus, a line at the top.
 	Banners wait for each other, shorter news goes first out of the queue; callouts replace each other at once.
 ]]
 local Players = game:GetService("Players")
@@ -106,8 +106,9 @@ local function draw(item: Item): Frame
 	local size = if compact then 14 else 20
 	local frame = Kit.frame(stage, {
 		Name = "Notice",
-		AnchorPoint = Vector2.new(0.5, if inMenu then 1 else 0),
-		Position = if inMenu then UDim2.new(0.5, 0, 1, if compact then -58 else -104) else UDim2.fromOffset(zone.x + zone.w / 2, zone.y),
+		AnchorPoint = Vector2.new(0.5, 0),
+		-- menus have their buttons lower down; the middle of the top edge is free on all of them
+		Position = if inMenu then UDim2.new(0.5, 0, 0, if compact then 14 else 28) else UDim2.fromOffset(zone.x + zone.w / 2, zone.y),
 		Size = UDim2.fromOffset(0, math.floor(size * 1.9)),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = Color.Ink,

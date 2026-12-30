@@ -62,7 +62,7 @@ function Scoreboard.setActive(on: boolean)
 end
 
 function Scoreboard.init()
-	stage = Root.layer("Scoreboard", Theme.Order.Hud + 3)
+	stage = Root.layer("Scoreboard", Theme.Order.Notices + 1) -- asked for by hand, so it covers announcements
 	Intents.Scoreboard:Connect(function(on)
 		if on and allowed then
 			show()

@@ -237,9 +237,11 @@ function MainMenu.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		play.setEnabled(match ~= nil and not waiting)
 		if match and match.inMatch then
 			play.setStyle("Secondary")
+			play.setIcon("Back")
 			play.setText(if waiting then "LEAVING" else "LEAVE")
 		else
 			play.setStyle("Primary")
+			play.setIcon("Play")
 			play.setText(if waiting then "JOINING" else "PLAY")
 		end
 	end

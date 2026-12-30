@@ -60,13 +60,13 @@ function Samples.results(count)
 		rows = Samples.rows(count or 8),
 		winnerId = 102,
 		mine = {
-			placement = 3,
+			placement = 5,
 			currency = 145,
 			breakdown = {
 				{ label = "Taking part", amount = 40 },
 				{ label = "5 eliminations", amount = 50 },
 				{ label = "5 assists", amount = 25 },
-				{ label = "3rd place", amount = 30 },
+				{ label = "5th place", amount = 30 },
 			},
 			masteryXp = 145,
 			unlocked = { "EmberSword" },

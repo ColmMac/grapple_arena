@@ -50,7 +50,7 @@ local function buildEdges(frame: Frame, maid: Maid.Maid)
 	local function update()
 		local share = Own.health / Own.maxHealth
 		low = Own.alive and share <= LOW
-		base = if low then 0.55 - 0.25 * (1 - share / LOW) else 1
+		base = if low then 0.62 - 0.22 * (1 - share / LOW) else 1
 		if Own.health < before - 0.5 then
 			local hit = math.clamp((before - Own.health) / 40, 0.15, 1)
 			local flash = base - (if Theme.calm() then 0.25 else 0.55) * hit

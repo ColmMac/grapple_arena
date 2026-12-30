@@ -239,7 +239,29 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	local weaponButtons: { [string]: Kit.Button } = {}
 	local side = if compact then canvas.target else 52
 	local rebuild: () -> ()
-	for i, id in WeaponConfig.Order do
+	if compact then
+		-- no room for four buttons beside the title: one steps through them
+		local button: Kit.Button
+		local function show()
+			button.setIcon(weaponFilter or "Weapons")
+			button.setStyle(if weaponFilter then "Primary" else "Quiet")
+		end
+		button = Kit.button(right, {
+			icon = "Weapons",
+			style = "Quiet",
+			textSize = 18,
+			radius = 10,
+			onActivate = function()
+				local at = if weaponFilter then table.find(WeaponConfig.Order, weaponFilter :: any) or 0 else 0
+				weaponFilter = WeaponConfig.Order[at + 1]
+				show()
+				rebuild()
+			end,
+			props = { Name = "FilterWeapon", Size = UDim2.fromOffset(side, side) },
+		})
+		show()
+	end
+	for i, id in if compact then {} else WeaponConfig.Order do
 		local button = Kit.button(right, {
 			icon = id,
 			style = if weaponFilter == id then "Primary" else "Quiet",

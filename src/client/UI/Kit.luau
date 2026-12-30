@@ -323,6 +323,7 @@ export type Button = {
 	setText: (text: string) -> (),
 	setEnabled: (on: boolean) -> (),
 	setStyle: (style: ButtonStyle) -> (),
+	setIcon: (name: string) -> (),
 }
 
 local STYLES: { [string]: { top: Color3, bottom: Color3, text: Color3, edge: Color3, clear: number } } = {
@@ -393,9 +394,17 @@ function Kit.button(
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 	})
 	local icon: Frame? = nil
-	if options.icon then
-		icon = Icons.make(content, options.icon, math.floor(size * 1.05), Color.Cream, { LayoutOrder = 1 })
+	local iconName = options.icon
+	local function drawIcon()
+		if icon then
+			icon:Destroy()
+			icon = nil
+		end
+		if iconName then
+			icon = Icons.make(content, iconName, math.floor(size * 1.05), Color.Cream, { LayoutOrder = 1 })
+		end
 	end
+	drawIcon()
 	local label = Kit.heading(content, options.text or "", size, {
 		Name = "Label",
 		Size = UDim2.fromScale(0, 1),
@@ -486,6 +495,13 @@ function Kit.button(
 		setStyle = function(new: ButtonStyle)
 			if new ~= style then
 				style = new
+				look()
+			end
+		end,
+		setIcon = function(name: string)
+			if name ~= iconName then
+				iconName = name
+				drawIcon()
 				look()
 			end
 		end,
@@ -728,9 +744,9 @@ function Kit.scroll(parent: Instance?, gap: number, props: Props?): ScrollingFra
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 4,
-		ScrollBarImageColor3 = Color.Gold,
-		ScrollBarImageTransparency = 0.35,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Color.Muted,
+		ScrollBarImageTransparency = 0.5,
 		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 		Selectable = false,
 	}, nil) :: ScrollingFrame
@@ -990,6 +1006,11 @@ function Kit.choice(
 	props: Props?
 ): (TextButton?, (string) -> ())
 	local tabs = Kit.tabs(parent, items, value, onChange, { height = 44, textSize = 17, props = props })
+	-- lines up with the other controls, which all end at the right
+	local list = tabs.root:FindFirstChildOfClass("UIListLayout")
+	if list then
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	end
 	return tabs.first, tabs.select
 end
 

@@ -219,6 +219,7 @@ local LAYOUT_DEFAULTS = {
 	VerticalAlignment = roblox.Enum.VerticalAlignment.Top,
 	SortOrder = roblox.Enum.SortOrder.Name,
 	FillDirection = roblox.Enum.FillDirection.Horizontal,
+	AutomaticSize = roblox.Enum.AutomaticSize.None,
 }
 local defaults, NONE = {}, {}
 local function defaultOf(class, name)
