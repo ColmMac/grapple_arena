@@ -1020,7 +1020,7 @@ function MatchService.init()
 			TutorialService.finish() -- skipped
 		end
 		leave(player.UserId, false)
-		DuelService.home({ player })
+		DuelService.home({ player }, true)
 		TutorialService.home(player)
 	end)
 	Net.on("SelectWeapon", selectWeapon)

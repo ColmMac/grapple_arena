@@ -175,9 +175,19 @@ function DuelService.declined(player: Player)
 	end
 end
 
--- Back to the big arena, those of one team together
-function DuelService.home(players: { Player })
+-- Back to the big arena, those of one team together. asked: they pressed a button for it and want to hear why nothing happens
+function DuelService.home(players: { Player }, asked: boolean?)
 	if not DuelService.live() then
+		if asked and Place.isDuel() then
+			for _, player in players do
+				Net.fire(player, "Notify", {
+					text = "Studio cannot teleport you",
+					style = "Info",
+					detail = "Open build/GrappleArena.rbxl for the other modes",
+					seconds = 5,
+				})
+			end
+		end
 		return
 	end
 	local teams: { [number]: { Player } } = {}

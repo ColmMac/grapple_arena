@@ -297,6 +297,19 @@ else
 			end),
 			#Cloud.travels
 		)
+		ann:press(ann.player.PlayerGui:FindFirstChild("Leave", true))
+		Engine.run(1)
+		check("nobody is sent twice at once", #Cloud.travels == 2, #Cloud.travels)
+		-- Roblox did not move her: the menu has a way out
+		Engine.run(16)
+		local button = ann.player.PlayerGui:FindFirstChild("MainArena", true)
+		check("the menu offers the main arena", button ~= nil)
+		if button then
+			ann:press(button)
+			Engine.run(1)
+			local last = Cloud.travels[3]
+			check("and it leads there", #Cloud.travels == 3 and (last.code == nil or last.code == ""), #Cloud.travels)
+		end
 	end)
 end
 H.done()

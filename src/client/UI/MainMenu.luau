@@ -29,6 +29,8 @@ local MainMenu = {}
 
 local asked: number? = nil -- when Play or Leave was pressed, until the server answers
 local ANSWER_TIME = 3
+local travelAsked: number? = nil -- when Main Arena was pressed
+local TRAVEL_TIME = 6 -- then it can be pressed again
 
 local PHASES: { [string]: string } = {
 	Waiting = "Waiting for fighters",
@@ -245,14 +247,15 @@ function MainMenu.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 	matchCard(frame, compact, maid, { Position = UDim2.fromOffset(margin, y), Size = UDim2.fromOffset(width, if compact then 44 else 74) })
 	y += if compact then 52 else 90
 
-	-- a server for duels has nothing to search for
-	local duelWidth = if Place.isDuel() then 0 elseif compact then 100 else 146
-	local playWidth = if duelWidth > 0 then width - duelWidth - (if compact then 8 else 14) else width
+	-- beside Play: the duels, or on a server for duels the way back to all the other modes
+	local away = Place.isDuel()
+	local duelWidth = if away then (if compact then 132 else 200) elseif compact then 100 else 146
+	local playWidth = width - duelWidth - (if compact then 8 else 14)
 	local play = Kit.button(frame, {
 		text = "PLAY",
 		icon = "Play",
 		style = "Primary",
-		textSize = if duelWidth == 0 then (if compact then 30 else 48) elseif compact then 23 else 38,
+		textSize = if away then (if compact then 18 else 29) elseif compact then 23 else 38,
 		radius = if compact then 10 else 14,
 		sound = "UIConfirm",
 		onActivate = function()
@@ -262,7 +265,38 @@ function MainMenu.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		end,
 		props = { Name = "Play", Position = UDim2.fromOffset(margin, y), Size = UDim2.fromOffset(playWidth, if compact then 60 else 100) },
 	})
-	if duelWidth > 0 then
+	if away then
+		local home: Kit.Button
+		local function showHome()
+			local going = not RunService:IsStudio() and travelAsked ~= nil and os.clock() - travelAsked < TRAVEL_TIME
+			home.setText(if going then "TRAVELLING" else "MAIN ARENA")
+			home.setEnabled(not going)
+		end
+		home = Kit.button(frame, {
+			text = "MAIN ARENA",
+			style = "Purple",
+			textSize = if compact then 15 else 24,
+			radius = if compact then 10 else 14,
+			sound = "UIConfirm",
+			onActivate = function()
+				travelAsked = os.clock()
+				Net.send("LeaveMatch") -- on a server for duels that is also the way home
+				showHome()
+			end,
+			props = {
+				Name = "MainArena",
+				Position = UDim2.fromOffset(margin + width - duelWidth, y),
+				Size = UDim2.fromOffset(duelWidth, if compact then 60 else 100),
+			},
+		})
+		maid:give(task.spawn(function()
+			while true do
+				task.wait(0.5)
+				showHome()
+			end
+		end))
+		showHome()
+	else
 		local duels = Kit.button(frame, {
 			text = "DUELS",
 			style = "Purple",

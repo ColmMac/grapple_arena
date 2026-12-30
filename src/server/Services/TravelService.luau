@@ -11,8 +11,9 @@ TravelService.Failed = Signal.new() -- (player): given up; they stay here
 
 local TRIES = 4
 local AGAIN = 2 -- seconds, longer every time
+local UNDER_WAY = 15 -- seconds to believe in a journey that Roblox says nothing about
 
-type Trip = { code: string?, party: { number }?, tries: number }
+type Trip = { code: string?, party: { number }?, tries: number, at: number }
 local trips: { [Player]: Trip } = {}
 
 local go: (players: { Player }, trip: Trip) -> ()
@@ -40,6 +41,12 @@ local function failed(player: Player, trip: Trip?)
 end
 
 go = function(players: { Player }, trip: Trip)
+	for _, player in players do
+		local own = trips[player]
+		if own then
+			own.at = os.clock()
+		end
+	end
 	local options = Instance.new("TeleportOptions")
 	if trip.code then
 		options.ReservedServerAccessCode = trip.code
@@ -58,13 +65,20 @@ go = function(players: { Player }, trip: Trip)
 	end
 end
 
+-- Two teleports of one player at once make Roblox refuse one of them
+local function underWay(player: Player, code: string?): boolean
+	local trip = trips[player]
+	return trip ~= nil and trip.code == code and os.clock() - trip.at < UNDER_WAY
+end
+
+-- Whoever is already on the way there is left alone.
 -- code: of a reserved server; nil goes to any public one. party: the user ids to put into one party again over there.
 function TravelService.send(players: { Player }, code: string?, party: { number }?)
 	local here = {}
 	for _, player in players do
-		if player.Parent then
+		if player.Parent and not underWay(player, code) then
 			-- a count for each, or one who cannot travel would use up the tries of the others
-			trips[player] = { code = code, party = party, tries = 0 }
+			trips[player] = { code = code, party = party, tries = 0, at = os.clock() }
 			table.insert(here, player)
 		end
 	end
