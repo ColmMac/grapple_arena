@@ -1,4 +1,4 @@
--- Made-up players, results and cosmetics for tests/ui.luau and tests/ui_preview.luau.
+-- Made-up players, results and cosmetics for tests/ui.luau and preview.luau.
 local Samples = {}
 
 function Samples.rows(count)

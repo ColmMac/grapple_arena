@@ -1,12 +1,11 @@
 --[[
-	lune run tests/ui_preview [name] [name] ...   then   node tests/ui_preview.js [name] ...
-	Puts the real interface into many situations and draws each as a web page in build/ui; the second script takes pictures of them.
-	Approximate: Chromium with Roblox's own fonts, laid out by ui_engine.luau. Names look like phone_fight or pc_home.
+	Not a test: puts the real interface into many situations and draws each as a web page in build/ui. How to run it: docs/UI.md.
+	Approximate: Chromium with Roblox's own fonts, laid out by engine.luau. Names look like phone_fight or pc_home.
 ]]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local E = require("./ui_engine")
-local Samples = require("./ui_samples")
+local E = require("./engine")
+local Samples = require("./samples")
 local V3, CF = E.roblox.Vector3, E.roblox.CFrame
 
 local wanted = {}

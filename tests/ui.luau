@@ -1,17 +1,31 @@
 --[[
-	lune run tests/ui
+	lune run tests/ui          everything
+	lune run tests/ui <part>   parts: rules, a screen size, details
 	First the plain maths (layout zones, formatting, table rows, which screen is on top), then the real interface: it is started
-	against a stand-in for Roblox (ui_engine.luau) and taken through a whole match on every screen size. Exit code 1 on failure.
+	against a stand-in for Roblox (ui_tools/engine.luau) and taken through a whole match on every screen size. Exit code 1 on failure.
 ]]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local PARTS = { "rules", "568x320", "667x375", "812x375", "1024x768", "1280x720", "1920x1080", "3440x1440", "details" }
+local part = process.args[1]
+if part == nil then
+	local failed = false
+	for _, each in PARTS do
+		print(`== {each}`)
+		local result = process.exec("lune", { "run", "tests/ui", each }, { stdio = "inherit" })
+		failed = failed or not result.ok
+	end
+	process.exit(if failed then 1 else 0)
+end
+assert(table.find(PARTS, part), `no such part: {part}. Parts: {table.concat(PARTS, ", ")}`)
+
 local Board = require("../src/client/UI/Board")
 local Flow = require("../src/client/UI/Flow")
 local Format = require("../src/client/UI/Format")
 local Layout = require("../src/client/UI/Layout")
 local Mastery = require("../src/client/UI/Mastery")
-local E = require("./ui_engine")
-local Samples = require("./ui_samples")
+local E = require("./ui_tools/engine")
+local Samples = require("./ui_tools/samples")
 
 local checks, failures = 0, 0
 local function check(ok, text)
@@ -25,204 +39,218 @@ local function equal(got, want, text)
 	check(got == want, `{text}: expected {want}, got {got}`)
 end
 
+local function finish()
+	if part ~= "rules" and not E.hasFonts then
+		print("Roblox is not installed here: widths of words were not checked")
+	end
+	print(`{checks - failures} of {checks} interface checks passed`)
+	process.exit(if failures > 0 then 1 else 0)
+end
+
 -- Layout -----------------------------------------------------------------------------------------------
 local SIZES = { { 568, 320 }, { 667, 375 }, { 812, 375 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 }, { 3440, 1440 }, { 3840, 2160 } }
-local BARS = { { 0, 0 }, { 164, 58 }, { 208, 58 } } -- Roblox's own buttons: none, usual, with the chat and voice buttons
-for _, size in SIZES do
-	for _, touch in { true, false } do
-		for _, bar in BARS do
-			local canvas = Layout.canvas(size[1], size[2], touch, bar[1], bar[2])
-			local where = `{size[1]}x{size[2]}{if touch then " touch" else ""} bar {bar[1]}`
-			local zones = Layout.hud(canvas)
-			local names = {}
-			for name, zone in zones do
-				table.insert(names, name)
-				check(zone.w > 0 and zone.h > 0, `{where}: {name} has no size`)
-				check(Layout.inside(zone, canvas.width, canvas.height), `{where}: {name} leaves the screen`)
-				check(
-					not Layout.overlap(zone, { x = 0, y = 0, w = canvas.barLeft, h = canvas.barHeight }),
-					`{where}: {name} lies under Roblox's buttons`
-				)
-				if name ~= "callout" then -- the reticle has 40 units around it to itself
-					local eye = { x = canvas.width / 2 - 20, y = canvas.height / 2 - 20, w = 40, h = 40 }
-					check(not Layout.overlap(zone, eye), `{where}: {name} covers the reticle`)
+local function rules()
+	local BARS = { { 0, 0 }, { 164, 58 }, { 208, 58 } } -- Roblox's own buttons: none, usual, with the chat and voice buttons
+	for _, size in SIZES do
+		for _, touch in { true, false } do
+			for _, bar in BARS do
+				local canvas = Layout.canvas(size[1], size[2], touch, bar[1], bar[2])
+				local where = `{size[1]}x{size[2]}{if touch then " touch" else ""} bar {bar[1]}`
+				local zones = Layout.hud(canvas)
+				local names = {}
+				for name, zone in zones do
+					table.insert(names, name)
+					check(zone.w > 0 and zone.h > 0, `{where}: {name} has no size`)
+					check(Layout.inside(zone, canvas.width, canvas.height), `{where}: {name} leaves the screen`)
+					check(
+						not Layout.overlap(zone, { x = 0, y = 0, w = canvas.barLeft, h = canvas.barHeight }),
+						`{where}: {name} lies under Roblox's buttons`
+					)
+					if name ~= "callout" then -- the reticle has 40 units around it to itself
+						local eye = { x = canvas.width / 2 - 20, y = canvas.height / 2 - 20, w = 40, h = 40 }
+						check(not Layout.overlap(zone, eye), `{where}: {name} covers the reticle`)
+					end
+					if touch then
+						for thumb, corner in Layout.touchZones(canvas) do
+							check(not Layout.overlap(zone, corner), `{where}: {name} lies under the {thumb}`)
+						end
+					end
+				end
+				table.sort(names)
+				for i, a in names do
+					for k = i + 1, #names do
+						check(not Layout.overlap(zones[a], zones[names[k]]), `{where}: {a} and {names[k]} overlap`)
+					end
 				end
 				if touch then
-					for thumb, corner in Layout.touchZones(canvas) do
-						check(not Layout.overlap(zone, corner), `{where}: {name} lies under the {thumb}`)
+					check(
+						zones.menu.w * canvas.scale >= 44 and zones.menu.h * canvas.scale >= 44,
+						`{where}: the menu button is too small to tap`
+					)
+				end
+				check(canvas.target * canvas.scale >= 44, `{where}: touch target below 44 pixels`)
+				check(math.abs(canvas.width * canvas.scale - size[1]) < 0.01, `{where}: the canvas does not fill the width`)
+				equal(canvas.compact, size[2] < 500, `{where}: compact`)
+			end
+		end
+	end
+	do -- the corners kept free for thumbs are as large as the real buttons (skipped while that module is missing)
+		if fs.isFile("src/client/Controllers/Animation/TouchLayout.luau") then
+			local Touch = (require :: any)("../src/client/Controllers/Animation/TouchLayout")
+			for _, size in SIZES do
+				for _, wish in { 0.7, 1, 1.4 } do
+					local canvas = Layout.canvas(size[1], size[2], true, 0, 0)
+					local zones, s = Layout.touchZones(canvas, wish), canvas.scale
+					local real = Touch.compute(size[1], size[2], wish)
+					local spots = table.clone(real.buttons)
+					spots.Stick = real.stick
+					for name, spot in spots do
+						local zone = if name == "Stick" then zones.stick else zones.buttons
+						check(
+							spot.x - spot.size / 2 >= zone.x * s - 1
+								and spot.x + spot.size / 2 <= (zone.x + zone.w) * s + 1
+								and spot.y - spot.size / 2 >= zone.y * s - 1,
+							`{size[1]}x{size[2]} at {wish}: the touch control {name} is outside its corner`
+						)
 					end
 				end
 			end
-			table.sort(names)
-			for i, a in names do
-				for k = i + 1, #names do
-					check(not Layout.overlap(zones[a], zones[names[k]]), `{where}: {a} and {names[k]} overlap`)
-				end
-			end
-			if touch then
-				check(
-					zones.menu.w * canvas.scale >= 44 and zones.menu.h * canvas.scale >= 44,
-					`{where}: the menu button is too small to tap`
-				)
-			end
-			check(canvas.target * canvas.scale >= 44, `{where}: touch target below 44 pixels`)
-			check(math.abs(canvas.width * canvas.scale - size[1]) < 0.01, `{where}: the canvas does not fill the width`)
-			equal(canvas.compact, size[2] < 500, `{where}: compact`)
 		end
 	end
-end
-do -- the corners kept free for thumbs are as large as the real buttons (skipped while that module is missing)
-	if fs.isFile("src/client/Controllers/Animation/TouchLayout.luau") then
-		local Touch = (require :: any)("../src/client/Controllers/Animation/TouchLayout")
-		for _, size in SIZES do
-			for _, wish in { 0.7, 1, 1.4 } do
-				local canvas = Layout.canvas(size[1], size[2], true, 0, 0)
-				local zones, s = Layout.touchZones(canvas, wish), canvas.scale
-				local real = Touch.compute(size[1], size[2], wish)
-				local spots = table.clone(real.buttons)
-				spots.Stick = real.stick
-				for name, spot in spots do
-					local zone = if name == "Stick" then zones.stick else zones.buttons
-					check(
-						spot.x - spot.size / 2 >= zone.x * s - 1
-							and spot.x + spot.size / 2 <= (zone.x + zone.w) * s + 1
-							and spot.y - spot.size / 2 >= zone.y * s - 1,
-						`{size[1]}x{size[2]} at {wish}: the touch control {name} is outside its corner`
-					)
-				end
-			end
+	check(Layout.canvas(0, 0, false, 0, 0).scale > 0, "a window without size does not divide by zero")
+	do
+		local count, width = Layout.columns(500, 150, 10)
+		equal(count, 3, "columns that fit")
+		check(math.abs(width * 3 + 20 - 500) < 1e-6, "columns fill the width")
+		equal((Layout.columns(50, 150, 10)), 1, "there is always one column")
+		local near, far = Layout.cameraDistance(2, 1, 40, 1), Layout.cameraDistance(6, 1, 40, 1)
+		check(far > near, "a longer weapon is looked at from further away")
+		check(Layout.cameraDistance(1, 6, 40, 0.5) > Layout.cameraDistance(1, 6, 40, 2), "a narrow frame needs more distance")
+	end
+
+	-- Formatting ---------------------------------------------------------------------------------------------
+	for _, case in
+		{
+			{ Format.clock(300), "5:00" },
+			{ Format.clock(59.2), "1:00" },
+			{ Format.clock(9), "0:09" },
+			{ Format.clock(0), "0:00" },
+			{ Format.clock(-3), "0:00" },
+			{ Format.number(0), "0" },
+			{ Format.number(999), "999" },
+			{ Format.number(1000), "1,000" },
+			{ Format.number(1234567), "1,234,567" },
+			{ Format.number(-1500), "-1,500" },
+			{ Format.short(9999), "9,999" },
+			{ Format.short(10000), "10K" },
+			{ Format.short(12345), "12.3K" },
+			{ Format.short(999999), "999K" },
+			{ Format.short(2500000), "2.5M" },
+			{ Format.cooldown(0), "" },
+			{ Format.cooldown(0.44), "0.4" },
+			{ Format.cooldown(6.1), "7" },
+			{ Format.place(0), "–" },
+			{ Format.place(3), "3" },
+			{ Format.ordinal(0), "–" },
+			{ Format.ordinal(1), "1st" },
+			{ Format.ordinal(2), "2nd" },
+			{ Format.ordinal(3), "3rd" },
+			{ Format.ordinal(4), "4th" },
+			{ Format.ordinal(11), "11th" },
+			{ Format.ordinal(22), "22nd" },
+			{ Format.ordinal(113), "113th" },
+			{ Format.percent(0.755), "76%" },
+			{ Format.words("RingOuts"), "Ring outs" },
+			{ Format.clip("Rowan", 8), "Rowan" },
+			{ Format.clip("TheVeryLongNamedKnight", 8), "TheVery.." },
+			{ Format.clip("Žluťoučký kůň", 6), "Žluťo.." },
+			{ Format.duration(42), "42 s" },
+			{ Format.duration(120), "2 min" },
+			{ Format.duration(3725), "1 h 2 min" },
+		}
+	do
+		equal(case[1], case[2], "format")
+	end
+
+	-- Table --------------------------------------------------------------------------------------------------
+	local function row(id, score, eliminations, deaths)
+		return {
+			id = id,
+			name = "p" .. id,
+			isBot = id < 0,
+			score = score,
+			eliminations = eliminations or 0,
+			ringOuts = 0,
+			assists = 0,
+			deaths = deaths or 0,
+			streak = 0,
+		}
+	end
+	local function picture(placed)
+		local out = {}
+		for _, item in placed do
+			table.insert(out, `{item.place}:{item.row.id}{if item.mine then "*" else ""}`)
 		end
+		return table.concat(out, " ")
+	end
+	do
+		local rows = { row(1, 100), row(2, 300), row(3, 200, 2), row(4, 200, 2), row(5, 50), row(6, 200, 3) }
+		equal(picture(Board.places(rows, 1)), "1:2 2:6 3:3 3:4 5:1* 6:5", "places with a tie")
+		equal(picture(Board.top(rows, 1, 4)), "1:2 2:6 3:3 3:4 5:1*", "the best four and me")
+		equal(picture(Board.top(rows, 6, 4)), "1:2 2:6* 3:3 3:4", "me among the best four")
+		equal(picture(Board.top(rows, 5, 4)), "1:2 2:6 3:3 3:4 6:5*", "me in last place")
+		equal(picture(Board.top(rows, 99, 4)), "1:2 2:6 3:3 3:4", "me not taking part")
+		equal(picture(Board.top({}, 1, 4)), "", "nobody there yet")
+		equal(picture(Board.top({ row(1, 0) }, 1, 4)), "0:1*", "alone, nothing scored")
+		equal(picture(Board.top({ row(1, 10) }, 1, 4)), "1:1*", "alone in the lead")
+		equal(picture(Board.places({ row(1, 0), row(2, 0), row(3, 0) }, 3)), "0:1 0:2 0:3*", "nobody has a place before somebody scores")
+		equal(rows[1].id, 1, "the given table keeps its order")
+		local mine = Board.find(rows, 4)
+		check(mine ~= nil and mine.place == 3, "finding my place in a tie")
+		check(Board.find(rows, 99) == nil, "finding nobody")
+	end
+
+	-- Screens ------------------------------------------------------------------------------------------------
+	local function root(phase, more)
+		local facts = { phase = phase, inMatch = false, matchId = 7, resultsReady = false, fighting = false, settledFor = nil }
+		for key, value in more or {} do
+			facts[key] = value
+		end
+		return Flow.root(facts)
+	end
+	equal(root(nil), "Home", "before the server says anything")
+	equal(root("Active"), "Home", "watching a match")
+	equal(root("Intermission", { inMatch = true }), "Home", "signed up and waiting")
+	equal(root("WeaponSelect", { inMatch = true }), "WeaponSelect", "choosing")
+	equal(root("WeaponSelect", { inMatch = true, resultsReady = true }), "WeaponSelect", "old results do not hide the choice")
+	equal(root("Countdown", { inMatch = true, settledFor = 7 }), "Hud", "countdown")
+	equal(root("Active", { inMatch = true, settledFor = 6 }), "WeaponSelect", "joined a running match")
+	equal(root("Active", { inMatch = true, settledFor = 6, fighting = true }), "Hud", "already fighting")
+	equal(root("Ending", { inMatch = true }), "Hud", "time is up")
+	equal(root("Results", { inMatch = true }), "Home", "results closed")
+	equal(root("Results", { inMatch = true, resultsReady = true }), "Results", "results")
+	equal(root("Results", { resultsReady = true }), "Results", "results after leaving late")
+	equal(Flow.countdown(3.7), "GET READY", "countdown 4")
+	equal(Flow.countdown(3), "3", "countdown 3")
+	equal(Flow.countdown(0.2), "1", "countdown 1")
+	equal(Flow.countdown(-1), "1", "countdown never shows 0")
+
+	-- Mastery ------------------------------------------------------------------------------------------------
+	do
+		local rules = { MaxLevel = 5, BaseXp = 100, Growth = 1.5 }
+		local have, need = Mastery.progress(rules, 40, 1)
+		equal(`{have}/{need}`, "40/100", "mastery inside the first level")
+		have, need = Mastery.progress(rules, 30, 2)
+		equal(`{have}/{need}`, "30/150", "mastery counted inside the level")
+		have, need = Mastery.progress(rules, 130, 2)
+		equal(`{have}/{need}`, "30/150", "mastery counted in total")
+		have, need = Mastery.progress(rules, 9999, 5)
+		equal(`{have}/{need}`, "0/0", "mastery at the highest level")
 	end
 end
-check(Layout.canvas(0, 0, false, 0, 0).scale > 0, "a window without size does not divide by zero")
-do
-	local count, width = Layout.columns(500, 150, 10)
-	equal(count, 3, "columns that fit")
-	check(math.abs(width * 3 + 20 - 500) < 1e-6, "columns fill the width")
-	equal((Layout.columns(50, 150, 10)), 1, "there is always one column")
-	local near, far = Layout.cameraDistance(2, 1, 40, 1), Layout.cameraDistance(6, 1, 40, 1)
-	check(far > near, "a longer weapon is looked at from further away")
-	check(Layout.cameraDistance(1, 6, 40, 0.5) > Layout.cameraDistance(1, 6, 40, 2), "a narrow frame needs more distance")
-end
-
--- Formatting ---------------------------------------------------------------------------------------------
-for _, case in
-	{
-		{ Format.clock(300), "5:00" },
-		{ Format.clock(59.2), "1:00" },
-		{ Format.clock(9), "0:09" },
-		{ Format.clock(0), "0:00" },
-		{ Format.clock(-3), "0:00" },
-		{ Format.number(0), "0" },
-		{ Format.number(999), "999" },
-		{ Format.number(1000), "1,000" },
-		{ Format.number(1234567), "1,234,567" },
-		{ Format.number(-1500), "-1,500" },
-		{ Format.short(9999), "9,999" },
-		{ Format.short(10000), "10K" },
-		{ Format.short(12345), "12.3K" },
-		{ Format.short(999999), "999K" },
-		{ Format.short(2500000), "2.5M" },
-		{ Format.cooldown(0), "" },
-		{ Format.cooldown(0.44), "0.4" },
-		{ Format.cooldown(6.1), "7" },
-		{ Format.place(0), "–" },
-		{ Format.place(3), "3" },
-		{ Format.ordinal(0), "–" },
-		{ Format.ordinal(1), "1st" },
-		{ Format.ordinal(2), "2nd" },
-		{ Format.ordinal(3), "3rd" },
-		{ Format.ordinal(4), "4th" },
-		{ Format.ordinal(11), "11th" },
-		{ Format.ordinal(22), "22nd" },
-		{ Format.ordinal(113), "113th" },
-		{ Format.percent(0.755), "76%" },
-		{ Format.words("RingOuts"), "Ring outs" },
-		{ Format.clip("Rowan", 8), "Rowan" },
-		{ Format.clip("TheVeryLongNamedKnight", 8), "TheVery.." },
-		{ Format.clip("Žluťoučký kůň", 6), "Žluťo.." },
-		{ Format.duration(42), "42 s" },
-		{ Format.duration(120), "2 min" },
-		{ Format.duration(3725), "1 h 2 min" },
-	}
-do
-	equal(case[1], case[2], "format")
-end
-
--- Table --------------------------------------------------------------------------------------------------
-local function row(id, score, eliminations, deaths)
-	return {
-		id = id,
-		name = "p" .. id,
-		isBot = id < 0,
-		score = score,
-		eliminations = eliminations or 0,
-		ringOuts = 0,
-		assists = 0,
-		deaths = deaths or 0,
-		streak = 0,
-	}
-end
-local function picture(placed)
-	local out = {}
-	for _, item in placed do
-		table.insert(out, `{item.place}:{item.row.id}{if item.mine then "*" else ""}`)
-	end
-	return table.concat(out, " ")
-end
-do
-	local rows = { row(1, 100), row(2, 300), row(3, 200, 2), row(4, 200, 2), row(5, 50), row(6, 200, 3) }
-	equal(picture(Board.places(rows, 1)), "1:2 2:6 3:3 3:4 5:1* 6:5", "places with a tie")
-	equal(picture(Board.top(rows, 1, 4)), "1:2 2:6 3:3 3:4 5:1*", "the best four and me")
-	equal(picture(Board.top(rows, 6, 4)), "1:2 2:6* 3:3 3:4", "me among the best four")
-	equal(picture(Board.top(rows, 5, 4)), "1:2 2:6 3:3 3:4 6:5*", "me in last place")
-	equal(picture(Board.top(rows, 99, 4)), "1:2 2:6 3:3 3:4", "me not taking part")
-	equal(picture(Board.top({}, 1, 4)), "", "nobody there yet")
-	equal(picture(Board.top({ row(1, 0) }, 1, 4)), "0:1*", "alone, nothing scored")
-	equal(picture(Board.top({ row(1, 10) }, 1, 4)), "1:1*", "alone in the lead")
-	equal(picture(Board.places({ row(1, 0), row(2, 0), row(3, 0) }, 3)), "0:1 0:2 0:3*", "nobody has a place before somebody scores")
-	equal(rows[1].id, 1, "the given table keeps its order")
-	local mine = Board.find(rows, 4)
-	check(mine ~= nil and mine.place == 3, "finding my place in a tie")
-	check(Board.find(rows, 99) == nil, "finding nobody")
-end
-
--- Screens ------------------------------------------------------------------------------------------------
-local function root(phase, more)
-	local facts = { phase = phase, inMatch = false, matchId = 7, resultsReady = false, fighting = false, settledFor = nil }
-	for key, value in more or {} do
-		facts[key] = value
-	end
-	return Flow.root(facts)
-end
-equal(root(nil), "Home", "before the server says anything")
-equal(root("Active"), "Home", "watching a match")
-equal(root("Intermission", { inMatch = true }), "Home", "signed up and waiting")
-equal(root("WeaponSelect", { inMatch = true }), "WeaponSelect", "choosing")
-equal(root("WeaponSelect", { inMatch = true, resultsReady = true }), "WeaponSelect", "old results do not hide the choice")
-equal(root("Countdown", { inMatch = true, settledFor = 7 }), "Hud", "countdown")
-equal(root("Active", { inMatch = true, settledFor = 6 }), "WeaponSelect", "joined a running match")
-equal(root("Active", { inMatch = true, settledFor = 6, fighting = true }), "Hud", "already fighting")
-equal(root("Ending", { inMatch = true }), "Hud", "time is up")
-equal(root("Results", { inMatch = true }), "Home", "results closed")
-equal(root("Results", { inMatch = true, resultsReady = true }), "Results", "results")
-equal(root("Results", { resultsReady = true }), "Results", "results after leaving late")
-equal(Flow.countdown(3.7), "GET READY", "countdown 4")
-equal(Flow.countdown(3), "3", "countdown 3")
-equal(Flow.countdown(0.2), "1", "countdown 1")
-equal(Flow.countdown(-1), "1", "countdown never shows 0")
-
--- Mastery ------------------------------------------------------------------------------------------------
-do
-	local rules = { MaxLevel = 5, BaseXp = 100, Growth = 1.5 }
-	local have, need = Mastery.progress(rules, 40, 1)
-	equal(`{have}/{need}`, "40/100", "mastery inside the first level")
-	have, need = Mastery.progress(rules, 30, 2)
-	equal(`{have}/{need}`, "30/150", "mastery counted inside the level")
-	have, need = Mastery.progress(rules, 130, 2)
-	equal(`{have}/{need}`, "30/150", "mastery counted in total")
-	have, need = Mastery.progress(rules, 9999, 5)
-	equal(`{have}/{need}`, "0/0", "mastery at the highest level")
+if part == "rules" then
+	rules()
+	finish()
 end
 
 -- The real thing -------------------------------------------------------------------------------------------
@@ -556,206 +584,215 @@ local function playThrough(size, touch)
 	equal(Router.top(), "Home", `{where}: closed results stay closed`)
 end
 
-for _, size in SIZES do
-	if size[2] <= 2000 then
-		playThrough(size, size[1] <= 1024)
+-- Details that do not depend on the size ------------------------------------------------------------------
+local function detailed()
+	E.setView(1280, 720)
+	State.set("Device", "Keyboard")
+	match("Intermission", 20, false, 90)
+	do
+		local Settings = E.require(E.client.UI.Settings)
+		table.clear(E.sent)
+		for i = 1, 5 do
+			Settings.change("FieldOfView", 70 + i)
+			E.run(0.2)
+		end
+		equal(State.setting("FieldOfView"), 75, "a setting works at once")
+		equal(#sent("SaveSettings"), 0, "nothing is saved while the slider moves")
+		E.receive("Profile", Samples.profile()) -- the server does not know the change yet
+		equal(State.setting("FieldOfView"), 75, "a new profile does not undo a change that is not saved yet")
+		E.run(1.5)
+		local saved = sent("SaveSettings")
+		equal(#saved, 1, "settings are saved once")
+		equal(saved[1] and saved[1][1].FieldOfView, 75, "the last value is saved")
+	end
+	do -- buying takes two presses and asks the server
+		Router.push("Cosmetics")
+		E.run(0.4)
+		table.clear(E.sent)
+		E.answer.BuyCosmetic = function()
+			return true, "Yours"
+		end
+		E.press(find("TrailVoid"))
+		E.press(find("Act"))
+		equal(#sent("BuyCosmetic"), 0, "the first press only asks")
+		E.press(find("Act"))
+		local bought = sent("BuyCosmetic")
+		check(#bought == 1 and bought[1][1] == "TrailVoid", "the second press buys")
+		E.answer.EquipCosmetic = function()
+			return true
+		end
+		E.press(find("TrailDawn"))
+		E.press(find("Act"))
+		local worn = sent("EquipCosmetic")
+		check(#worn == 1 and worn[1][1] == "TrailDawn" and worn[1][2] == true, "putting on what I own")
+		Router.back()
+	end
+	do -- the menu says so when nothing is saved, and the challenges fill their panel
+		match("Waiting", nil, false, 80)
+		local profile = Samples.profile()
+		E.receive("Profile", profile)
+		E.run(0.3)
+		check(not E.shown(find("NotSaved")), "nothing is said while saving works")
+		profile.saving = false
+		for amount = 3, 0, -1 do
+			profile.challenges = table.move(profile.challenges, 1, amount, 1, {})
+			E.receive("Profile", profile)
+			E.run(0.3)
+			local panel, bottom = E.rect(find("Challenges")), 0
+			for _, child in find("Challenges"):GetDescendants() do
+				if child.Name == "Challenge" then
+					local at = E.rect(child)
+					bottom = math.max(bottom, at.y + at.h)
+				end
+			end
+			local spare = panel.y + panel.h - bottom
+			check(amount == 0 or (spare > 10 and spare < 34), `{amount} challenges leave {spare} pixels below them`)
+		end
+		check(E.shown(find("NotSaved")), "it is said when nothing is saved")
+		E.receive("Profile", Samples.profile())
+	end
+	do -- a badge and a title over a head
+		local fighter = E.addFighter(150, "Kestrel", V3.new(4, 3, -8), { Weapon = "Spear", Title = "TitleDuelist" }, 90)
+		match("Active", 200, true, 81)
+		E.addFighter(1, "Rowan", V3.new(0, 3, 0), { Weapon = "Spear" }, 100)
+		E.run(0.6)
+		check(find("Nameplate") ~= nil and find("Nameplate"):FindFirstChild("Badge", true) == nil, "no badge, none shown")
+		fighter:SetAttribute("Badge", "BadgeCrown")
+		E.run(0.3)
+		check(find("Nameplate"):FindFirstChild("Badge", true) ~= nil, "a badge appears beside the name")
+		fighter:SetAttribute("Badge", "NoSuchThing")
+		E.run(0.3)
+		check(find("Nameplate"):FindFirstChild("Badge", true) == nil, "an unknown badge is left out")
+		for _, model in E.service("Workspace").Fighters:GetChildren() do
+			model:Destroy()
+		end
+		match("Intermission", 20, false, 82)
+	end
+	do -- sliders: with the mouse, and step by step with a gamepad
+		local Input = E.roblox.Enum.UserInputType
+		local mouse = E.service("UserInputService")
+		Router.push("Settings")
+		E.run(0.4)
+		E.press(find("TabCamera"))
+		local slider = find("FieldOfView"):FindFirstChild("Slider", true)
+		local at = E.rect(slider)
+		local function input(kind, x)
+			return { UserInputType = kind, KeyCode = E.roblox.Enum.KeyCode.World95, Position = V3.new(x, at.y + at.h / 2, 0) }
+		end
+		E.fire(slider, "InputBegan", input(Input.MouseButton1, at.x))
+		local low = State.setting("FieldOfView")
+		E.fire(mouse, "InputChanged", input(Input.MouseMovement, at.x + at.w), false)
+		local high = State.setting("FieldOfView")
+		check(low < 75 and high > low + 10, `dragging a slider goes from {low} to {high}`)
+		E.fire(mouse, "InputEnded", input(Input.MouseButton1, at.x + at.w), false)
+		E.fire(mouse, "InputChanged", input(Input.MouseMovement, at.x), false)
+		equal(State.setting("FieldOfView"), high, "a slider lets go")
+		State.set("Device", "Gamepad")
+		E.service("GuiService").SelectedObject = slider
+		E.key("DPadLeft")
+		check(State.setting("FieldOfView") < high, "a gamepad steps a slider")
+		E.service("GuiService").SelectedObject = nil
+		local now = State.setting("FieldOfView")
+		E.key("DPadLeft")
+		equal(State.setting("FieldOfView"), now, "only while it is selected")
+		State.set("Device", "Keyboard")
+		Router.back()
+	end
+	do -- moving the touch buttons about hides the menus; the match has the last word
+		local editing = {}
+		local TouchController = E.require(E.client.Controllers.TouchController)
+		local real = TouchController.editLayout
+		TouchController.editLayout = function(on)
+			table.insert(editing, on)
+			State.set("EditingTouch", on) -- as the real one does
+		end
+		local Settings = E.require(E.client.UI.Settings)
+		Router.push("Settings")
+		Settings.editTouch()
+		E.run(0.3)
+		check(find("Settings") == nil, "editing hides the settings")
+		equal(State.get("MenuOpen"), false, "the touch buttons are live while they are moved")
+		TouchController.editLayout(false)
+		E.run(0.3)
+		check(find("Settings") ~= nil, "Done returns to the settings")
+		equal(State.get("MenuOpen"), true, "with the mouse free again")
+		Settings.editTouch()
+		E.run(0.3)
+		match("WeaponSelect", 20, true, 91)
+		equal(State.get("EditingTouch"), false, "the weapon choice ends the editing")
+		equal(Router.top(), "WeaponSelect", "and is on top")
+		equal(
+			table.concat(
+				{ tostring(editing[1]), tostring(editing[2]), tostring(editing[3]), tostring(editing[4]), tostring(editing[5]) },
+				" "
+			),
+			"true false true false nil",
+			"the buttons are told"
+		)
+		TouchController.editLayout = real
+		match("Intermission", 20, false, 92)
+	end
+	do -- icons in a list must not stick out of it
+		E.setView(568, 320, { touch = true })
+		State.set("Device", "Touch")
+		E.run(0.5)
+		Router.push("Cosmetics")
+		E.run(0.5)
+		local grid = find("Grid")
+		for _, y in { 0, 37, 80, 400 } do
+			grid.CanvasPosition = E.roblox.Vector2.new(0, y)
+			E.solve()
+			E.run(0.3)
+			E.solve()
+			local box = E.rect(grid)
+			local seen = 0
+			for _, item in grid:GetDescendants() do
+				local kind = item:GetAttribute("Turned")
+				local drawn = if kind == "Inside" then item:FindFirstChildWhichIsA("GuiObject") elseif kind == "Self" then item else nil
+				if drawn and E.shown(drawn) then
+					local at = E.rect(item)
+					seen += 1
+					check(at.y >= box.y - 3 and at.y + at.h <= box.y + box.h + 3, `scrolled to {y}: an icon sticks out of the list`)
+				end
+			end
+			check(seen > 0, `scrolled to {y}: icons are still shown`)
+		end
+		Router.back()
+	end
+	do -- a gamepad always has something selected
+		E.setView(1280, 720)
+		State.set("Device", "Gamepad")
+		E.run(0.5)
+		local guiService = E.service("GuiService")
+		check(guiService.SelectedObject ~= nil, "the menu selects something for a gamepad")
+		Router.push("Settings")
+		E.run(0.5)
+		local selected = guiService.SelectedObject
+		check(selected ~= nil and selected:IsDescendantOf(find("Settings")), "so does a page")
+		E.key("ButtonB")
+		equal(Router.top(), "Home", "B goes back")
+		State.set("Device", "Keyboard")
+		E.run(0.2)
+		check(guiService.SelectedObject == nil, "no selection frame for the mouse")
+	end
+	do -- joining a match that is already running
+		match("Active", 200, true, 95)
+		equal(Router.top(), "WeaponSelect", "a late joiner chooses a weapon first")
+		E.press(find("Confirm"))
+		equal(Router.top(), nil, "and then waits in the arena")
+		match("Active", 190, false, 95)
+		equal(Router.top(), "Home", "leaving goes home")
 	end
 end
 
--- Details that do not depend on the size ----------------------------------------------------------------------
-E.setView(1280, 720)
-State.set("Device", "Keyboard")
-match("Intermission", 20, false, 90)
-do
-	local Settings = E.require(E.client.UI.Settings)
-	table.clear(E.sent)
-	for i = 1, 5 do
-		Settings.change("FieldOfView", 70 + i)
-		E.run(0.2)
-	end
-	equal(State.setting("FieldOfView"), 75, "a setting works at once")
-	equal(#sent("SaveSettings"), 0, "nothing is saved while the slider moves")
-	E.receive("Profile", Samples.profile()) -- the server does not know the change yet
-	equal(State.setting("FieldOfView"), 75, "a new profile does not undo a change that is not saved yet")
-	E.run(1.5)
-	local saved = sent("SaveSettings")
-	equal(#saved, 1, "settings are saved once")
-	equal(saved[1] and saved[1][1].FieldOfView, 75, "the last value is saved")
-end
-do -- buying takes two presses and asks the server
-	Router.push("Cosmetics")
-	E.run(0.4)
-	table.clear(E.sent)
-	E.answer.BuyCosmetic = function()
-		return true, "Yours"
-	end
-	E.press(find("TrailVoid"))
-	E.press(find("Act"))
-	equal(#sent("BuyCosmetic"), 0, "the first press only asks")
-	E.press(find("Act"))
-	local bought = sent("BuyCosmetic")
-	check(#bought == 1 and bought[1][1] == "TrailVoid", "the second press buys")
-	E.answer.EquipCosmetic = function()
-		return true
-	end
-	E.press(find("TrailDawn"))
-	E.press(find("Act"))
-	local worn = sent("EquipCosmetic")
-	check(#worn == 1 and worn[1][1] == "TrailDawn" and worn[1][2] == true, "putting on what I own")
-	Router.back()
-end
-do -- the menu says so when nothing is saved, and the challenges fill their panel
-	match("Waiting", nil, false, 80)
-	local profile = Samples.profile()
-	E.receive("Profile", profile)
-	E.run(0.3)
-	check(not E.shown(find("NotSaved")), "nothing is said while saving works")
-	profile.saving = false
-	for amount = 3, 0, -1 do
-		profile.challenges = table.move(profile.challenges, 1, amount, 1, {})
-		E.receive("Profile", profile)
-		E.run(0.3)
-		local panel, bottom = E.rect(find("Challenges")), 0
-		for _, child in find("Challenges"):GetDescendants() do
-			if child.Name == "Challenge" then
-				local at = E.rect(child)
-				bottom = math.max(bottom, at.y + at.h)
-			end
+if part == "details" then
+	detailed()
+else
+	for _, size in SIZES do
+		if `{size[1]}x{size[2]}` == part then
+			playThrough(size, size[1] <= 1024)
 		end
-		local spare = panel.y + panel.h - bottom
-		check(amount == 0 or (spare > 10 and spare < 34), `{amount} challenges leave {spare} pixels below them`)
 	end
-	check(E.shown(find("NotSaved")), "it is said when nothing is saved")
-	E.receive("Profile", Samples.profile())
-end
-do -- a badge and a title over a head
-	local fighter = E.addFighter(150, "Kestrel", V3.new(4, 3, -8), { Weapon = "Spear", Title = "TitleDuelist" }, 90)
-	match("Active", 200, true, 81)
-	E.addFighter(1, "Rowan", V3.new(0, 3, 0), { Weapon = "Spear" }, 100)
-	E.run(0.6)
-	check(find("Nameplate") ~= nil and find("Nameplate"):FindFirstChild("Badge", true) == nil, "no badge, none shown")
-	fighter:SetAttribute("Badge", "BadgeCrown")
-	E.run(0.3)
-	check(find("Nameplate"):FindFirstChild("Badge", true) ~= nil, "a badge appears beside the name")
-	fighter:SetAttribute("Badge", "NoSuchThing")
-	E.run(0.3)
-	check(find("Nameplate"):FindFirstChild("Badge", true) == nil, "an unknown badge is left out")
-	for _, model in E.service("Workspace").Fighters:GetChildren() do
-		model:Destroy()
-	end
-	match("Intermission", 20, false, 82)
-end
-do -- sliders: with the mouse, and step by step with a gamepad
-	local Input = E.roblox.Enum.UserInputType
-	local mouse = E.service("UserInputService")
-	Router.push("Settings")
-	E.run(0.4)
-	E.press(find("TabCamera"))
-	local slider = find("FieldOfView"):FindFirstChild("Slider", true)
-	local at = E.rect(slider)
-	local function input(kind, x)
-		return { UserInputType = kind, KeyCode = E.roblox.Enum.KeyCode.World95, Position = V3.new(x, at.y + at.h / 2, 0) }
-	end
-	E.fire(slider, "InputBegan", input(Input.MouseButton1, at.x))
-	local low = State.setting("FieldOfView")
-	E.fire(mouse, "InputChanged", input(Input.MouseMovement, at.x + at.w), false)
-	local high = State.setting("FieldOfView")
-	check(low < 75 and high > low + 10, `dragging a slider goes from {low} to {high}`)
-	E.fire(mouse, "InputEnded", input(Input.MouseButton1, at.x + at.w), false)
-	E.fire(mouse, "InputChanged", input(Input.MouseMovement, at.x), false)
-	equal(State.setting("FieldOfView"), high, "a slider lets go")
-	State.set("Device", "Gamepad")
-	E.service("GuiService").SelectedObject = slider
-	E.key("DPadLeft")
-	check(State.setting("FieldOfView") < high, "a gamepad steps a slider")
-	E.service("GuiService").SelectedObject = nil
-	local now = State.setting("FieldOfView")
-	E.key("DPadLeft")
-	equal(State.setting("FieldOfView"), now, "only while it is selected")
-	State.set("Device", "Keyboard")
-	Router.back()
-end
-do -- moving the touch buttons about hides the menus; the match has the last word
-	local editing = {}
-	local TouchController = E.require(E.client.Controllers.TouchController)
-	local real = TouchController.editLayout
-	TouchController.editLayout = function(on)
-		table.insert(editing, on)
-		State.set("EditingTouch", on) -- as the real one does
-	end
-	local Settings = E.require(E.client.UI.Settings)
-	Router.push("Settings")
-	Settings.editTouch()
-	E.run(0.3)
-	check(find("Settings") == nil, "editing hides the settings")
-	equal(State.get("MenuOpen"), false, "the touch buttons are live while they are moved")
-	TouchController.editLayout(false)
-	E.run(0.3)
-	check(find("Settings") ~= nil, "Done returns to the settings")
-	equal(State.get("MenuOpen"), true, "with the mouse free again")
-	Settings.editTouch()
-	E.run(0.3)
-	match("WeaponSelect", 20, true, 91)
-	equal(State.get("EditingTouch"), false, "the weapon choice ends the editing")
-	equal(Router.top(), "WeaponSelect", "and is on top")
-	equal(
-		table.concat({ tostring(editing[1]), tostring(editing[2]), tostring(editing[3]), tostring(editing[4]), tostring(editing[5]) }, " "),
-		"true false true false nil",
-		"the buttons are told"
-	)
-	TouchController.editLayout = real
-	match("Intermission", 20, false, 92)
-end
-do -- icons in a list must not stick out of it
-	E.setView(568, 320, { touch = true })
-	State.set("Device", "Touch")
-	E.run(0.5)
-	Router.push("Cosmetics")
-	E.run(0.5)
-	local grid = find("Grid")
-	for _, y in { 0, 37, 80, 400 } do
-		grid.CanvasPosition = E.roblox.Vector2.new(0, y)
-		E.solve()
-		E.run(0.3)
-		E.solve()
-		local box = E.rect(grid)
-		local seen = 0
-		for _, item in grid:GetDescendants() do
-			local kind = item:GetAttribute("Turned")
-			local drawn = if kind == "Inside" then item:FindFirstChildWhichIsA("GuiObject") elseif kind == "Self" then item else nil
-			if drawn and E.shown(drawn) then
-				local at = E.rect(item)
-				seen += 1
-				check(at.y >= box.y - 3 and at.y + at.h <= box.y + box.h + 3, `scrolled to {y}: an icon sticks out of the list`)
-			end
-		end
-		check(seen > 0, `scrolled to {y}: icons are still shown`)
-	end
-	Router.back()
-end
-do -- a gamepad always has something selected
-	E.setView(1280, 720)
-	State.set("Device", "Gamepad")
-	E.run(0.5)
-	local guiService = E.service("GuiService")
-	check(guiService.SelectedObject ~= nil, "the menu selects something for a gamepad")
-	Router.push("Settings")
-	E.run(0.5)
-	local selected = guiService.SelectedObject
-	check(selected ~= nil and selected:IsDescendantOf(find("Settings")), "so does a page")
-	E.key("ButtonB")
-	equal(Router.top(), "Home", "B goes back")
-	State.set("Device", "Keyboard")
-	E.run(0.2)
-	check(guiService.SelectedObject == nil, "no selection frame for the mouse")
-end
-do -- joining a match that is already running
-	match("Active", 200, true, 95)
-	equal(Router.top(), "WeaponSelect", "a late joiner chooses a weapon first")
-	E.press(find("Confirm"))
-	equal(Router.top(), nil, "and then waits in the arena")
-	match("Active", 190, false, 95)
-	equal(Router.top(), "Home", "leaving goes home")
 end
 for _, problem in E.errors do
 	check(false, `script error {problem}`)
@@ -764,10 +801,4 @@ for _, warning in E.warnings do
 	check(false, `warning {warning}`)
 end
 
-if not E.hasFonts then
-	print("Roblox is not installed here: widths of words were not checked")
-end
-print(`{checks - failures} of {checks} interface checks passed`)
-if failures > 0 then
-	process.exit(1)
-end
+finish()

@@ -1,8 +1,8 @@
-// node tests/ui_preview.js [name] ...  : pictures of the pages that `lune run tests/ui_preview` wrote to build/ui
+// Pictures of the pages that preview.luau wrote to build/ui. How to run it: docs/UI.md
 // Uses a headless Chromium that Playwright has put on this computer; no packages needed.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
-const dir = path.join(__dirname, '../build/ui');
+const dir = path.join(__dirname, '../../build/ui');
 const only = process.argv.slice(2);
 const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.cache'), 'ms-playwright');
 const find = (at) => {
