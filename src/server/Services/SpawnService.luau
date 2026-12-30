@@ -327,6 +327,23 @@ function SpawnService.forget(id: number)
 	tickets[id] = nil
 end
 
+-- Where somebody who appears here should look. On the outer islands that is their bridge: the middle of the arena lies across
+-- the drop from there, and whoever simply ran forwards would run over the edge.
+function SpawnService.ahead(at: Vector3): Vector3
+	local best, bestDistance = Vector3.new(0, at.Y, 0), math.huge
+	for _, bridge in Layout.bridges do
+		if Vector3.new(at.X, 0, at.Z).Magnitude > bridge.to then
+			local way = math.rad(bridge.angle)
+			local start = Vector3.new(math.cos(way) * bridge.to, at.Y, math.sin(way) * bridge.to)
+			local distance = (start - at).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = start, distance
+			end
+		end
+	end
+	return best
+end
+
 function SpawnService.init()
 	local found = workspace:FindFirstChild("Fighters")
 	if not found then
@@ -339,11 +356,11 @@ function SpawnService.init()
 	for _, entry in Layout.spawns do
 		local at = ArenaMotion.vector(entry.position)
 		local part = parts:FindFirstChild(entry.name)
-		local facing = Vector3.new(0, at.Y, 0)
+		-- the model says where, on the walking surface the layout gives
+		local ground = if part then Vector3.new(part.Position.X, at.Y, part.Position.Z) else at
 		table.insert(spots, {
 			name = entry.name,
-			-- the model says where, on the walking surface the layout gives
-			frame = CFrame.lookAt(if part then Vector3.new(part.Position.X, at.Y, part.Position.Z) else at, facing),
+			frame = CFrame.lookAt(ground, SpawnService.ahead(ground)),
 			takenAt = -math.huge,
 		})
 	end

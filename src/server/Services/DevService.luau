@@ -480,7 +480,7 @@ local function answer(player: Player?, line: string)
 	print(`[Dev] {line}\n{text}`)
 	workspace:SetAttribute("DevAnswer", text)
 	if player and player.Parent then
-		Net.fire(player, "Notify", { text = text:sub(1, 180), style = "Info", seconds = 3 } :: Types.Notice)
+		Net.fire(player, "Notify", { text = (text:gsub("\n", ", ")):sub(1, 60), style = "Info", seconds = 3 } :: Types.Notice)
 	end
 end
 

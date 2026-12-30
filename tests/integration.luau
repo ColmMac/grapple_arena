@@ -1127,6 +1127,15 @@ if part == "arena" then
 		for _, spawn in Engine.service("Workspace").Arena.Spawns:GetChildren() do
 			local hit = Engine.service("Workspace"):Raycast(spawn.Position + V(0, 4, 0), V(0, -14, 0))
 			check(`{spawn.Name} is above ground`, hit ~= nil)
+			local look = H.S.Spawn.ahead(spawn.Position) - spawn.Position
+			local way, missing = V(look.X, 0, look.Z).Unit, 0
+			for step = 2, 30, 2 do
+				local at = spawn.Position + way * step
+				if not Engine.service("Workspace"):Raycast(V(at.X, spawn.Position.Y + 4, at.Z), V(0, -14, 0)) then
+					missing += 1
+				end
+			end
+			check(`running straight ahead from {spawn.Name} is safe`, missing == 0, missing)
 		end
 		-- a bridge
 		local before = snapshot()

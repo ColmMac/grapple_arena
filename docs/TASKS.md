@@ -16,14 +16,13 @@ Kept by the lead. Status: done, in progress, needs integration, needs testing, b
 | Match, score, spawning, arena events, saving, progression | Game systems | done, saving needs testing in a published place |
 | Test engine, whole-game tests, Studio test commands | QA | done |
 | Effects and sound | QA | needs testing in Studio |
-| Tests adapted to the real arena | QA | in progress |
+| Tests adapted to the real arena | QA | done, except the two with a real client (`integration clients`, `perf client`) |
 | Movement checks against cheating | Lead | done |
 | Full play test: every weapon, event, screen and layout | Lead | waiting for the round above |
 
 ## Known bugs
 
-- Some whole-game tests still expect the plain test arena and fail on the real one (QA is on it).
-- `tests/ui` cannot start with the real controllers present (UI is on it).
+- `integration clients` and `perf client` fail or do not finish: the imitation engine does not move a real client that holds W. In Studio walking works (measured).
 
 ## Not possible from here
 
