@@ -40,9 +40,9 @@ type Style = {
 }
 local STYLES: { [string]: Style } = {
 	Greatsword = { stand = 0.75, strings = { 1, 1, 2 }, rest = 1.4, heavy = 0.3, dashIn = 0.03, dashOut = 0.1, dodge = 0.14 },
-	DualDaggers = { stand = 0.6, strings = { 2, 3, 3 }, rest = 1.15, heavy = 0.12, dashIn = 0.3, dashOut = 0.7, dodge = 0.36 },
+	DualDaggers = { stand = 0.6, strings = { 2, 3, 3 }, rest = 1.05, heavy = 0.12, dashIn = 0.3, dashOut = 0.7, dodge = 0.36 },
 	Spear = { stand = 0.85, strings = { 1, 2, 2 }, rest = 1.45, heavy = 0.2, dashIn = 0.02, dashOut = 0.2, dodge = 0.16 },
-	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 0.95, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
+	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 1.05, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
 }
 local GUARD_UP = 0.8 -- times a bot's `block`: chance per thought to raise the guard while waiting within reach
 local HOP = 0.3 -- seconds before a shock ring that a jump over it has to begin
@@ -97,6 +97,7 @@ type Brain = {
 	restUntil: number, -- keeps out of reach until then, unless somebody leaves themselves open
 	leaveAt: number?, -- dashes away then
 	hopAt: number?, -- jumps over a shock ring then
+	alarmAt: number?, -- has seen that the ground under it will go, and moves then
 	releaseAt: number?, -- lets a held heavy attack go
 	blockAt: number?,
 	blockUntil: number,
@@ -263,8 +264,85 @@ local function waypoint(from: Vector3, to: Vector3): Vector3
 	return nearestZone(from).centre
 end
 
+-- Ground that will not stay ---------------------------------------------------------------------------
+-- The arena takes parts of itself away and spits fire. Bots know what a person can see: cracks, shaking, glowing vents, the
+-- announcement. All of it is optional, so that they also work on an arena without any of these things.
+local arena: any = nil -- ArenaService, once init has run
+local CORE = (Layout.centre.core or 0) + 2.5
+local vents: { { name: string, position: Vector3, radius: number } } = {}
+for _, vent in Layout.vents or {} do
+	table.insert(vents, { name = vent.name, position = vector(vent.position), radius = vent.radius + 2.5 })
+end
+
+local function collapsing(): boolean
+	return workspace:GetAttribute("ArenaEvent") == "CentralCollapse"
+end
+
+-- Will this place throw people up or drop them in a moment? Says nothing about places that have never had ground.
+local function doomed(position: Vector3): boolean
+	if collapsing() and flat(position).Magnitude < CORE and math.abs(position.Y - 3 - Layout.centre.position[2]) < 9 then
+		return true
+	end
+	local folder = workspace:FindFirstChild("Arena")
+	folder = folder and folder:FindFirstChild("Vents")
+	if folder then
+		for _, vent in vents do
+			local offset = position - vent.position
+			if math.abs(offset.Y) < 12 and flat(offset).Magnitude < vent.radius then
+				local model = folder:FindFirstChild(vent.name)
+				if model and model:GetAttribute("Warning") == true then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- Ground that is there now and is going to stay. Fallen pieces are found out by the ray itself.
 local function solid(position: Vector3): boolean
-	return HitboxService.ground(position, STEP_DOWN) ~= nil
+	if HitboxService.ground(position, STEP_DOWN) == nil or doomed(position) then
+		return false
+	end
+	return arena == nil or arena.isSafe == nil or arena.isSafe(position) ~= false
+end
+
+-- The shortest way to ground that stays, over ground that is there now. Nil: there is none near.
+local function refuge(position: Vector3): (Vector3?, number)
+	local best: Vector3?, nearestSafe = nil, math.huge
+	for i = 0, 11 do
+		local way = Vector3.new(math.cos(i * math.pi / 6), 0, math.sin(i * math.pi / 6))
+		for distance = 4, 24, 4 do
+			local place = position + way * distance
+			if HitboxService.ground(place, STEP_DOWN) == nil then
+				break
+			elseif solid(place) then
+				-- a little further in, so that nobody stops on the very edge of it
+				if distance < nearestSafe and solid(place + way * 3) then
+					best, nearestSafe = way, distance
+				end
+				break
+			end
+		end
+	end
+	return best, nearestSafe
+end
+
+-- While the core falls, a walk across the middle goes round it
+local function roundCore(position: Vector3, goal: Vector3): Vector3
+	local from, to = flat(position), flat(goal)
+	local along = to - from
+	if along.Magnitude < 1 or from.Magnitude < 1 then
+		return goal
+	end
+	local nearestTo = math.clamp(-from:Dot(along) / along:Dot(along), 0, 1)
+	if (from + along * nearestTo).Magnitude > CORE + 4 then
+		return goal
+	end
+	local out = from.Unit
+	local side = if out:Cross(along).Y >= 0 then 1 else -1
+	local around = Vector3.yAxis:Cross(out) * side
+	return position + (around + out * math.clamp((CORE + 6 - from.Magnitude) / 5, -0.4, 1.2)) * 12
 end
 
 -- The nearest direction to `way` that has ground under it. Nil: stay where you are.
@@ -679,6 +757,35 @@ local function think(brain: Brain, now: number)
 		return
 	end
 
+	-- the floor is about to go, or a vent to blow: get off it before anything else
+	if not airborne and not solid(position) then
+		brain.alarmAt = brain.alarmAt or now + skill.reaction
+		if now >= brain.alarmAt :: number then
+			local way, distance = refuge(position)
+			local here = zoneAt(position)
+			if not way and here and here.kind == "High" then
+				-- a high platform goes as a whole: jump for the middle
+				way, distance = unit(flat(-position)), DASH
+				if edgeOf(here, position) < 3.5 then
+					jump(fighter)
+					brain.leapUntil = now + 2
+				end
+			end
+			if way then
+				CombatService.block(fighter, false)
+				brain.blockUntil = 0
+				setSpeed(fighter, MOVEMENT.Sprint)
+				humanoid:Move(way)
+				if distance > 7 and dashable(position, way) then
+					CombatService.dash(fighter, way)
+				end
+				return
+			end
+		end
+	else
+		brain.alarmAt = nil
+	end
+
 	local target = brain.target
 	if not target or not target.alive or now >= brain.retargetAt then
 		target = chooseTarget(brain, position, now)
@@ -731,7 +838,7 @@ local function think(brain: Brain, now: number)
 
 	if not target then
 		local way = safeWay(position, unit(flat(-position)))
-		humanoid:Move(if way and flat(position).Magnitude > 12 then way else Vector3.zero)
+		humanoid:Move(if way and flat(position).Magnitude > CORE + 5 then way else Vector3.zero)
 		return
 	end
 
@@ -783,7 +890,11 @@ local function think(brain: Brain, now: number)
 		ideal = math.max(ideal, WeaponConfig.Weapons[target.weapon].light.range + 3) -- out of their reach
 	end
 	if not same or distance > 22 then
-		wish = unit(flat(waypoint(position, place) - position))
+		local goal = waypoint(position, place)
+		if collapsing() and zone and zone.kind == "Centre" then
+			goal = roundCore(position, goal)
+		end
+		wish = unit(flat(goal - position))
 	else
 		if now >= brain.sideUntil then
 			brain.sideUntil = now + rng:NextNumber(0.8, 2.2)
@@ -963,6 +1074,7 @@ local function wake(fighter: Fighter)
 		restUntil = 0,
 		leaveAt = nil,
 		hopAt = nil,
+		alarmAt = nil,
 		releaseAt = nil,
 		blockAt = nil,
 		blockUntil = 0,
@@ -992,6 +1104,7 @@ function BotService.targets(): { [Fighter]: Fighter }
 end
 
 function BotService.init()
+	arena = require(script.Parent.ArenaService) :: any
 	FighterService.Added:Connect(wake)
 	FighterService.Removed:Connect(function(fighter: Fighter)
 		brains[fighter] = nil
