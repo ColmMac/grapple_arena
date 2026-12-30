@@ -20,7 +20,7 @@ You need [Roblox Studio](https://create.roblox.com) and [Rojo](https://rojo.spac
 rojo build -o build/GrappleArena.rbxl
 ```
 
-Open `build/GrappleArena.rbxl` in Studio and press Play. Weapons and arena are packed in the project; nothing has to be imported or uploaded.
+Open `build/GrappleArena.rbxl` in Studio and press Play. Before every match people vote for the map; `lune run tools/map_place City` makes a `build/GrappleCity.rbxl` that always has the city. Weapons and arena are packed in the project; nothing has to be imported or uploaded.
 
 | | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|
@@ -53,6 +53,7 @@ A swing goes the way you move the mouse, stick or finger as you attack. Settings
 bash tools/check.sh          # build, format, lint and every test
 bash tools/check.sh duels    # only tests with "duels" in their name
 bash tools/build_assets.sh   # rebuild weapons and arena (needs Blender 5.3)
+bash tools/cards.sh          # repack the pictures of the map vote (needs Blender 5.3)
 ```
 
 The checks need `rojo`, `lune` 0.11, `stylua` and `selene`. In Studio, set the attribute `Dev` of `Workspace` to a command such as `fight Spear; dummy` or `help`. These commands do nothing in a published game.

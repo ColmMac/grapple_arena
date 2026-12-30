@@ -165,6 +165,7 @@ local function run()
 			assets and assets:FindFirstChild("Weapons") or false,
 			workspace:FindFirstChild("Arena") or false,
 			ServerStorage:FindFirstChild("FlagIslands") or false,
+			ReplicatedStorage:FindFirstChild("Maps") or false, -- last: nobody is there yet
 		}
 	do
 		for _, part in if root then root:GetDescendants() else {} do

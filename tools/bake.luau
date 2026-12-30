@@ -5,6 +5,7 @@
 		assets/roblox/Arena.rbxm      workspace.Arena, laid out as docs/ARCHITECTURE.md says
 		assets/roblox/DuelArena.rbxm  ServerStorage.DuelArena, the same for duels
 		assets/roblox/FlagIslands.rbxm  ServerStorage.FlagIslands, what capture the flag adds to the big arena
+		assets/roblox/CityArena.rbxm    ServerStorage.CityArena, the map Blackwater
 
 	A visual that is a mesh is a plain Part here, with the attribute Mesh = "Group/Name". src/server/Services/MeshStore.luau
 	puts the real mesh in its place when the server starts. Other attributes on such a part:
@@ -23,6 +24,7 @@ local Instance, CFrame, Vector3, Color3, Enum = roblox.Instance, roblox.CFrame, 
 local SOURCE, TARGET = "build/assets", "assets/roblox"
 local weapons = serde.decode("json", fs.readFile(`{SOURCE}/weapons.json`))
 local arena = serde.decode("json", fs.readFile(`{SOURCE}/arena.json`))
+local city = serde.decode("json", fs.readFile(`{SOURCE}/city.json`))
 
 local function hex(h: string)
 	return Color3.fromRGB(tonumber(h:sub(2, 3), 16), tonumber(h:sub(4, 5), 16), tonumber(h:sub(6, 7), 16))
@@ -41,8 +43,8 @@ end
 local store = Instance.new("Folder")
 store.Name = "Meshes"
 local groups, bytes, count = {}, 0, 0
-for _, source in { "weapons", "arena" } do
-	local data = if source == "weapons" then weapons else arena
+for i, source in { "weapons", "arena", "city" } do
+	local data = ({ weapons, arena, city })[i]
 	local blob = fs.readFile(`{SOURCE}/{source}.bin`)
 	for _, key in sorted(data.meshes) do
 		local info = data.meshes[key]
@@ -131,7 +133,13 @@ end
 fs.writeFile(`{TARGET}/Weapons.rbxm`, roblox.serializeModel({ rack }))
 
 -- Arena -----------------------------------------------------------------------------------------------
-for name, spec in arena.arenas do
+local arenas = {}
+for _, source in { arena, city } do
+	for name, spec in source.arenas do
+		arenas[name] = { parts = spec.parts, groups = spec.groups, meshes = source.meshes }
+	end
+end
+for name, spec in arenas do
 	local root = Instance.new("Folder")
 	root.Name = name
 	local places = { [""] = root }
@@ -170,6 +178,9 @@ for name, spec in arena.arenas do
 		part.Material = Enum.Material[each.material]
 		part.Transparency = each.transparency
 		part.CastShadow = each.shadow == true
+		if (each.reflectance or 0) > 0 then
+			part.Reflectance = each.reflectance
+		end
 		part.CanCollide, part.CanTouch, part.CanQuery = each.collide == true, each.touch == true, each.query == true
 		for key, value in each.attributes do
 			part:SetAttribute(key, if key == "MeshColor" then hex(value) else value)
@@ -189,7 +200,7 @@ for name, spec in arena.arenas do
 		end
 		parts += 1
 		if each.attributes.Mesh then
-			triangles += arena.meshes[each.attributes.Mesh].tris
+			triangles += spec.meshes[each.attributes.Mesh].tris
 		end
 	end
 	fs.writeFile(`{TARGET}/{name}.rbxm`, roblox.serializeModel({ root }))

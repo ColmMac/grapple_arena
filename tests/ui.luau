@@ -238,6 +238,8 @@ local function rules()
 	equal(root(nil), "Home", "before the server says anything")
 	equal(root("Active"), "Home", "watching a match")
 	equal(root("Intermission", { inMatch = true }), "Home", "signed up and waiting")
+	equal(root("MapVote", { inMatch = true, resultsReady = true }), "MapVote", "voting, whatever the last results were")
+	equal(root("MapVote"), "Home", "somebody else votes")
 	equal(root("WeaponSelect", { inMatch = true }), "WeaponSelect", "choosing")
 	equal(root("WeaponSelect", { inMatch = true, resultsReady = true }), "WeaponSelect", "old results do not hide the choice")
 	equal(root("Countdown", { inMatch = true, settledFor = 7 }), "Hud", "countdown")
@@ -368,7 +370,7 @@ local function inspect(where, touch)
 	table.clear(E.errors)
 end
 
-local function match(phase, seconds, inMatch, id)
+local function match(phase, seconds, inMatch, id, vote)
 	E.receive("Match", {
 		phase = phase,
 		endsAt = if seconds then E.serverTime() + seconds else nil,
@@ -376,6 +378,8 @@ local function match(phase, seconds, inMatch, id)
 		needed = 4,
 		inMatch = inMatch,
 		matchId = id,
+		mode = if vote then "KOTH" else nil,
+		vote = vote,
 	})
 	E.run(0.4)
 end
@@ -450,6 +454,25 @@ local function playThrough(size, touch)
 	match("Intermission", 5, true, round - 1)
 	E.press(find("Play"))
 	equal(#sent("LeaveMatch"), 1, `{where}: LEAVE signs off`)
+
+	-- the vote for the map
+	match("MapVote", 14, true, round - 1, { counts = {} })
+	equal(Router.top(), "MapVote", `{where}: the vote`)
+	local maps = find("Maps")
+	equal(#maps:GetChildren(), 3, `{where}: three slots`)
+	check(maps:FindFirstChild("Islands") and maps:FindFirstChild("City") and maps:FindFirstChild("Empty"), `{where}: two maps, one to come`)
+	inspect(`{where} vote`, touch)
+	table.clear(E.sent)
+	E.press(maps.City)
+	local votes = sent("VoteMap")
+	check(#votes == 1 and votes[1][1] == "City", `{where}: a click votes`)
+	match("MapVote", 14, true, round - 1, { counts = { City = 2, Islands = 1 }, mine = "City" })
+	equal(maps.City:FindFirstChild("Count", true).Text, "2 votes", `{where}: the votes are counted`)
+	equal(maps.Islands:FindFirstChild("Count", true).Text, "1 vote", `{where}: one vote`)
+	match("MapVote", 3, true, round - 1, { counts = { City = 2, Islands = 1 }, mine = "City", winner = "City" })
+	check(find("MapVote"):FindFirstChild("Title", true).Text:find("BLACKWATER") ~= nil, `{where}: the winner is named`)
+	check(maps.Islands.Veil.Visible and not maps.City.Veil.Visible, `{where}: the other map goes dark`)
+	inspect(`{where} vote over`, touch)
 
 	match("WeaponSelect", 18, true, round)
 	equal(Router.top(), "WeaponSelect", `{where}: the weapon choice`)

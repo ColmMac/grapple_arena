@@ -35,7 +35,7 @@ Built in code under `src/client/UI`. No uploaded images: icons are drawn from fr
 | `Theme`, `Root`, `Kit`, `Icons`, `Parts` | Look, canvas, basic parts, icons, larger shared parts |
 | `Rarity` | Colour group of a cosmetic, a plain rule |
 | `Own` | My fighter: health, guard, state, weapon, alive |
-| `MainMenu`, `WeaponSelect`, `Results` | Screens chosen by the match (roots) |
+| `MainMenu`, `MapVote`, `WeaponSelect`, `Results` | Screens chosen by the match (roots) |
 | `Collection`, `Cosmetics`, `Stats`, `Settings`, `PauseMenu` | Pages on top of a root |
 | `Hud`, `Reticle`, `KillFeed`, `Scoreboard`, `Notices`, `DamageNumbers`, `Nameplates` | During a match; do nothing while hidden |
 | `Controls` | Text of the controls help. **Must match the keys in `InputController`** |

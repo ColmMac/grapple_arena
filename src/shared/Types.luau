@@ -105,7 +105,7 @@ export type Participant = {
 }
 
 -- Network payloads --------------------------------------------------------------------------------
-export type MatchPhase = "Waiting" | "Intermission" | "WeaponSelect" | "Countdown" | "Active" | "Ending" | "Results"
+export type MatchPhase = "Waiting" | "Intermission" | "MapVote" | "WeaponSelect" | "Countdown" | "Active" | "Ending" | "Results"
 export type MatchInfo = {
 	phase: MatchPhase,
 	endsAt: number?, -- server time the phase ends, nil if it waits for something
@@ -114,6 +114,7 @@ export type MatchInfo = {
 	inMatch: boolean, -- is the receiving player taking part?
 	matchId: number,
 	mode: string?, -- ModeConfig.ModeId of this match, or of the next one while none runs; nil if not known yet
+	vote: { counts: { [string]: number }, mine: string?, winner: string? }?, -- by map (MapConfig), only during the vote
 }
 -- How the running mode stands. By team: 1 and 2
 export type ObjectiveInfo = {

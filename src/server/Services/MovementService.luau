@@ -25,6 +25,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
 local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
@@ -328,8 +329,8 @@ function MovementService.init()
 end
 
 function MovementService.start()
-	task.spawn(function()
-		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters"), Workspace.Arena.Hooks }
+	ArenaPlaces.arena(function(arena)
+		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters"), (arena :: any).Hooks }
 	end)
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)

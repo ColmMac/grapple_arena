@@ -5,7 +5,7 @@
 ]]
 local Flow = {}
 
-export type Root = "Home" | "WeaponSelect" | "Results" | "Hud"
+export type Root = "Home" | "MapVote" | "WeaponSelect" | "Results" | "Hud"
 export type Facts = {
 	phase: string?, -- nil until the server has said anything
 	inMatch: boolean,
@@ -25,6 +25,8 @@ function Flow.root(facts: Facts): Root
 	end
 	if not facts.inMatch then
 		return "Home"
+	elseif phase == "MapVote" then
+		return "MapVote"
 	elseif phase == "WeaponSelect" then
 		return "WeaponSelect"
 	elseif phase == "Countdown" or phase == "Active" then

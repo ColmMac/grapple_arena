@@ -458,6 +458,17 @@ for id, part in { BattleAxe = "Edge", DualDaggers = "Edge" } do
 end
 check(weaponTotal <= BUDGET.weaponTotal, `weapons have {weaponTotal} triangles in all`)
 
+-- The city: its pieces may be stretched, so only that each has a shape. The rest of it is in tests/city.
+local cityArena = storage:FindFirstChild("CityArena")
+if check(cityArena, "ServerStorage.CityArena exists") then
+	for _, part in cityArena:GetDescendants() do
+		local key = part:GetAttribute("Mesh")
+		if key and check(meshes[key], `{part.Name} in the city: there is no geometry called {key}`) then
+			meshes[key].used += 1
+		end
+	end
+end
+
 local closed, total, unused = 0, 0, {}
 for key, mesh in meshes do
 	total += 1

@@ -20,9 +20,11 @@ local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
 local Layout = require(Shared.ArenaLayout) :: any
 local Net = require(Shared.Net)
+local Place = require(Shared.Place)
 local Types = require(Shared.Types)
 
 local ArenaFallback = require(script.Parent.Parent.ArenaFallback)
+local MapSetup = require(script.Parent.Parent.MapSetup)
 local HookPoints = require(script.Parent.Parent.HookPoints)
 local DamageService = require(script.Parent.DamageService)
 local FighterService = require(script.Parent.FighterService)
@@ -269,7 +271,7 @@ function ArenaService.startEvent(id: string): boolean
 		return false
 	end
 	for _, def in ArenaConfig.Events.List do
-		if def.id == id and behaviours[id] then
+		if def.id == id and behaviours[id] and not (Place.map().without or {})[id] then
 			local startsAt = now() + def.warning
 			local warn = behaviours[id].warn
 			local direction = if warn then warn(def, startsAt, startsAt + def.duration) else nil
@@ -331,8 +333,9 @@ local function stepEvents(time: number)
 	elseif running and nextEventAt and time >= nextEventAt and ArenaConfig.Events.Enabled then
 		local left = if endsAt then endsAt - time else math.huge
 		local open = {}
+		local without: { [string]: boolean } = Place.map().without or {}
 		for _, each in ArenaConfig.Events.List do
-			if each.id ~= forbidden then
+			if each.id ~= forbidden and not without[each.id] then
 				table.insert(open, each)
 			end
 		end
@@ -626,7 +629,7 @@ end
 -- The arena with or without the islands of capture the flag. Between matches, while nobody is in it.
 function ArenaService.extend(on: boolean)
 	local from, keep = islands, aside
-	if not from or not keep or ArenaPlaces.extended() == on then
+	if not from or not keep or not Layout.flagIslands or ArenaPlaces.extended() == on then
 		return
 	end
 	local arena = (workspace :: any).Arena
@@ -685,24 +688,23 @@ local function pieceOf(model: Instance, bridge: string?): Piece
 	return piece
 end
 
-function ArenaService.init()
-	normalGravity = workspace.Gravity
-	local arena = ArenaFallback.ensure() :: any
-	HookPoints.add(arena, Layout.hooks)
-	-- the big arena, and what capture the flag adds to it
+-- Takes over the arena that is in Workspace now: everything in it that moves, falls or throws people
+local function adopt()
+	local arena = (workspace :: any).Arena
+	for _, list in { pieces, planks, highs, core, pads, vents, movers } :: { { any } } do
+		table.clear(list)
+	end
+	-- the map itself, and what capture the flag adds to it
 	local sources: { { root: any, places: any } } = { { root = arena, places = Layout } }
-	local more = ArenaFallback.islands()
-	if more then
-		HookPoints.add(more, Layout.flagIslands.hooks)
-		table.insert(sources, { root = more, places = Layout.flagIslands })
-		packIslands(more)
+	if islands and Layout.flagIslands then
+		table.insert(sources, { root = islands, places = Layout.flagIslands })
 	end
 	local byName: { [string]: Piece } = {}
 	for _, place in Layout.elevated do
 		byName[place.name] = pieceOf(arena.High[place.name])
 		table.insert(highs, byName[place.name])
 	end
-	for i = 1, 8 do
+	for i = 1, if Layout.centre.core then 8 else 0 do
 		table.insert(core, pieceOf(arena.Core[`Core{i}`]))
 	end
 	for _, source in sources do
@@ -745,14 +747,46 @@ function ArenaService.init()
 	for _, place in Layout.movers do
 		local model = arena.Movers[place.name] :: Model
 		local hit = model.PrimaryPart :: BasePart
-		model:SetAttribute("Home", hit.CFrame) -- where the visuals were built around it, for clients
+		local home = model:GetAttribute("Home") :: CFrame? -- where the visuals were built around it, for clients
+		if not home then
+			home = hit.CFrame
+			model:SetAttribute("Home", home)
+		end
 		table.insert(movers, {
 			hit = hit,
 			motion = ArenaMotion.mover(place),
-			turn = hit.CFrame.Rotation,
+			turn = (home :: CFrame).Rotation,
 			half = Vector3.new(place.size[1], hit.Size.Y, place.size[3]) / 2,
 		})
 	end
+end
+
+-- Another map takes the place of this one. Only between matches, while nobody is in the arena.
+function ArenaService.change(id: string)
+	if id == Layout.id() then
+		return
+	end
+	ArenaService.setRunning(false)
+	ArenaService.reset()
+	ArenaService.extend(false)
+	MapSetup.swap(id)
+	Layout.refresh() -- all who remember places of the old map look again
+	adopt()
+end
+
+function ArenaService.init()
+	normalGravity = workspace.Gravity
+	for _, map in MapSetup.all() do
+		local layout = Layout.of(map:GetAttribute("MapId"))
+		ArenaFallback.ensure(map, layout)
+		HookPoints.add(map, layout.hooks)
+		if layout.flagIslands then
+			local more = ArenaFallback.islands(layout)
+			HookPoints.add(more, layout.flagIslands.hooks)
+			packIslands(more)
+		end
+	end
+	adopt()
 	FighterService.Removed:Connect(function(fighter: Types.Fighter)
 		padReadyAt[fighter.id] = nil
 		for _, pad in pads do

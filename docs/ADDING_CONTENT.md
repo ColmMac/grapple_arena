@@ -33,7 +33,25 @@ The islands that only capture the flag has are in the same file under `flagIslan
 
 Without `assets/roblox/Arena.rbxm` the server builds the same layout from plain parts (`src/server/ArenaFallback.luau`), so a new layout can be played before anything is modelled.
 
-A server has one arena for as long as it runs: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. A third arena needs a layout, a line in `tools/blender/build_all.py`, its model in `default.project.json` and a kind of its own there. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2.
+What a server is for never changes: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. The maps of the main game are apart from that, see below. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2.
+
+## Change the city, or add another map
+
+The city is planned in [`tools/blender/city_plan.py`](../tools/blender/city_plan.py), in studs and in the game's own axes. `Layouts/City.json` is written from it: change the plan, not the JSON.
+
+1. `python tools/blender/city_plan.py` writes the layout. Take `assets/roblox/CityArena.rbxm` away for a moment and the server builds the city from grey boxes, so a change can be played at once.
+2. `lune run tests/city plan` says what cannot be reached.
+3. `tools/build_assets.sh` makes the model. The pieces are in `city_pieces.py`.
+
+`lune run tools/map_place City` turns the build into `build/GrappleCity.rbxl`, whose server always has the city; `Islands` does the same for the islands.
+
+Another map, for example the third one in the vote:
+
+1. A layout in `src/shared/Layouts`, and a line for it in `LAYOUTS` in `ArenaLayout.luau`. It needs a `lobbyCamera`.
+2. Its model under `ServerStorage` in `default.project.json`, and a build step in `build_all.py` and `bake.luau`. Without a model the server builds it from plain parts.
+3. An entry in `MapConfig.Maps` with name, a line about it and its light, and its id at the end of `MapConfig.Order`. It takes the slot that says "coming soon".
+4. A picture for its card: save one as `assets/cards/<id>.jpg` (or `.png`), at least 576 x 544, and run `tools/cards.sh`. A screenshot from Studio is fine. It is cropped to the middle. To have Blender take it, add a camera to `CARD_VIEWS` in `previews.py` and the map to `render` in `cards.py`, then `tools/cards.sh --render <id>`. Without a picture the card stays plain.
+5. `lune run tests/maps`, which plays a match on one map after the other.
 
 ## Add an arena event
 

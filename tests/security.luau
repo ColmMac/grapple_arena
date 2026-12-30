@@ -122,6 +122,9 @@ local GOOD: { [string]: () -> { any } } = {
 	LeaveMatch = function()
 		return {}
 	end,
+	VoteMap = function()
+		return { "City" }
+	end,
 	SelectWeapon = function()
 		return { "Spear", false }
 	end,

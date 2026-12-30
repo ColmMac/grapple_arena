@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ArenaLayout = require(Shared.ArenaLayout) :: any
 local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
+local Ledges = require(Shared.Util.Ledges)
 local Net = require(Shared.Net)
 local State = require(script.Parent.Parent.State)
 local Intents = require(script.Parent.Parent.Intents)
@@ -62,8 +63,10 @@ local function addRock(island: any, depth: number)
 end
 ArenaPlaces.watch(function()
 	table.clear(rocks)
-	addRock(ArenaLayout.centre, ArenaLayout.centre.depth or ROCK_DEPTH.centre)
-	for _, island in ArenaPlaces.list("outer") do
+	if not ArenaLayout.ledges then -- a city has streets there, and quays instead of rims
+		addRock(ArenaLayout.centre, ArenaLayout.centre.depth or ROCK_DEPTH.centre)
+	end
+	for _, island in if ArenaLayout.ledges then {} else ArenaPlaces.list("outer") do
 		addRock(island, island.depth or ROCK_DEPTH.outer)
 	end
 	for _, island in ArenaPlaces.list("elevated") do
@@ -246,20 +249,27 @@ local function catch(root: BasePart, look: Vector3): Aim?
 	flatLook = flatLook.Unit
 	local least = if State.get("Device") == "Keyboard" then CATCH else CATCH_STICK
 	local from = root.Position
-	local found: { { point: Vector3, score: number } } = {}
+	local found: { { point: Vector3, score: number, exact: boolean } } = {}
+	local function try(point: Vector3, exact: boolean)
+		local way = point - from
+		local flat = Vector3.new(way.X, 0, way.Z)
+		local aimed = if flat.Magnitude > 0.05 then flat.Unit:Dot(flatLook) else 0
+		if aimed > least and way.Magnitude <= RULES.Range then
+			-- the near one, unless another is clearly what they look at
+			table.insert(found, { point = point, score = aimed - way.Magnitude / RULES.Range, exact = exact })
+		end
+	end
+	if ArenaLayout.ledges and from.Y < ArenaLayout.top + CATCH_BELOW then
+		for _, spot in Ledges.quays(ArenaLayout.ledges, ArenaLayout.top, from, RULES.Range) do
+			try(spot.point, true)
+		end
+	end
 	for _, rock in rocks do
 		local away = from - rock.middle
 		if fallen(root, rock) and Vector3.new(away.X, 0, away.Z).Magnitude < rock.radius * 1.1 + RULES.Range then
 			local bearing = math.atan2(away.Z, away.X)
 			for i = -4, 4 do
-				local point = rimOf(rock, bearing + i * math.rad(12))
-				local way = point - from
-				local flat = Vector3.new(way.X, 0, way.Z)
-				local aimed = if flat.Magnitude > 0.05 then flat.Unit:Dot(flatLook) else 0
-				if aimed > least and way.Magnitude <= RULES.Range then
-					-- the near one, unless another is clearly what they look at
-					table.insert(found, { point = point, score = aimed - way.Magnitude / RULES.Range })
-				end
+				try(rimOf(rock, bearing + i * math.rad(12)), false)
 			end
 		end
 	end
@@ -268,7 +278,8 @@ local function catch(root: BasePart, look: Vector3): Aim?
 	end)
 	for i = 1, math.min(#found, 5) do
 		local aim = reach(root, found[i].point, CATCH_NEAR)
-		if aim and aim.normal.Y > -0.5 then
+		-- exact: between two quays another wall may be in the way, and that one leads nowhere
+		if aim and aim.normal.Y > -0.5 and not (found[i].exact and (aim.point - found[i].point).Magnitude > 4) then
 			return aim
 		end
 	end
@@ -487,22 +498,28 @@ function GrappleController.start()
 	task.spawn(function()
 		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters") }
 	end)
-	task.spawn(function()
-		local folder = workspace:WaitForChild("Arena"):WaitForChild("Hooks")
+	local links: { RBXScriptConnection } = {}
+	ArenaPlaces.arena(function(arena)
+		for _, link in links do
+			link:Disconnect()
+		end
+		table.clear(points)
+		local folder = (arena :: any).Hooks
 		local function add(model: Instance)
 			local hit = model:WaitForChild("Hit", 10)
-			if hit and hit:IsA("BasePart") and model.Parent == folder then
+			if hit and hit:IsA("BasePart") and model.Parent == folder and folder.Parent == workspace:FindFirstChild("Arena") then
 				table.insert(points, hit)
 			end
 		end
-		folder.ChildAdded:Connect(add)
-		folder.ChildRemoved:Connect(function(model: Instance) -- those of the flag islands come and go
+		links = { folder.ChildAdded:Connect(add) }
+		local gone = folder.ChildRemoved:Connect(function(model: Instance) -- those of the flag islands come and go
 			for i = #points, 1, -1 do
 				if points[i].Parent == nil or points[i].Parent == model then
 					table.remove(points, i)
 				end
 			end
 		end)
+		table.insert(links, gone)
 		for _, model in folder:GetChildren() do
 			task.spawn(add, model)
 		end

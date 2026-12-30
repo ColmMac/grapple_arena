@@ -21,6 +21,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ModeConfig = require(ReplicatedStorage.Shared.ModeConfig)
 local GrappleService = require(Services.GrappleService)
 local KnockbackService = require(Services.KnockbackService)
+local Ledges = require(ReplicatedStorage.Shared.Util.Ledges)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Rope = require(ReplicatedStorage.Shared.Util.Rope)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -98,8 +99,10 @@ ArenaPlaces.watch(function()
 		local at = island.position
 		table.insert(rocks, { middle = Vector3.new(at[1], at[2], at[3]), radius = island.apothem })
 	end
-	add(ArenaLayout.centre)
-	for _, kind in { "outer", "elevated", "perches" } do
+	if not ArenaLayout.ledges then -- a city has streets there
+		add(ArenaLayout.centre)
+	end
+	for _, kind in if ArenaLayout.ledges then { "elevated" } else { "outer", "elevated", "perches" } do
 		for _, island in ArenaPlaces.list(kind) do
 			add(island)
 		end
@@ -160,10 +163,19 @@ function BotFlight.edge(from: Vector3, within: number, accept: (Vector3) -> bool
 			end
 		end
 	end
+	if ArenaLayout.ledges then
+		-- somebody on the way into the water has no time for roofs
+		local spots = if from.Y < ArenaLayout.top + 2
+			then Ledges.quays(ArenaLayout.ledges, ArenaLayout.top, from, within)
+			else Ledges.roofs(ArenaLayout.roofs, from, within)
+		for _, spot in spots do
+			table.insert(found, { point = spot.point, top = spot.top, away = (spot.point - from).Magnitude })
+		end
+	end
 	table.sort(found, function(a, b)
 		return a.away < b.away
 	end)
-	for i = 1, math.min(#found, 6) do
+	for i = 1, math.min(#found, if ArenaLayout.ledges then 14 else 6) do
 		local hook = BotFlight.find(from, found[i].point)
 		if hook and hook.rise and hook.normal.Y > -0.5 and (hook.point - found[i].point).Magnitude < 4 and accept(found[i].top) then
 			return hook
@@ -613,8 +625,8 @@ end
 function BotFlight.start()
 	task.spawn(function()
 		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters") }
-		local hooks = Workspace:WaitForChild("Arena"):FindFirstChild("Hooks")
 		ArenaPlaces.watch(function()
+			local hooks = Workspace:WaitForChild("Arena"):FindFirstChild("Hooks")
 			table.clear(floating)
 			for _, part in if hooks then hooks:GetDescendants() else {} do
 				if part:IsA("BasePart") and part:GetAttribute("HookPoint") == true then

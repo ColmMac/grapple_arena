@@ -58,7 +58,10 @@ local BotPilot = {}
 local ROPE, RUSH = GameConfig.Grapple, GameConfig.Rush
 local STEP = 1 / 20 -- of a flight in the head
 local AHEAD = 2.4 -- seconds of it
-local PLANE = ArenaLayout.top + CombatRules.Feet -- height of a body that stands on the big islands
+local PLANE = 0 -- height of a body that stands on the big islands, or in the street
+ArenaPlaces.watch(function()
+	PLANE = ArenaLayout.top + CombatRules.Feet
+end)
 local EARLIEST = 0.4 -- seconds on a rope before letting go is worth it
 local HOLD = GameConfig.Fighter.ChargeStart + 0.04 -- a blow let go sooner than this is an ordinary heavy attack
 local SECOND_THOUGHTS = 1 -- seconds in which no moment for the rope move came: strike instead
@@ -183,8 +186,10 @@ local function bestPoint(position: Vector3, velocity: Vector3, goal: Vector3, wi
 	table.sort(found, function(a, b)
 		return a.off < b.off
 	end)
-	for i = 1, math.min(#found, 3) do
-		if world.solid(found[i].place) then
+	for i = 1, math.min(#found, if ArenaLayout.streets then 6 else 3) do
+		-- in a city a house may stand between the hook and where the swing would end
+		local open = not ArenaLayout.streets or HitboxService.reaches(found[i].part.Position - Vector3.new(0, 4, 0), found[i].place)
+		if open and world.solid(found[i].place) then
 			local hook = BotFlight.find(position, found[i].part.Position)
 			if hook and hook.part == found[i].part then
 				return hook, flat(found[i].place - goal).Magnitude

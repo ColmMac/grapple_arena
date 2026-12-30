@@ -22,6 +22,7 @@ local ModeConfig = require(Shared.ModeConfig)
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
 local Rope = require(Shared.Util.Rope)
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local Signal = require(Shared.Util.Signal)
 local Swing = require(Shared.Util.Swing)
 local WeaponConfig = require(Shared.WeaponConfig)
@@ -985,11 +986,9 @@ end
 
 function MovementController.start()
 	task.spawn(findControls)
-	task.spawn(function()
-		rays.FilterDescendantsInstances = {
-			workspace:WaitForChild("Fighters"),
-			workspace:WaitForChild("Arena"):WaitForChild("Hooks"), -- floating hook points are flown through
-		}
+	ArenaPlaces.arena(function(arena)
+		-- floating hook points are flown through
+		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters"), (arena :: any).Hooks }
 	end)
 	RunService.PreSimulation:Connect(function(dt: number)
 		local body = own

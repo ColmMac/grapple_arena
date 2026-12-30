@@ -1,0 +1,94 @@
+--!strict
+--[[
+	The maps of the main game. Before every match people vote for one of those in Order; the attribute `Map` of Workspace says
+	which it is now. A place file that has the name of a map there, instead of "Vote", stays on that one and holds no vote.
+	Duels and the tutorial have places of their own.
+
+	Another map: a layout in shared/Layouts and in ArenaLayout, its model in ServerStorage (default.project.json), and an entry
+	here and in Order. It then takes the next free slot of the vote. Its card shows assets/cards/<id>.jpg (tools/cards.sh).
+	docs/ADDING_CONTENT.md
+]]
+local MapConfig = {}
+
+export type Look = {
+	Lighting: { [string]: any },
+	Atmosphere: { [string]: any },
+	Sky: { [string]: any },
+	Bloom: { [string]: any },
+	Grade: { [string]: any },
+	SunRays: { [string]: any },
+	Clouds: { [string]: any }?,
+}
+export type Map = {
+	id: string,
+	name: string,
+	about: string, -- a line for its card
+	model: string?, -- in ServerStorage; nil: it is workspace.Arena already
+	look: Look?, -- nil: as the project file sets it
+	rain: number?, -- drops a second round the camera
+	without: { [string]: boolean }?, -- arena events that make no sense there
+}
+
+local rgb = Color3.fromRGB
+
+MapConfig.Order = { "Islands", "City" } -- the vote, from left to right
+MapConfig.Slots = 3 -- cards in the vote; those without a map say that one is coming
+MapConfig.Menu = "City" -- what lies behind the menus, whichever map is being played
+
+MapConfig.Maps = {
+	Islands = { id = "Islands", name = "Sky Islands", about = "Floating rocks, long bridges and a long way down." },
+	City = {
+		id = "City",
+		name = "Blackwater",
+		about = "Rooftops, cranes and wet streets at night.",
+		model = "CityArena",
+		rain = 260,
+		without = { CentralCollapse = true }, -- the square under the clock tower has nowhere to fall to
+		look = {
+			-- Night, but never so dark that an opponent is hard to see: the ambient light does that, the lanterns only colour it
+			Lighting = {
+				ClockTime = 0.6,
+				GeographicLatitude = 34,
+				Brightness = 1.7,
+				ExposureCompensation = 0.35,
+				Ambient = rgb(92, 102, 118),
+				OutdoorAmbient = rgb(104, 118, 138),
+				ColorShift_Top = rgb(14, 22, 34),
+				ColorShift_Bottom = rgb(0, 0, 0),
+				EnvironmentDiffuseScale = 0.45,
+				EnvironmentSpecularScale = 0.85,
+				ShadowSoftness = 0.35,
+			},
+			Atmosphere = {
+				Density = 0.34,
+				Offset = 0.12,
+				Color = rgb(96, 112, 130),
+				Decay = rgb(44, 54, 68),
+				Glare = 0.1,
+				Haze = 2.1,
+			},
+			Sky = { MoonAngularSize = 22, SunAngularSize = 0, StarCount = 300, CelestialBodiesShown = true },
+			Bloom = { Intensity = 0.45, Size = 26, Threshold = 1.4 },
+			Grade = { Saturation = -0.16, Contrast = 0.14, Brightness = 0.02, TintColor = rgb(232, 241, 255) },
+			SunRays = { Intensity = 0.02, Spread = 0.5 },
+			Clouds = { Cover = 0.78, Density = 0.62, Color = rgb(96, 106, 122) },
+		},
+	},
+} :: { [string]: Map }
+
+-- Who wins the vote. counts: map -> votes. The most votes; among equals, and if nobody voted, roll (0 to 1) decides.
+function MapConfig.winner(counts: { [string]: number }, roll: number): string
+	local best, most = {}, 0
+	for _, id in MapConfig.Order do
+		local votes = counts[id] or 0
+		if votes > most then
+			best, most = {}, votes
+		end
+		if votes == most then
+			table.insert(best, id)
+		end
+	end
+	return best[math.clamp(math.floor(roll * #best) + 1, 1, #best)]
+end
+
+return MapConfig

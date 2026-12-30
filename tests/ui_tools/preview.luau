@@ -22,6 +22,14 @@ E.start({
 		end
 	end,
 })
+local cards = E.make("Folder", "Cards")
+for _, id in { "Islands", "City" } do
+	local photo = E.make("ImageLabel", id)
+	photo:SetAttribute("File", `../../assets/cards/{id}.jpg`)
+	photo:SetAttribute("Round", 7)
+	photo.Parent = cards
+end
+cards.Parent = E.service("ReplicatedStorage")
 local client = E.client
 local State = E.require(client.State)
 local Router = E.require(client.UI.Router)
@@ -58,7 +66,7 @@ local function shot(name)
 	count += 1
 end
 
-local function match(phase, seconds, inMatch, id)
+local function match(phase, seconds, inMatch, id, vote)
 	E.receive("Match", {
 		phase = phase,
 		endsAt = if seconds then E.serverTime() + seconds else nil,
@@ -66,6 +74,8 @@ local function match(phase, seconds, inMatch, id)
 		needed = 4,
 		inMatch = inMatch,
 		matchId = id or 7,
+		mode = if vote then "KOTH" else nil,
+		vote = vote,
 	})
 	E.run(0.4)
 end
@@ -135,6 +145,11 @@ local function screens(size, tag)
 		end
 		Router.back()
 	end
+	match("MapVote", 12, true, 6, { counts = { City = 3, Islands = 1 }, mine = "City" })
+	E.run(0.6)
+	shot(`{tag}_vote`)
+	match("MapVote", 3, true, 6, { counts = { City = 3, Islands = 1 }, mine = "City", winner = "City" })
+	shot(`{tag}_vote_over`)
 	match("WeaponSelect", 17, true)
 	E.run(0.5)
 	shot(`{tag}_select`)

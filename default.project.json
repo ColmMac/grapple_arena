@@ -26,9 +26,19 @@
           "optional": "assets/roblox/Meshes.rbxm"
         }
       },
+      "Cards": {
+        "$path": {
+          "optional": "assets/roblox/Cards.rbxm"
+        }
+      },
       "DuelArena": {
         "$path": {
           "optional": "assets/roblox/DuelArena.rbxm"
+        }
+      },
+      "CityArena": {
+        "$path": {
+          "optional": "assets/roblox/CityArena.rbxm"
         }
       },
       "FlagIslands": {
@@ -78,6 +88,9 @@
         "Attributes": {
           "Kind": {
             "String": "Main"
+          },
+          "Map": {
+            "String": "Vote"
           }
         }
       },
