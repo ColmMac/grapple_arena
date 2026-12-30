@@ -562,6 +562,62 @@ do -- buying takes two presses and asks the server
 	check(#worn == 1 and worn[1][1] == "TrailDawn" and worn[1][2] == true, "putting on what I own")
 	Router.back()
 end
+do -- sliders: with the mouse, and step by step with a gamepad
+	local Input = E.roblox.Enum.UserInputType
+	local mouse = E.service("UserInputService")
+	Router.push("Settings")
+	E.run(0.4)
+	E.press(find("TabCamera"))
+	local slider = find("FieldOfView"):FindFirstChild("Slider", true)
+	local at = E.rect(slider)
+	local function input(kind, x)
+		return { UserInputType = kind, KeyCode = E.roblox.Enum.KeyCode.World95, Position = V3.new(x, at.y + at.h / 2, 0) }
+	end
+	E.fire(slider, "InputBegan", input(Input.MouseButton1, at.x))
+	local low = State.setting("FieldOfView")
+	E.fire(mouse, "InputChanged", input(Input.MouseMovement, at.x + at.w), false)
+	local high = State.setting("FieldOfView")
+	check(low < 75 and high > low + 10, `dragging a slider goes from {low} to {high}`)
+	E.fire(mouse, "InputEnded", input(Input.MouseButton1, at.x + at.w), false)
+	E.fire(mouse, "InputChanged", input(Input.MouseMovement, at.x), false)
+	equal(State.setting("FieldOfView"), high, "a slider lets go")
+	State.set("Device", "Gamepad")
+	E.service("GuiService").SelectedObject = slider
+	E.key("DPadLeft")
+	check(State.setting("FieldOfView") < high, "a gamepad steps a slider")
+	E.service("GuiService").SelectedObject = nil
+	local now = State.setting("FieldOfView")
+	E.key("DPadLeft")
+	equal(State.setting("FieldOfView"), now, "only while it is selected")
+	State.set("Device", "Keyboard")
+	Router.back()
+end
+do -- moving the touch buttons about hides the menus; the match has the last word
+	local editing = {}
+	local TouchController = E.require(E.client.Controllers.TouchController)
+	TouchController.editLayout = function(on)
+		table.insert(editing, on)
+	end
+	local Settings = E.require(E.client.UI.Settings)
+	Router.push("Settings")
+	Settings.editTouch()
+	E.run(0.3)
+	check(find("Settings") == nil and find("EditBar") ~= nil, "editing hides the settings")
+	equal(State.get("MenuOpen"), false, "the touch buttons are live while they are moved")
+	E.press(find("DONE"))
+	check(find("EditBar") == nil and find("Settings") ~= nil, "DONE returns to the settings")
+	Settings.editTouch()
+	E.run(0.3)
+	match("WeaponSelect", 20, true, 91)
+	check(find("EditBar") == nil, "the weapon choice ends the editing")
+	equal(Router.top(), "WeaponSelect", "and is on top")
+	equal(
+		table.concat({ tostring(editing[1]), tostring(editing[2]), tostring(editing[3]), tostring(editing[4]), tostring(editing[5]) }, " "),
+		"true false true false nil",
+		"the buttons are told"
+	)
+	match("Intermission", 20, false, 92)
+end
 do -- icons in a list must not stick out of it
 	E.setView(568, 320, { touch = true })
 	State.set("Device", "Touch")

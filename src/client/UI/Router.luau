@@ -169,6 +169,10 @@ function Router.hold(on: boolean)
 	end
 end
 
+function Router.isHeld(): boolean
+	return held
+end
+
 function Router.init()
 	local under = Root.layer("Shade", Theme.Order.Screens - 5, true)
 	shade = Kit.frame(

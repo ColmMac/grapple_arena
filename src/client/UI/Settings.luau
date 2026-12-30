@@ -234,8 +234,8 @@ function Settings.editTouch()
 	draw()
 	maid:give(Root.Changed:Connect(draw))
 	-- the match may move on while the buttons are being placed
-	maid:give(Router.Changed:Connect(function(top)
-		if top then
+	maid:give(Router.Changed:Connect(function()
+		if not Router.isHeld() then
 			finish()
 		end
 	end))
