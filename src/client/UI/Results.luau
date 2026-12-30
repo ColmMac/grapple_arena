@@ -255,8 +255,11 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		verdict = if not results.winnerTeam then "DRAW" elseif mineWon then "VICTORY" else "DEFEAT"
 		verdict ..= if own == 2 then ` {teamScores[2]}-{teamScores[1]}` else ` {teamScores[1]}-{teamScores[2]}`
 	end
+	if results.mode == "TUTORIAL" then
+		mineWon, verdict = true, "WELL DONE"
+	end
 	local duel = results.duel
-	local place = if results.mine and results.mode ~= "DUEL" then results.mine.placement else nil
+	local place = if results.mine and results.mode ~= "DUEL" and results.mode ~= "TUTORIAL" then results.mine.placement else nil
 
 	-- header: my place, or the result in one word
 	local left = math.max(margin, canvas.barLeft + 10)

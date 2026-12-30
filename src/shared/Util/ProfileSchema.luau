@@ -29,6 +29,7 @@ export type Profile = {
 	challenges: { day: number, progress: { [string]: number }, paid: { [string]: boolean } },
 	duels: { [string]: { rating: number, wins: number, losses: number } }, -- rated duels, by how many are on a side
 	lastWeapon: string?,
+	tutorial: boolean, -- done or skipped
 	receipts: { string }, -- purchases already handed over, newest last
 	saving: boolean, -- not stored: false while this is a stand-in for a save that could not be loaded
 }
@@ -160,6 +161,7 @@ function ProfileSchema.clean(raw: any): Profile
 		lastWeapon = if typeof(from.lastWeapon) == "string" and (WeaponConfig.Weapons :: any)[from.lastWeapon]
 			then from.lastWeapon
 			else nil,
+		tutorial = from.tutorial == true or whole(group(from.stats).matches, MAX_NUMBER) > 0, -- saves from before there was one
 		duels = {},
 		receipts = {},
 		saving = false,

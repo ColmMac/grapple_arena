@@ -446,7 +446,7 @@ local function back(player: Player)
 end
 
 function DuelQueue.init()
-	available = not Place.isDuel() and not RunService:IsStudio()
+	available = not Place.isDuel() and not Place.isTutorial() and not RunService:IsStudio()
 	if Place.isDuel() then
 		return
 	end

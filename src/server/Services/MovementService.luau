@@ -177,6 +177,19 @@ local function putBack(fighter: Fighter, record: Record)
 	end
 end
 
+-- The last ground this player stood on, as far as the server has seen
+function MovementService.safeSpot(fighter: Fighter): CFrame?
+	local record = records[fighter]
+	return if record then record.safe else nil
+end
+
+-- Puts a player somewhere else, at rest
+function MovementService.moveTo(fighter: Fighter, place: CFrame)
+	local record = newRecord(fighter)
+	record.safe = place
+	putBack(fighter, record)
+end
+
 -- Takes `studs` from the budget, then from the allowances. Returns what could not be paid.
 local function spend(record: Record, studs: number, now: number): number
 	local paid = math.min(record.budget, studs)

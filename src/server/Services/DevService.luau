@@ -32,6 +32,7 @@ local ProgressionRules = require(ReplicatedStorage.Shared.Util.ProgressionRules)
 local SpawnService = require(script.Parent.SpawnService)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
 local Types = require(ReplicatedStorage.Shared.Types)
+local TutorialService = require(script.Parent.TutorialService)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local WeaponService = require(script.Parent.WeaponService)
 
@@ -444,6 +445,19 @@ Commands.mastery = {
 			profile.mastery[weapon] = { xp = ProgressionRules.xpAt(level) }
 		end)
 		return if ok then `{weapon} at level {level}` else "your data is not loaded"
+	end,
+}
+
+Commands.tutorial = {
+	usage = "tutorial [off]   your next match is the tutorial again; off: no tutorials on this server",
+	run = function(player, words)
+		local off = words[2] == "off"
+		workspace:SetAttribute("Tutorial", if off then "Off" else nil)
+		if off or not player then
+			return "no more tutorials"
+		end
+		TutorialService.again(player)
+		return "your next match is the tutorial; leave this one and press Play"
 	end,
 }
 

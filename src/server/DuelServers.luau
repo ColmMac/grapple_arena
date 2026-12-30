@@ -9,6 +9,7 @@ export type Duel = { -- user ids as text
 	size: number,
 	teams: { [string]: number }, -- 1 or 2
 	parties: { [string]: string }, -- who queued together: the same word
+	tutorial: boolean?, -- not a duel at all: the first game of a new player
 }
 
 local DuelServers = {}

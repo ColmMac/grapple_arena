@@ -17,8 +17,10 @@ local Shared = ReplicatedStorage.Shared
 local GameConfig = require(Shared.GameConfig)
 local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
+local Place = require(Shared.Place)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local Signal = require(Shared.Util.Signal)
+local TutorialConfig = require(Shared.TutorialConfig)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.WeaponConfig)
 
@@ -33,6 +35,7 @@ local ModeService = require(script.Parent.ModeService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local ScoreService = require(script.Parent.ScoreService)
 local SpawnService = require(script.Parent.SpawnService)
+local TutorialService = require(script.Parent.TutorialService)
 
 local MatchService = {}
 MatchService.PhaseChanged = Signal.new() -- (phase)
@@ -92,6 +95,22 @@ local function people(): number
 		end
 	end
 	return count
+end
+
+-- The only one signed up, if this is their first game
+local function learner(): Player?
+	if not (Place.isTutorial() or RunService:IsStudio()) then
+		return nil -- in the live game it has a server of its own
+	end
+	local found: Player? = nil
+	for _, entry in order do
+		local player = entry.who.player
+		if player and found then
+			return nil
+		end
+		found = player or found
+	end
+	return if found and TutorialService.wanted(found) then found else nil
 end
 
 -- Taking part in the running match, people still choosing a weapon included
@@ -318,6 +337,9 @@ local function balanceBots()
 			wanted += 1 -- two teams of the same size
 		end
 	end
+	if TutorialService.active() then
+		wanted = if humans > 0 then TutorialConfig.Bots else 0
+	end
 	local have = #order - humans
 	while have > wanted and dropBot() do
 		have -= 1
@@ -414,7 +436,8 @@ end
 -- Joining and leaving ------------------------------------------------------------------------------------------------------
 local function join(player: Player)
 	local id = player.UserId
-	if entries[id] or not player.Parent then
+	-- (away may wait, so it comes before everything is looked at)
+	if (not entries[id] and TutorialService.away(player)) or entries[id] or not player.Parent then
 		broadcast()
 		return
 	end
@@ -428,7 +451,12 @@ local function join(player: Player)
 	if fighting() then
 		local left = if phase == "Active" and endsAt then endsAt - now() else math.huge
 		local rounds = ModeService.current().rounds
-		if not rounds and left >= Match.JoinUntilLeft and (inField(false) < Match.MaxPlayers or dropBot()) then
+		if
+			not rounds
+			and not TutorialService.active()
+			and left >= Match.JoinUntilLeft
+			and (inField(false) < Match.MaxPlayers or dropBot())
+		then
 			entry.pickBy = now() + Match.WeaponSelect
 			local before = gone[id]
 			if before then
@@ -436,7 +464,15 @@ local function join(player: Player)
 				gone[id] = nil
 			end
 		else
-			notify(player, "You are in the next match", "Info", if rounds then "A duel is running" else "This one is nearly over")
+			notify(
+				player,
+				"You are in the next match",
+				"Info",
+				if rounds
+					then "A duel is running"
+					elseif TutorialService.active() then "A tutorial is running"
+					else "This one is nearly over"
+			)
 		end
 	elseif phase == "Intermission" or phase == "WeaponSelect" then
 		balanceBots()
@@ -472,7 +508,7 @@ local function leave(id: number, offServer: boolean)
 			safely("a fighter leaving", DamageService.eliminate, fighter, "Left")
 		end
 		local row = ScoreService.row(id)
-		if row and entry.who.player then
+		if row and entry.who.player and not TutorialService.active() then -- or it could be left and played again for Shards
 			local left: Gone = { player = entry.who.player, row = row, played = playedShare(entry) * Match.Duration }
 			if offServer then
 				payLeaver(left)
@@ -568,7 +604,7 @@ local function waiting()
 	while true do
 		local count = people()
 		if Bots.Enabled then
-			if count >= Bots.FillTo or DuelService.complete() then
+			if count >= Bots.FillTo or DuelService.complete() or learner() then
 				break
 			elseif count == 0 then
 				fillAt = nil
@@ -615,7 +651,7 @@ local function weaponSelect()
 			safely("preparing a bot", SpawnService.prepare, entry.who)
 		end
 	end
-	setPhase("WeaponSelect", Match.WeaponSelect)
+	setPhase("WeaponSelect", if TutorialService.active() then TutorialConfig.WeaponSelect else Match.WeaponSelect)
 	local full = endsAt :: number
 	local short: number? = nil
 	hold(function()
@@ -685,12 +721,15 @@ local function standing(): ({ number }, { number })
 end
 
 local function active()
-	setPhase("Active", Match.Duration)
+	local lesson = TutorialService.active()
+	setPhase("Active", if lesson then TutorialConfig.Duration else Match.Duration)
 	local time = now()
-	safely("starting the arena", function()
-		ArenaService.setMatchEnd(endsAt)
-		ArenaService.setRunning(true)
-	end)
+	if not lesson then -- there the ground stays where it is
+		safely("starting the arena", function()
+			ArenaService.setMatchEnd(endsAt)
+			ArenaService.setRunning(true)
+		end)
+	end
 	SpawnService.hold(false)
 	for _, entry in order do
 		if entry.fielded then
@@ -711,7 +750,7 @@ local function active()
 				return true
 			end
 		end
-		return inField(true) == 0 or inField(false) < 2 or ModeService.decided()
+		return inField(true) == 0 or inField(false) < 2 or ModeService.decided() or TutorialService.complete()
 	end)
 end
 
@@ -774,6 +813,9 @@ end
 
 local function finish(): Types.Results
 	safely("stopping the mode", ModeService.setRunning, false)
+	if inField(true) > 0 then
+		TutorialService.finish()
+	end
 	local mode, scores = ModeService.current(), ModeService.scores()
 	local winnerTeam = if mode.teams then ModeConfig.leader(scores) else nil
 	safely("switching combat off", CombatService.setEnabled, false)
@@ -854,7 +896,17 @@ local function results(all: any)
 		entry.spawning = false
 		safely("clearing the arena", SpawnService.despawn, entry.who.id)
 	end
-	if not ModeService.current().rounds then
+	if TutorialService.active() then
+		local player = TutorialService.pupil()
+		hold(function()
+			return people() == 0
+		end)
+		if player and Place.isTutorial() then
+			leave(player.UserId, false)
+			TutorialService.home(player)
+		end
+		return
+	elseif not ModeService.current().rounds then
 		hold()
 		return
 	end
@@ -879,11 +931,23 @@ end
 
 -- From one intermission to the end of the results. Returns early whenever there is nobody left to play.
 local function round()
-	intermission()
+	local pupil = learner()
+	if pupil then
+		TutorialService.begin(pupil)
+		ModeService.choose("TUTORIAL")
+		balanceBots()
+	else
+		intermission()
+	end
 	if not enoughPeople() then
 		return
 	end
 	weaponSelect()
+	if pupil and people() > 1 then -- somebody else came along: then it is an ordinary match
+		TutorialService.stop()
+		ModeService.choose()
+		balanceBots()
+	end
 	if not enoughPeople() then
 		return
 	end
@@ -908,6 +972,7 @@ local function cleanUp()
 	safely("switching combat off", CombatService.setEnabled, false)
 	safely("stopping the arena", ArenaService.setRunning, false)
 	safely("clearing the mode", ModeService.clear)
+	safely("ending the tutorial", TutorialService.stop)
 	safely("resetting the arena", ArenaService.reset)
 	safely("letting go", SpawnService.hold, false)
 	clearField()
@@ -951,8 +1016,12 @@ end
 function MatchService.init()
 	Net.on("JoinMatch", join)
 	Net.on("LeaveMatch", function(player: Player)
+		if player == TutorialService.pupil() and fighting() then
+			TutorialService.finish() -- skipped
+		end
 		leave(player.UserId, false)
 		DuelService.home({ player })
+		TutorialService.home(player)
 	end)
 	Net.on("SelectWeapon", selectWeapon)
 	Net.handle("Snapshot", function(player: Player)
@@ -963,6 +1032,7 @@ function MatchService.init()
 			arenaEvent = ArenaService.currentEvent(),
 		}
 	end)
+	TutorialService.Stayed:Connect(join)
 	DamageService.Eliminated:Connect(function(elimination: DamageService.Elimination)
 		local entry = entries[elimination.victim.id]
 		if entry and entry.fielded and ModeService.current().rounds then
@@ -987,8 +1057,8 @@ function MatchService.start()
 		if event then
 			Net.fire(player, "ArenaEvent", event)
 		end
-		if DuelService.live() then
-			join(player)
+		if DuelService.live() or Place.isTutorial() then
+			task.spawn(join, player)
 		end
 	end
 	Players.PlayerAdded:Connect(welcome)

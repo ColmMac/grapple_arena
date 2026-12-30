@@ -77,6 +77,9 @@ local GOOD: { [string]: () -> { any } } = {
 	LeaveParty = function()
 		return {}
 	end,
+	TutorialStep = function()
+		return { 2 }
+	end,
 	Rematch = function()
 		return {}
 	end,

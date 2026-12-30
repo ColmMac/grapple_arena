@@ -12,6 +12,7 @@ local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
 local Router = require(script.Parent.Router)
 local Theme = require(script.Parent.Theme)
+local Tutorial = require(script.Parent.Tutorial)
 
 local Color = Theme.Color
 
@@ -55,7 +56,7 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 				Router.push("Controls")
 			end,
 		},
-		{ text = "LEAVE MATCH", style = "Danger", icon = "Left", press = nil },
+		{ text = if Tutorial.on() then "SKIP TUTORIAL" else "LEAVE MATCH", style = "Danger", icon = "Left", press = nil },
 	}
 	for i, entry in entries do
 		local button: Kit.Button
@@ -70,7 +71,7 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 					Router.closePages()
 				else -- leaving gives up the place in the table, so it takes two presses
 					sure = true
-					button.setText("PRESS AGAIN TO LEAVE")
+					button.setText(if Tutorial.on() then "PRESS AGAIN TO SKIP" else "PRESS AGAIN TO LEAVE")
 				end
 			end,
 			props = {
