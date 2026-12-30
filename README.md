@@ -25,7 +25,7 @@ Open `build/GrappleArena.rbxl` in Studio and press Play. Weapons and arena are p
 | Block, tap to parry | Right mouse | LT | Shield button |
 | Dash | Shift | B | Dash button |
 | Special | Q | Y | Special button |
-| Jump, sprint | Space, Ctrl | A, L3 | Jump button, push the stick fully |
+| Jump, sprint | Space, Ctrl | A, L3 | Jump button; sprinting starts by itself |
 | Look at your weapon | F | D-pad up | |
 | Scoreboard, menu | Tab, M | D-pad down, View | Tap the standings |
 
