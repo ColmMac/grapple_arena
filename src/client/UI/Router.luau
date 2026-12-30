@@ -36,6 +36,7 @@ local held = false -- see Router.hold
 local stage: Frame
 local shade: Frame
 local shadeGradient: UIGradient
+local print_: Frame -- dots along the bottom of the sky
 
 function Router.add(name: string, screen: Screen)
 	screens[name] = screen
@@ -55,19 +56,22 @@ function Router.showsGame(): boolean
 	return root == nil and (top == nil or held or screens[top].overGame == true)
 end
 
+-- Behind a page lies a bright sky, so that the navy windows stand out; beside the home screen only a breath of it
+local SKY = ColorSequence.new(Color3.fromRGB(92, 186, 255), Color3.fromRGB(10, 84, 190))
 local SHADES = {
 	Side = {
-		NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.08),
-			NumberSequenceKeypoint.new(0.42, 0.42),
-			NumberSequenceKeypoint.new(1, 0.86),
+		transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.3),
+			NumberSequenceKeypoint.new(0.45, 0.72),
+			NumberSequenceKeypoint.new(1, 0.92),
 		}),
-		0,
+		color = ColorSequence.new(Color3.fromRGB(14, 60, 150)),
+		rotation = 0,
 	},
-	Full = { NumberSequence.new(0.12, 0.3), 90 },
-	Light = { NumberSequence.new(0.35, 0.5), 90 },
-	None = { NumberSequence.new(1), 0 },
-} :: { [string]: { any } }
+	Full = { transparency = NumberSequence.new(0.14, 0.04), color = SKY, rotation = 90 },
+	Light = { transparency = NumberSequence.new(0.45), color = ColorSequence.new(Theme.Color.Edge), rotation = 90 },
+	None = { transparency = NumberSequence.new(1), color = SKY, rotation = 0 },
+}
 
 local function close()
 	if shown then
@@ -107,13 +111,15 @@ local function build(slide: boolean)
 	shown = { name = name, frame = frame, maid = maid }
 	local look = SHADES[screen.shade]
 	shade.Visible = screen.shade ~= "None"
-	shadeGradient.Transparency = look[1]
-	shadeGradient.Rotation = look[2]
+	shadeGradient.Transparency = look.transparency
+	shadeGradient.Color = look.color
+	shadeGradient.Rotation = look.rotation
+	print_.Visible = screen.shade == "Full"
 	local first = screen.build(frame, canvas, maid)
 	focus(first)
 	if slide and not Theme.calm() then
 		frame.Position = UDim2.fromOffset(if #pages > 0 then 28 else 0, if #pages > 0 then 0 else 18)
-		Kit.tween(frame, Theme.Time.Normal, { Position = UDim2.new() }, Enum.EasingStyle.Quint)
+		Kit.tween(frame, Theme.Time.Slow, { Position = UDim2.new() }, Enum.EasingStyle.Back)
 	end
 	maid:give(State.on("Device", function(device)
 		if device == "Gamepad" and not GuiService.SelectedObject then
@@ -177,9 +183,10 @@ function Router.init()
 	local under = Root.layer("Shade", Theme.Order.Screens - 5, true)
 	shade = Kit.frame(
 		under,
-		{ Name = "Shade", BackgroundColor3 = Theme.Color.Ink, Size = UDim2.fromScale(1, 1), Visible = false, Active = true }
+		{ Name = "Shade", BackgroundColor3 = Theme.Color.White, Size = UDim2.fromScale(1, 1), Visible = false, Active = true }
 	)
 	shadeGradient = Kit.new("UIGradient", {}, shade)
+	print_ = Kit.dots(shade, 2600, 260, Theme.Color.White)
 	stage = Root.layer("Screens", Theme.Order.Screens)
 	Root.Changed:Connect(function()
 		if shown then

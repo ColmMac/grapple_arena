@@ -42,9 +42,9 @@ local LOOKS: { [string]: { icon: string, color: Color3 } } = {
 	Heavy = { icon = "Heavy", color = Color.GoldDeep },
 	Special = { icon = "Special:Greatsword", color = Color.Gold }, -- takes the picture and colour of the weapon
 	Block = { icon = "Shield", color = Color.Guard },
-	Dash = { icon = "Dash", color = Color.Cream },
-	Jump = { icon = "Jump", color = Color.Cream },
-	Grapple = { icon = "Grapple", color = Color.Cream },
+	Dash = { icon = "Dash", color = Color.Info },
+	Jump = { icon = "Jump", color = Color.Text },
+	Grapple = { icon = "Grapple", color = Color.Good },
 }
 local FACE = 100 -- buttons are drawn this large, and a UIScale brings them to size
 local COOLDOWNS: { [string]: boolean } = { Special = true, Dash = true, Grapple = true }
@@ -107,16 +107,16 @@ local function showWeapon()
 end
 
 local function makeStick()
-	stickBase = Kit.frame(area, { Name = "Stick", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color.Ink })
+	stickBase = Kit.frame(area, { Name = "Stick", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color.Surface })
 	Kit.round(stickBase)
-	stickRim = Kit.stroke(stickBase, Color.Cream, 2)
+	stickRim = Kit.stroke(stickBase, Color.Text, 2)
 	stickKnob = Kit.frame(stickBase, MIDDLE)
 	stickKnob.Name = "Knob"
 	stickKnob.BackgroundColor3 = Color.Bright
 	stickKnob.Size = UDim2.fromScale(0.42, 0.42)
 	Kit.round(stickKnob)
-	knobRim = Kit.stroke(stickKnob, Color.Cream, 2)
-	Kit.diamond(stickKnob, 0, Color.Cream, { Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.26, 0.26) })
+	knobRim = Kit.stroke(stickKnob, Color.Text, 2)
+	Kit.diamond(stickKnob, 0, Color.Text, { Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.26, 0.26) })
 end
 
 -- The bar for moving the buttons about. In units like the rest of the interface, so it is as large as the menus are.
@@ -131,7 +131,7 @@ local function showPanel()
 	local canvas = Root.canvas()
 	local compact = canvas.compact
 	local gap = if compact then 8 else 12
-	local textSize = if compact then 14 else 20
+	local textSize = if compact then 12 else 17
 	local textWidth = if compact then 128 else 190
 	local buttonWidth = if compact then 84 else 128
 	local tall = math.max(canvas.target, if compact then 44 else 56)
@@ -145,7 +145,7 @@ local function showPanel()
 		Position = UDim2.fromOffset(math.max(math.min(x, canvas.width - 8 - width), 0), 8),
 		Size = UDim2.fromOffset(width, tall + gap * 2),
 		Active = true, -- a finger on it does not take hold of a button behind it
-	}, { radius = if compact then 14 else 18 })
+	}, { radius = 10 })
 	Kit.text(bar, "Drag the buttons where you want them", textSize, {
 		Position = UDim2.fromOffset(gap * 2, 0),
 		Size = UDim2.new(0, textWidth, 1, 0),
@@ -156,8 +156,7 @@ local function showPanel()
 		Kit.button(bar, {
 			text = text,
 			style = style,
-			textSize = if compact then 17 else 24,
-			radius = if compact then 10 else 14,
+			textSize = if compact then 14 else 20,
 			onActivate = onActivate,
 			props = {
 				Position = UDim2.fromOffset(gap * 3 + textWidth + (index - 1) * (buttonWidth + gap), gap),

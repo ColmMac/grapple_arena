@@ -204,7 +204,7 @@ end
 
 function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local body, back, right = Parts.page(frame, canvas, "SETTINGS")
+	local body, back, right = Parts.page(frame, canvas, "SETTINGS", "Settings")
 	local hasTouch = UserInputService.TouchEnabled
 	local tabs = {}
 	for _, entry in TABS do
@@ -216,26 +216,22 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		tab = "Controls"
 	end
 	local tabHeight = if compact then canvas.target else math.max(canvas.target, 52)
-	local width = math.min(canvas.width - 28, 860)
+	local width = math.min(Parts.pageWidth(canvas), 940)
 	local column =
 		Kit.frame(body, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0, width, 1, 0) })
-	local panel = Kit.panel(column, {
-		Name = "Rows",
-		Position = UDim2.fromOffset(0, tabHeight + 8),
-		Size = UDim2.new(1, 0, 1, -tabHeight - 8),
-	}, { radius = if compact then 14 else 22 })
-	Kit.pad(panel, if compact then 12 else 28, if compact then 6 else 18, if compact then 6 else 16)
+	local below = tabHeight + (if compact then 8 else 16)
+	local panel = Kit.frame(column, { Name = "Rows", Position = UDim2.fromOffset(0, below), Size = UDim2.new(1, 0, 1, -below) })
 
 	local setters: { [string]: (any) -> () } = {}
-	local size = if compact then 15 else 20
-	local controlWidth = if compact then math.min(290, width * 0.48) else 400
+	local size = if compact then 13 else 18
+	local controlWidth = if compact then math.min(290, width * 0.46) else 400
 	local function show()
 		local old = panel:FindFirstChild("List")
 		if old then
 			old:Destroy()
 		end
 		table.clear(setters)
-		local list = Kit.scroll(panel, 0, { Name = "List" })
+		local list = Kit.scroll(panel, if compact then 7 else 12, { Name = "List" })
 		for _, entry in TABS do
 			if entry.id ~= tab then
 				continue
@@ -246,19 +242,21 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 					continue
 				end
 				order += 1
-				local height = math.max(canvas.target + 4, if compact then 50 else 70)
-				local line = Kit.frame(list, { Name = row.name, Size = UDim2.new(1, 0, 0, height), LayoutOrder = order })
-				if order > 1 then
-					Kit.frame(line, { BackgroundColor3 = Color.Line, BackgroundTransparency = 0.7, Size = UDim2.new(1, 0, 0, 1) })
-				end
+				local height = math.max(canvas.target + 4, if compact then 50 else 72)
+				local line = Kit.panel(
+					list,
+					{ Name = row.name, Size = UDim2.new(1, 0, 0, height), LayoutOrder = order },
+					{ radius = 8, well = true }
+				)
+				Kit.pad(line, if compact then 10 else 20, 0)
 				Kit.text(line, row.text, size, {
 					FontFace = Theme.Font.Strong,
 					Size = UDim2.new(1, -controlWidth - 12, if row.note then 0.5 else 1, 0),
-					Position = UDim2.fromOffset(0, if row.note then 2 else 0),
+					Position = UDim2.fromOffset(0, if row.note then 1 else 0),
 					TextYAlignment = if row.note then Enum.TextYAlignment.Bottom else Enum.TextYAlignment.Center,
 				})
 				if row.note then
-					Kit.text(line, row.note, if compact then 12 else 16, {
+					Kit.text(line, row.note, if compact then 10 else 14, {
 						Position = UDim2.new(0, 0, 0.5, 3),
 						Size = UDim2.new(1, -controlWidth - 12, 0, if compact then 14 else 19),
 						TextColor3 = Color.Muted,
@@ -297,8 +295,8 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 				else
 					Kit.button(line, {
 						text = "EDIT LAYOUT",
-						style = "Secondary",
-						textSize = if compact then 17 else 22,
+						style = "Blue",
+						textSize = if compact then 15 else 20,
 						onActivate = row.press,
 						props = place,
 					})
@@ -309,13 +307,14 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 	Kit.tabs(column, tabs, tab, function(id)
 		tab = id
 		show()
-	end, { height = tabHeight, textSize = if compact then 16 else 22 })
+	end, { height = tabHeight, textSize = if compact then 13 else 18 })
 	show()
 
 	Kit.button(right, {
 		text = "RESET ALL",
-		style = "Quiet",
-		textSize = if compact then 15 else 19,
+		style = "Orange",
+		inset = if compact then 5 else 0,
+		textSize = if compact then 12 else 16,
 		onActivate = function()
 			local new = table.clone(State.DefaultSettings)
 			Settings.change("MasterVolume", new.MasterVolume) -- marks everything as unsaved
@@ -325,7 +324,7 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		end,
 		props = {
 			Name = "Reset",
-			Size = UDim2.fromOffset(if compact then 100 else 150, if compact then canvas.target else math.max(canvas.target, 52)),
+			Size = UDim2.fromOffset(if compact then 108 else 150, if compact then canvas.target else math.max(canvas.target, 46)),
 		},
 	})
 	-- changed somewhere else, for example by the server's copy arriving

@@ -79,26 +79,25 @@ local function add(model: Model)
 		Padding = UDim.new(0, 4 * k),
 	}, line)
 	local badge: Frame? = nil
-	local name = Kit.text(line, "", 17 * k, {
+	local name = Kit.text(line, "", 14 * k, {
 		FontFace = Font.Strong,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromScale(0, 1),
 		LayoutOrder = 2,
-		TextColor3 = if isBot then Color.Muted else Color.Cream,
+		TextColor3 = if isBot then Color.Muted else Color.Text,
 	})
-	local title = Kit.heading(gui, "", 14 * k, {
+	local title = Kit.heading(gui, "", 12 * k, {
 		Size = UDim2.fromScale(1, 0.34),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextColor3 = Color.Gold,
 	})
-	local strokes = { Kit.outline(name, 1.5, 0.2), Kit.outline(title, 1.5, 0.2) }
+	local strokes = { Kit.outline(name, 1.6 * k), Kit.outline(title, 1.5 * k) }
 	local bar = Kit.bar(gui, Color.Bad, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.78),
-		Size = UDim2.new(0, 84 * k, 0, 7 * k),
-		BackgroundTransparency = 0.3,
-	})
+		Size = UDim2.new(0, 88 * k, 0, 9 * k),
+	}, { radius = 3 * k })
 	local plate: Plate
 	plate = {
 		gui = gui,
@@ -117,10 +116,9 @@ local function add(model: Model)
 				badge.Visible = transparency < 0.5 -- too small to be read from there anyway
 			end
 			for _, stroke in strokes do
-				stroke.Transparency = 0.2 + 0.8 * transparency
+				stroke.Transparency = transparency
 			end
-			bar.root.BackgroundTransparency = 0.3 + 0.7 * transparency
-			bar.fill.BackgroundTransparency = transparency
+			bar.fade(transparency)
 		end,
 	}
 	plates[model] = plate

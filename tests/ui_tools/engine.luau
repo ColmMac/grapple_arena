@@ -1768,24 +1768,30 @@ local function draw(self, ox, oy)
 			elseif short(self.TextTruncate) == "AtEnd" then "white-space:pre;overflow:hidden;text-overflow:ellipsis;"
 			else "white-space:pre;"
 		local size = self.TextSize * s
-		table.insert(
-			out,
-			string.format(
-				'<i style="inset:%s;display:flex;justify-content:%s;align-items:%s"><b style="max-width:%s;text-align:%s;font:%.2fpx/%.2fpx %s;%s%s%s">%s</b></i>',
-				inset,
-				flex[short(self.TextXAlignment)],
-				flex[short(self.TextYAlignment)],
-				if self.TextWrapped or short(self.TextTruncate) == "AtEnd" then "100%" else "none",
-				short(self.TextXAlignment):lower(),
-				size * face.em,
-				size * self.LineHeight,
-				family,
-				look,
-				wrap,
-				textStroke,
-				if self.RichText then rich(self.Text) else escape(self.Text)
+		local layers = { { look, textStroke } }
+		if isGradient and textStroke ~= "" then -- the outline would shine through see-through letters: it goes on a layer below
+			layers = { { "color:transparent;", textStroke }, { look, "" } }
+		end
+		for _, layer in layers do
+			table.insert(
+				out,
+				string.format(
+					'<i style="inset:%s;display:flex;justify-content:%s;align-items:%s"><b style="max-width:%s;text-align:%s;font:%.2fpx/%.2fpx %s;%s%s%s">%s</b></i>',
+					inset,
+					flex[short(self.TextXAlignment)],
+					flex[short(self.TextYAlignment)],
+					if self.TextWrapped or short(self.TextTruncate) == "AtEnd" then "100%" else "none",
+					short(self.TextXAlignment):lower(),
+					size * face.em,
+					size * self.LineHeight,
+					family,
+					layer[1],
+					wrap,
+					layer[2],
+					if self.RichText then rich(self.Text) else escape(self.Text)
+				)
 			)
-		)
+		end
 	end
 	if data.class == "ViewportFrame" then
 		table.insert(out, sketch(self, at))
@@ -1859,7 +1865,7 @@ function E.html(behind)
 		table.insert(css, `@font-face\{font-family:{family};src:url("file:///{path}")}`)
 	end
 	return `<!doctype html><meta charset="utf-8"><style>{table.concat(css)}*\{margin:0;box-sizing:border-box}html,body\{width:{view.width}px;height:{view.height}px;overflow:hidden;position:relative}`
-		.. `div,i\{position:absolute;display:block;font-style:normal}i\{pointer-events:none}b\{font-weight:normal}</style>{behind or ""}{table.concat(
+		.. `div,i\{position:absolute;display:block;font-style:normal}i\{pointer-events:none}b\{font-weight:normal;stroke-linejoin:round}</style>{behind or ""}{table.concat(
 			body
 		)}`
 end

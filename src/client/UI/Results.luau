@@ -28,6 +28,8 @@ Results.Closed = Signal.new() -- ()
 
 local counted = -1 -- the match whose rewards have already been counted up
 
+local MEDALS = { Color.Gold, Color3.fromRGB(214, 226, 240), Color3.fromRGB(240, 156, 92) }
+
 local COLUMNS = {
 	{ key = "score", text = "Score", short = "Score", w = 1.25 },
 	{ key = "eliminations", text = "Elims", short = "Elim", w = 1 },
@@ -41,8 +43,8 @@ local COLUMNS = {
 	Rows are kept and reused: during a match this is refreshed several times a second.
 ]]
 function Results.table(parent: Instance, compact: boolean, props: { [string]: any }?): (rows: { any }, me: number) -> ()
-	local size = if compact then 13 else 18
-	local rowHeight = if compact then 24 else 38
+	local size = if compact then 11 else 16
+	local rowHeight = if compact then 24 else 39
 	local box = Kit.frame(parent, { Name = "Table", Size = UDim2.fromScale(1, 1) })
 	Kit.set(box, props)
 	local nameLeft = if compact then 28 else 48
@@ -58,12 +60,12 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 		end
 		return 1 - numbers + before / total * numbers, COLUMNS[i].w / total * numbers
 	end
-	local head = Kit.frame(box, { Name = "Head", Size = UDim2.new(1, -12, 0, size + 6) })
+	local head = Kit.frame(box, { Name = "Head", Size = UDim2.new(1, -15, 0, size + 6), Position = UDim2.fromOffset(3, 0) })
 	Kit.text(
 		head,
 		"Fighter",
 		size * 0.88,
-		{ Position = UDim2.fromOffset(nameLeft, 0), Size = UDim2.new(0.3, 0, 1, 0), TextColor3 = Color.Muted }
+		{ Position = UDim2.fromOffset(nameLeft, 0), Size = UDim2.new(0.3, 0, 1, 0), TextColor3 = Color.Muted, FontFace = Font.Strong }
 	)
 	for i, column in COLUMNS do
 		local x, w = columnAt(i)
@@ -72,9 +74,10 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 			Size = UDim2.fromScale(w, 1),
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = Color.Muted,
+			FontFace = Font.Strong,
 		})
 	end
-	local list = Kit.scroll(box, if compact then 3 else 5, {
+	local list = Kit.scroll(box, if compact then 3 else 6, {
 		Position = UDim2.fromOffset(0, size + 8),
 		Size = UDim2.new(1, 0, 1, -size - 8),
 	})
@@ -83,10 +86,11 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 		if made[i] then
 			return made[i]
 		end
-		local line = Kit.frame(list, { Name = "Row", BackgroundColor3 = Color.Ink, Size = UDim2.new(1, 0, 0, rowHeight), LayoutOrder = i })
-		Kit.blade(line, if compact then 7 else 10)
+		local line =
+			Kit.frame(list, { Name = "Row", Size = UDim2.new(1, 0, 0, rowHeight), LayoutOrder = i, BackgroundColor3 = Color.White })
+		Kit.round(line, if compact then 4 else 7)
+		Kit.stroke(line, Color.Edge, if compact then 1.5 else 2.5)
 		local entry: any = { line = line, numbers = {}, weapon = "" }
-		entry.edge = Kit.stroke(line, Color.Gold, 1.5)
 		entry.place =
 			Kit.heading(line, "", size * 1.05, { Size = UDim2.new(0, nameLeft - 4, 1, 0), TextXAlignment = Enum.TextXAlignment.Center })
 		entry.icon = Kit.frame(line, {
@@ -105,7 +109,7 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 				Position = UDim2.fromScale(x, 0),
 				Size = UDim2.fromScale(w, 1),
 				TextXAlignment = Enum.TextXAlignment.Center,
-				TextColor3 = if c == 1 then Color.Gold else Color.Cream,
+				TextColor3 = if c == 1 then Color.Gold else Color.Text,
 			})
 		end
 		made[i] = entry
@@ -116,12 +120,11 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 		for i, item in placed do
 			local entry = row(i)
 			entry.line.Visible = true
-			entry.line.BackgroundTransparency = if item.mine then 0.15 else 0.55
-			entry.edge.Enabled = item.mine
+			Kit.fill(entry.line, if item.mine then Theme.Paint.Cyan else Theme.Paint.Dark)
 			entry.place.Text = Format.place(item.place)
-			entry.place.TextColor3 = if item.place == 1 then Color.Gold else Color.Muted
+			entry.place.TextColor3 = MEDALS[item.place] or (if item.mine then Color.Text else Color.Muted)
 			entry.name.Text = item.row.name
-			entry.name.TextColor3 = if item.mine then Color.Gold elseif item.row.isBot then Color.Muted else Color.Cream
+			entry.name.TextColor3 = if item.row.isBot then Color.Muted else Color.Text
 			local weapon = item.row.weapon or ""
 			if entry.weapon ~= weapon then
 				entry.weapon = weapon
@@ -143,15 +146,15 @@ end
 
 local function rewards(parent: Frame, results: any, compact: boolean, animate: boolean, maid: Maid.Maid)
 	local mine = results.mine
-	local size = if compact then 14 else 18
+	local size = if compact then 11 else 15
 	local list = Kit.scroll(parent, if compact then 4 else 6, { Name = "Rewards" })
 	if not mine then
 		Kit.text(list, "Join the next match to earn rewards.", size, { TextColor3 = Color.Muted })
 		return
 	end
 	local function line(order: number, text: string, amount: number, icon: string, color: Color3, delay: number)
-		local row = Kit.frame(list, { Size = UDim2.new(1, 0, 0, size * 1.4), LayoutOrder = order })
-		Kit.text(row, text, size, { Size = UDim2.new(1, -90, 1, 0), TextColor3 = Color.Cream })
+		local row = Kit.frame(list, { Size = UDim2.new(1, 0, 0, size * 1.5), LayoutOrder = order })
+		Kit.text(row, text, size, { Size = UDim2.new(1, -size * 5, 1, 0), FontFace = Font.Strong })
 		Icons.make(row, icon, size, color, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5) })
 		local value = Kit.heading(row, "+" .. Format.number(if animate then 0 else amount), size, {
 			AnchorPoint = Vector2.new(1, 0),
@@ -173,7 +176,7 @@ local function rewards(parent: Frame, results: any, compact: boolean, animate: b
 	end
 	local after = 0.4 + #(mine.breakdown or {}) * 0.12
 	if #(mine.breakdown or {}) > 0 then
-		Kit.frame(list, { BackgroundColor3 = Color.Gold, BackgroundTransparency = 0.5, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = 50 })
+		Kit.frame(list, { BackgroundColor3 = Color.Line, Size = UDim2.new(1, 0, 0, 2), LayoutOrder = 50 })
 	else
 		Kit.text(list, `Land a hit to earn {ProgressionConfig.CurrencyName}.`, size, { TextColor3 = Color.Muted, LayoutOrder = 1 })
 	end
@@ -206,16 +209,16 @@ local function rewards(parent: Frame, results: any, compact: boolean, animate: b
 	end
 	for i, unlocked in mine.unlocked or {} do
 		local item = ProgressionConfig.Cosmetics[unlocked]
-		local row = Kit.frame(
-			list,
-			{ BackgroundColor3 = Color.Gold, BackgroundTransparency = 0.8, Size = UDim2.new(1, 0, 0, size * 2), LayoutOrder = 70 + i }
-		)
-		Kit.blade(row, 8)
+		local row = Kit.frame(list, { BackgroundColor3 = Color.White, Size = UDim2.new(1, 0, 0, size * 2.2), LayoutOrder = 70 + i })
+		Kit.fill(row, Theme.Paint.Purple)
+		Kit.round(row, 6)
+		Kit.stroke(row, Color.Edge, 2)
+		local words = `Unlocked: {if item then item.name else unlocked}`
 		Icons.make(row, "Cosmetics", size * 1.2, Color.Gold, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0) })
-		Kit.text(row, `Unlocked: {if item then item.name else unlocked}`, size, {
+		Kit.text(row, words, size, {
 			FontFace = Font.Strong,
-			Position = UDim2.fromOffset(size * 2, 0),
-			Size = UDim2.new(1, -size * 2 - 6, 1, 0),
+			Position = UDim2.fromOffset(size * 2.3, 0),
+			Size = UDim2.new(1, -size * 2.3 - 6, 1, 0),
 		})
 	end
 end
@@ -240,20 +243,25 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 
 	-- header: my place, or the result in one word
 	local left = math.max(margin, canvas.barLeft + 10)
-	Kit.heading(frame, if mineWon then "VICTORY" else "MATCH OVER", if compact then 28 else 52, {
+	local title = Kit.heading(frame, if mineWon then "VICTORY" else "MATCH OVER", if compact then 24 else 50, {
 		Name = "Title",
 		Position = UDim2.fromOffset(left, if compact then 8 else 18),
-		Size = UDim2.fromOffset(if compact then 190 else 420, if compact then 38 else 62),
-		TextColor3 = if mineWon then Color.Gold else Color.Cream,
+		Size = UDim2.fromOffset(if compact then 210 else 480, if compact then 38 else 62),
 	})
+	Kit.outline(title, if compact then 2.5 else 5)
+	Kit.gradient(
+		title,
+		if mineWon then Color3.fromRGB(255, 240, 110) else Color.White,
+		if mineWon then Color.GoldDeep else Color3.fromRGB(170, 222, 255)
+	)
 	if place then
-		local badge = Kit.heading(frame, `You came {Format.ordinal(place)}`, if compact then 20 else 34, {
+		local badge = Kit.heading(frame, `You came {Format.ordinal(place)}`, if compact then 17 else 32, {
 			Name = "Placement",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -margin, 0, if compact then 12 else 28),
 			Size = UDim2.fromOffset(if compact then 190 else 400, if compact then 30 else 46),
 			TextXAlignment = Enum.TextXAlignment.Right,
-			TextColor3 = if place <= 3 then Color.Gold else Color.Cream,
+			TextColor3 = if place <= 3 then Color.Gold else Color.Text,
 		})
 		if animate then
 			Kit.pop(badge, 1.3, 0.4)
@@ -273,38 +281,38 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	-- winner spotlight; on a phone it is a strip above the table
 	local function spotlight(box: Frame, small: boolean)
 		local def = Parts.weapon(if winner then winner.weapon else nil)
-		local color = if def then def.color else Color.Gold
-		local wash = Kit.frame(box, { BackgroundColor3 = color, BackgroundTransparency = 0.6, Size = UDim2.fromScale(1, 1) })
-		Kit.blade(wash, if small then 12 else 22)
-		Kit.fade(wash, 0.2, 1, if small then 0 else -90)
 		if small then
 			Icons.make(box, "Trophy", 24, Color.Gold, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0) })
 			Kit.text(
 				box,
 				"Winner",
-				12,
-				{ Position = UDim2.fromOffset(46, 4), Size = UDim2.new(1, -54, 0, 14), TextColor3 = Color.Gold, FontFace = Font.Strong }
+				11,
+				{ Position = UDim2.fromOffset(46, 5), Size = UDim2.new(1, -54, 0, 14), TextColor3 = Color.Gold, FontFace = Font.Strong }
 			)
 			Kit.heading(
 				box,
 				if winner then winner.name else "Nobody",
-				19,
-				{ Position = UDim2.fromOffset(46, 17), Size = UDim2.new(1, -54, 0, 23) }
+				16,
+				{ Position = UDim2.fromOffset(46, 18), Size = UDim2.new(1, -54, 0, 23) }
 			)
 			return
 		end
 		if def then
-			local preview = WeaponPreview.new(box, { Size = UDim2.new(1, 0, 1, -66) }, { drag = true, icon = 90 })
+			local preview = WeaponPreview.new(
+				box,
+				{ Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 1, -80) },
+				{ drag = true, icon = 90 }
+			)
 			preview.set(def.id, nil)
 		end
-		Kit.text(box, "WINNER", 17, {
-			FontFace = Font.Strong,
+		Kit.heading(box, "WINNER", 15, {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 0, 1, -52),
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = Color.Gold,
 		})
-		local label = Kit.heading(box, if winner then winner.name else "Nobody", 38, {
+		local name = if winner then winner.name else "Nobody"
+		local label = Kit.heading(box, name, Kit.fit(name, 32, sideWidth - 40, true), {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 14, 1, -8),
 			Size = UDim2.new(1, -28, 0, 44),
@@ -321,14 +329,20 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		Name = "Winner",
 		Position = UDim2.fromOffset(start, top),
 		Size = if compact then UDim2.fromOffset(tableWidth, stripHeight) else UDim2.fromOffset(sideWidth, winnerHeight),
-	}, { radius = if compact then 12 else 22 })
+	}, { radius = if compact then 8 else 12 })
+	local champion = Parts.weapon(if winner then winner.weapon else nil)
+	local paint = if champion then Theme.paint(champion.color) else Theme.Paint.Gold
+	winnerBox.BackgroundColor3 = Color.White
+	local wash = winnerBox:FindFirstChildOfClass("UIGradient") :: UIGradient
+	wash.Color = ColorSequence.new(paint.bottom, paint.lip)
+	Kit.rim(winnerBox, if compact then 8 else 12, paint.line, 2, 0.1)
 	spotlight(winnerBox, compact)
 
 	local rewardsBox = Kit.panel(frame, {
 		Name = "RewardsBox",
 		Position = if compact then UDim2.fromOffset(start + tableWidth + gap, top) else UDim2.fromOffset(start, top + winnerHeight + gap),
 		Size = if compact then UDim2.fromOffset(sideWidth, height) else UDim2.fromOffset(sideWidth, height - winnerHeight - gap),
-	}, { radius = if compact then 14 else 22, plain = true })
+	}, { radius = if compact then 8 else 12 })
 	Kit.pad(rewardsBox, if compact then 10 else 20, if compact then 8 else 16, if compact then 4 else 10)
 	rewards(rewardsBox, results, compact, animate, maid)
 
@@ -336,7 +350,7 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		Name = "TableBox",
 		Position = if compact then UDim2.fromOffset(start, top + stripHeight + 8) else UDim2.fromOffset(start + sideWidth + gap, top),
 		Size = if compact then UDim2.fromOffset(tableWidth, height - stripHeight - 8) else UDim2.fromOffset(tableWidth, height),
-	}, { radius = if compact then 14 else 22, plain = true })
+	}, { radius = if compact then 8 else 12 })
 	Kit.pad(tableBox, if compact then 8 else 24, if compact then 6 else 18, if compact then 4 else 14)
 	Results.table(tableBox, compact)(results.rows, Own.id)
 
@@ -344,7 +358,7 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		Results.Closed:Fire()
 	end
 	local buttonWidth = if compact then 210 else 340
-	local textSize = if compact then 19 else 28
+	local textSize = if compact then 15 else 25
 	local continue_ = Kit.button(frame, {
 		text = "CONTINUE",
 		style = "Primary",
@@ -360,7 +374,7 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	})
 	Kit.button(frame, {
 		text = "LEAVE TO MENU",
-		style = "Secondary",
+		style = "Danger",
 		textSize = textSize,
 		sound = "UIBack",
 		onActivate = function()

@@ -64,13 +64,13 @@ local function show(position: Vector3, text: string, size: number, color: Color3
 	local scale = Root.canvas().scale
 	size *= scale
 	slot.spot.WorldPosition = position
-	slot.gui.Size = UDim2.fromOffset(math.ceil(size * math.max(3, #text * 0.7)), math.ceil(size * 1.6))
+	slot.gui.Size = UDim2.fromOffset(math.ceil(size * math.max(3, #text * 0.8)), math.ceil(size * 1.6))
 	slot.label.Text = text
 	slot.label.TextSize = size
 	slot.label.TextColor3 = color
 	slot.label.TextTransparency = 0
 	slot.stroke.Transparency = 0
-	slot.stroke.Thickness = math.max(1.5, size * 0.07)
+	slot.stroke.Thickness = math.max(2, size * 0.1)
 	-- they jump to the left and right of the fighter in turns: above is where the name is
 	-- counted in pixels, not studs, because the name does not shrink with distance either
 	local width, height = slot.gui.Size.X.Offset, slot.gui.Size.Y.Offset
@@ -100,8 +100,8 @@ end
 -- Bigger and hotter with more damage
 local function look(damage: number): (number, Color3)
 	local k = math.clamp((damage - 8) / 32, 0, 1)
-	local color = if k < 0.5 then Color.Cream:Lerp(Color.Gold, k * 2) else Color.Gold:Lerp(Color3.fromRGB(255, 104, 58), k * 2 - 1)
-	return 20 + 20 * k, color
+	local color = if k < 0.5 then Color.Text:Lerp(Color.Gold, k * 2) else Color.Gold:Lerp(Color3.fromRGB(255, 104, 58), k * 2 - 1)
+	return 19 + 19 * k, color
 end
 
 local function near(position: Vector3): boolean

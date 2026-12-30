@@ -32,22 +32,19 @@ local function show()
 	local compact = canvas.compact
 	local maid = Maid.new()
 	local rows = #State.get("Scoreboard")
-	local height = if compact then 68 + rows * 27 else 118 + rows * 43
+	local height = if compact then 78 + rows * 27 else 136 + rows * 44
 	-- ten rows need the whole height of a phone, so there it stands beside Roblox's buttons instead of below them
 	local left = if compact then canvas.barLeft + 8 else 20
 	local width = math.min(canvas.width - left - (if compact then 10 else 20), if compact then 470 else 860)
-	local panel = Kit.panel(stage, {
+	local window = Kit.window(stage, {
 		Name = "Scoreboard",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = if compact then UDim2.new(0, math.max(left + width / 2, canvas.width / 2), 0.5, 0) else UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(width, math.min(height, canvas.height - (if compact then 12 else canvas.barHeight + 20))),
-	}, { radius = if compact then 14 else 24 })
-	Kit.pad(panel, if compact then 10 else 28, if compact then 8 else 20, if compact then 6 else 18)
+	}, { title = "SCOREBOARD", icon = "Trophy" })
+	local panel = window.root
 	current = { frame = panel, maid = maid }
-	local size = if compact then 18 else 32
-	Kit.section(panel, "SCOREBOARD", size)
-	local top = size * 1.2 + (if compact then 2 else 10)
-	local fill = Results.table(panel, compact, { Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top) })
+	local fill = Results.table(window.body, compact)
 	maid:give(State.on("Scoreboard", function(scores)
 		fill(scores, Own.id)
 	end))

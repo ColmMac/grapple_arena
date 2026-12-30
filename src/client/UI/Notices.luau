@@ -25,7 +25,7 @@ local Notices = {}
 type Item = { text: string, detail: string?, style: string, seconds: number, countTo: number? }
 
 local STYLE = {
-	Info = { color = Color.Cream, seconds = 2.6 },
+	Info = { color = Color.Text, seconds = 2.6 },
 	Good = { color = Color.Good, seconds = 2.6 },
 	Bad = { color = Color.Bad, seconds = 3 },
 	Big = { color = Color.Gold, seconds = 2.4 },
@@ -54,12 +54,12 @@ local function draw(item: Item): Frame
 		local frame =
 			Kit.frame(stage, { Name = "Banner", Position = UDim2.fromOffset(zone.x, zone.y), Size = UDim2.fromOffset(zone.w, zone.h) })
 		-- a soft dark band, strongest in the middle, so that the words hold against a bright sky
-		local band = Kit.frame(frame, { BackgroundColor3 = Color.Ink, Size = UDim2.fromScale(1, 1) })
+		local band = Kit.frame(frame, { BackgroundColor3 = Color.Surface, Size = UDim2.fromScale(1, 1) })
 		Kit.new("UIGradient", {
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.25, 0.4),
-				NumberSequenceKeypoint.new(0.75, 0.4),
+				NumberSequenceKeypoint.new(0.25, 0.3),
+				NumberSequenceKeypoint.new(0.75, 0.3),
 				NumberSequenceKeypoint.new(1, 1),
 			}),
 		}, band)
@@ -68,7 +68,7 @@ local function draw(item: Item): Frame
 				BackgroundColor3 = color,
 				AnchorPoint = Vector2.new(0.5, y),
 				Position = UDim2.fromScale(0.5, y),
-				Size = UDim2.new(0.8, 0, 0, 2),
+				Size = UDim2.new(0.8, 0, 0, if compact then 3 else 4),
 			})
 			Kit.new("UIGradient", {
 				Transparency = NumberSequence.new({
@@ -78,9 +78,9 @@ local function draw(item: Item): Frame
 				}),
 			}, line)
 		end
-		local size = if compact then (if item.detail then 23 else 28) else (if item.detail then 58 else 70)
+		local size = if compact then (if item.detail then 20 else 24) else (if item.detail then 50 else 60)
 		-- long announcements shrink instead of running out of the band
-		size = math.min(size, zone.w / math.max(#item.text, 1) * 2.3)
+		size = Kit.fit(item.text .. (if item.countTo then " IN 0" else ""), size, zone.w, true)
 		local title = Kit.heading(frame, item.text, size, {
 			Name = "Text",
 			AnchorPoint = Vector2.new(0, 0.5),
@@ -88,9 +88,10 @@ local function draw(item: Item): Frame
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = color,
 		})
-		Kit.outline(title, if compact then 1.5 else 2.5, 0.2)
+		Kit.outline(title, if compact then 2.5 else 5)
+		Kit.gradient(title, Color.White, Color3.fromRGB(214, 214, 224))
 		if item.detail then
-			local detail = Kit.text(frame, item.detail, if compact then 13 else 22, {
+			local detail = Kit.text(frame, item.detail, if compact then 12 else 20, {
 				Name = "Detail",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromScale(0, 0.8),
@@ -103,19 +104,18 @@ local function draw(item: Item): Frame
 		return frame
 	end
 	-- one line on a plate
-	local size = if compact then 14 else 20
+	local size = Kit.fit(item.text .. (item.detail or ""), if compact then 12 else 17, zone.w - 60)
 	local frame = Kit.frame(stage, {
 		Name = "Notice",
 		AnchorPoint = Vector2.new(0.5, 0),
 		-- menus have their buttons lower down; the middle of the top edge is free on all of them
 		Position = if inMenu then UDim2.new(0.5, 0, 0, if compact then 14 else 28) else UDim2.fromOffset(zone.x + zone.w / 2, zone.y),
-		Size = UDim2.fromOffset(0, math.floor(size * 1.9)),
+		Size = UDim2.fromOffset(0, math.floor(size * 2.1)),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = Color.Ink,
-		BackgroundTransparency = 0.15,
+		BackgroundColor3 = Color.Surface,
 	})
-	Kit.blade(frame, size * 0.6)
-	Kit.stroke(frame, color, 1.5, 0.3)
+	Kit.round(frame, size * 0.45)
+	Kit.stroke(frame, color, if compact then 2 else 3)
 	Kit.pad(frame, size, 0)
 	Kit.list(frame, "X", size * 0.6, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	local mark = Kit.frame(frame, { Size = UDim2.fromOffset(size * 0.5, size * 0.5), LayoutOrder = 1 })
@@ -222,19 +222,18 @@ function Notices.callout(text: string, detail: string?, color: Color3, seconds: 
 	local zone = Layout.hud(canvas, State.setting("TouchScale")).callout
 	local frame =
 		Kit.frame(stage, { Name = "Callout", Position = UDim2.fromOffset(zone.x, zone.y), Size = UDim2.fromOffset(zone.w, zone.h) })
-	local size = if compact then 19 else 38
-	size = math.min(size, zone.w / math.max(#text + (if compact and detail then #detail + 2 else 0), 1) * 2.3)
+	local size = Kit.fit(text .. (if compact and detail then "  " .. detail else ""), if compact then 17 else 34, zone.w, true)
 	-- a phone has room for one line only
-	local title = Kit.heading(frame, if compact and detail then `{text}  <font color="#FFF4E0">{detail}</font>` else text, size, {
+	local title = Kit.heading(frame, if compact and detail then `{text}  <font color="#FFFFFF">{detail}</font>` else text, size, {
 		Name = "Text",
 		RichText = compact and detail ~= nil,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = color,
 		Size = UDim2.new(1, 0, 0, math.ceil(size * 1.15)),
 	})
-	Kit.outline(title, if compact then 1.5 else 2, 0.15)
+	Kit.outline(title, if compact then 2 else 4)
 	if detail and not compact then
-		local under = Kit.text(frame, detail, 20, {
+		local under = Kit.text(frame, detail, 18, {
 			Name = "Detail",
 			FontFace = Font.Strong,
 			Position = UDim2.fromOffset(0, 46),
@@ -304,14 +303,15 @@ local function bigWord(text: string, color: Color3)
 			Size = UDim2.fromOffset(600, 220),
 		})
 		local label = Kit.heading(frame, "", 100, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
-		Kit.outline(label, if compact then 3 else 5, 0.15)
+		Kit.outline(label, if compact then 5 else 10)
+		Kit.gradient(label, Color.White, Color3.fromRGB(196, 204, 226))
 		frame.Visible = not Router.isOpen()
 		count = { frame = frame, label = label }
 	end
 	local shown = count
 	if shown then
 		local long = #text > 5
-		shown.label.TextSize = if compact then (if long then 46 else 90) else (if long then 90 else 190)
+		shown.label.TextSize = if compact then (if long then 40 else 84) else (if long then 80 else 170)
 		shown.label.Text = text
 		shown.label.TextColor3 = color
 		Kit.pop(shown.label, 1.5, 0.3)
@@ -341,7 +341,7 @@ local function onMatch(match: any)
 				local text = Flow.countdown(match.endsAt - workspace:GetServerTimeNow())
 				if text ~= last then
 					last = text
-					bigWord(text, Color.Cream)
+					bigWord(text, Color.Text)
 					if #text == 1 then
 						Kit.sound("CountdownTick")
 					end

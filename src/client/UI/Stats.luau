@@ -34,6 +34,8 @@ local KNOWN: { { key: string, text: string, time: boolean? } } = {
 	{ key = "seconds", text = "Time played", time = true },
 }
 
+local TILES = { "Blue", "Gold", "Purple", "Red", "Green", "Orange", "Pink", "Cyan" } -- the colours, in turn
+
 local function tiles(stats: { [string]: number }): { { text: string, value: string } }
 	local left: { [string]: number } = {}
 	local names: { [string]: string } = {}
@@ -68,11 +70,11 @@ end
 
 function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local body, back, right = Parts.page(frame, canvas, "STATISTICS")
-	Parts.currency(right, if compact then 18 else 24, maid)
+	local body, back, right = Parts.page(frame, canvas, "STATISTICS", "Stats", Color.Info)
+	Parts.currency(right, if compact then 15 else 22, maid)
 	local sideWidth = if compact then math.min(250, canvas.width * 0.38) else 420
-	local gap = if compact then 12 else 28
-	local width = canvas.width - 2 * (if compact then 14 else 48) - sideWidth - gap
+	local gap = if compact then 10 else 22
+	local width = Parts.pageWidth(canvas) - sideWidth - gap
 	local list = Kit.scroll(body, -1, { Name = "Tiles", Size = UDim2.new(0, width, 1, 0) })
 	local cellGap = if compact then 8 else 16
 	local columns, cellWidth = Layout.columns(width - 15, if compact then 104 else 210, cellGap)
@@ -88,9 +90,9 @@ function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(0, sideWidth, 1, 0),
-	}, { radius = if compact then 14 else 22 })
-	Kit.pad(side, if compact then 12 else 26, if compact then 10 else 22)
-	Kit.section(side, "WEAPON MASTERY", if compact then 16 else 24)
+	}, { well = true })
+	Kit.pad(side, if compact then 10 else 22, if compact then 8 else 18)
+	Kit.section(side, "WEAPON MASTERY", if compact then 15 else 22, nil, "Trophy")
 	local rows = Kit.frame(
 		side,
 		{ Position = UDim2.fromOffset(0, if compact then 24 else 46), Size = UDim2.new(1, 0, 1, if compact then -24 else -46) }
@@ -111,16 +113,19 @@ function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		end
 		local shown = tiles(profile.stats or {})
 		for i, tile in shown do
-			local box = Kit.frame(list, { Name = "Tile", BackgroundColor3 = Color.Surface, BackgroundTransparency = 0.12, LayoutOrder = i })
-			Kit.blade(box, if compact then 10 else 14)
-			Kit.stroke(box, Color.Line, 1.5, 0.5)
-			Kit.pad(box, if compact then 9 else 18, if compact then 5 else 12)
-			Kit.heading(box, tile.value, if compact then 25 else 46, { TextColor3 = if i <= 2 then Color.Gold else Color.Cream })
-			Kit.text(box, tile.text, if compact then 13 else 17, {
+			local box = Kit.panel(list, { Name = "Tile", LayoutOrder = i }, { radius = 8 })
+			local paint = Theme.Paint[TILES[(i - 1) % #TILES + 1]]
+			Kit.fill(box, paint)
+			Kit.rim(box, 8, paint.line, 2, 0.1)
+			local inside = Kit.frame(box, { Size = UDim2.fromScale(1, 1) })
+			Kit.pad(inside, if compact then 9 else 18, if compact then 5 else 13)
+			Kit.heading(inside, tile.value, Kit.fit(tile.value, if compact then 21 else 38, cellWidth - (if compact then 22 else 40), true))
+			local words = Kit.text(inside, tile.text, if compact then 11 else 16, {
+				FontFace = Theme.Font.Strong,
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.fromScale(0, 1),
-				TextColor3 = Color.Muted,
 			})
+			Kit.outline(words, if compact then 1 else 1.5)
 		end
 		if #shown == 0 then
 			local holder = Kit.frame(body, { Size = UDim2.new(0, width, 1, 0) })
@@ -137,7 +142,7 @@ function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 				WeaponConfig.Weapons[id].color,
 				{ AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) }
 			)
-			Parts.mastery(row, id, if compact then 13 else 18, {
+			Parts.mastery(row, id, if compact then 12 else 16, {
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, icon + 12, 0.5, 0),
 				Size = UDim2.new(1, -icon - 12, 0, if compact then 26 else 38),

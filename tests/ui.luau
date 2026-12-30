@@ -23,6 +23,7 @@ local Flow = require("../src/client/UI/Flow")
 local Format = require("../src/client/UI/Format")
 local Layout = require("../src/client/UI/Layout")
 local Mastery = require("../src/client/UI/Mastery")
+local Rarity = require("../src/client/UI/Rarity")
 local E = require("./ui_tools/engine")
 local Samples = require("./ui_tools/samples")
 local TouchLayout = (require :: any)("../src/client/Controllers/Animation/TouchLayout")
@@ -263,6 +264,15 @@ local function rules()
 		have, need = Mastery.progress(rules, 9999, 5)
 		equal(`{have}/{need}`, "0/0", "mastery at the highest level")
 	end
+
+	-- Rarity -------------------------------------------------------------------------------------------------
+	equal(Rarity.of(0), "Common", "rarity of something free")
+	equal(Rarity.of(300), "Common", "rarity at a limit")
+	equal(Rarity.of(301), "Rare", "rarity just above a limit")
+	equal(Rarity.of(99999), "Mythic", "rarity of the dearest")
+	equal(Rarity.of(nil, 8), "Epic", "rarity by mastery")
+	equal(Rarity.of(nil, 99), "Mythic", "rarity of the highest mastery")
+	equal(Rarity.of(nil, nil), "Legendary", "rarity of a gift")
 end
 if part == "rules" then
 	rules()

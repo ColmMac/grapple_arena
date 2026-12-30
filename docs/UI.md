@@ -9,9 +9,17 @@ Built in code under `src/client/UI`. No uploaded images: icons are drawn from fr
   (`canvas.compact`). One `UIScale` per layer turns units into pixels (`Root.luau`, `Layout.canvas`). When the size or device
   changes, `Root.Changed` fires and screens are rebuilt.
 - **Anything that is tapped is at least `canvas.target` units high and wide** (44 pixels).
-- **Gold is for the one thing that matters most** on a screen. Each weapon has its own colour from `WeaponConfig`. Headings are
-  Oswald, text is Builder Sans. Panels have two large and two small corners (`Kit.blade`), small marks are diamonds.
-- **Colours, fonts, times and layer order** come from `Theme.luau`.
+- **The look: chunky and bright, like a toy.** Navy windows, black outlines round everything, glossy buttons with a lip they are
+  pressed down onto. All text is Montserrat: `Kit.heading` is white, very heavy and outlined, `Kit.text` is plain and for reading.
+- **Colour says what a button does.** Green goes on (Play, Confirm), red leaves, closes or takes off, gold buys, blue and purple lead to other
+  pages, slate is for the rest. One green or gold button per screen. An active tab and your own row in a table are cyan. Each
+  weapon has its own colour from `WeaponConfig`.
+- **Numbers you earn are gold**, shards are always the cyan crystal.
+- **Rarity is only a colour.** `Rarity.of` works it out from the price or the mastery level of a cosmetic, so a new cosmetic needs no
+  extra entry. No rule of the game looks at it.
+- **Colours, fonts, times and layer order** come from `Theme.luau`. `Theme.Paint` holds the painted surfaces (top, bottom, lip and line
+  of one colour); `Theme.paint(color)` makes one from any colour, such as a weapon's.
+- **Long words get smaller, they are not cut off:** `Kit.fit(text, size, width, heavy)` gives the largest size that fits.
 - **Movement** is short and never blocks input. `Theme.calm()` is true with "Reduced effects"; leave decoration out then.
 - **Turned frames in lists:** a scrolling list may not cut off frames that are rotated. `Kit.scroll` hides them at its edges. It
   knows them by the attribute `Turned`: `"Inside"` on a box that contains turned frames, `"Self"` on a turned frame. `Icons.make` and
@@ -25,6 +33,7 @@ Built in code under `src/client/UI`. No uploaded images: icons are drawn from fr
 | `Flow`, `Layout`, `Board`, `Format`, `Mastery` | Plain rules without Roblox services, tested directly |
 | `Router` | Builds a screen when it is shown and destroys it when it is left. Owns the state key `MenuOpen` |
 | `Theme`, `Root`, `Kit`, `Icons`, `Parts` | Look, canvas, basic parts, icons, larger shared parts |
+| `Rarity` | Colour group of a cosmetic, a plain rule |
 | `Own` | My fighter: health, guard, state, weapon, alive |
 | `MainMenu`, `WeaponSelect`, `Results` | Screens chosen by the match (roots) |
 | `Collection`, `Cosmetics`, `Stats`, `Settings`, `PauseMenu` | Pages on top of a root |
@@ -37,10 +46,13 @@ the right screen.
 ## How to
 
 - **Add a page:** a module with `build(frame, canvas, maid) -> first button`, then `Router.add` in `UIController`, then `Router.push`.
-  Use `Parts.page` for the title and back button. Give every connection and thread to `maid`.
+  Use `Parts.page` for the window with its icon, title and red close button (`Kit.window` for a smaller one). Inside it, group things
+  in wells: `Kit.panel(parent, props, { well = true })`. Give every connection and thread to `maid`.
 - **Add a setting:** a row in `TABS` in `Settings.luau`, the default in `State.DefaultSettings`, and the rule in
   `ProfileSchema.Settings` on the server.
-- **Add an icon:** shapes on a 24 x 24 grid in `Icons.luau`. Badges use the `style` of the cosmetic as the icon name.
+- **Add a button:** `Kit.button` with a `style` (Primary, Danger, Gold, Blue ...), `Kit.tile` for a square one with a large icon, `Kit.card`
+  for one of several things to choose from.
+- **Add an icon:** shapes on a 24 x 24 grid in `Icons.luau`. The outline is drawn for you; `c` gives a shape a colour of its own. Badges use the `style` of the cosmetic as the icon name.
 - **Move something in the match display:** only in `Layout.hud`. The tests check that nothing overlaps.
 
 ## Touch
