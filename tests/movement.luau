@@ -102,14 +102,15 @@ for side, sign in { Right = 1, Left = -1 } do
 	end
 end
 -- scale: other avatars; turned: attachments that are not square to their parts
-local function rig(scale, turned, free)
+-- lengths: how far the weapon reaches from the handle: tip, butt, tip of the second one, cutting edge
+local function rig(scale, turned, free, lengths)
 	local joints = {}
 	for i, link in LINKS do
 		local twist = if turned then CFrame.Angles(0.3 * math.sin(i), 0.2 * i, -0.1 * i) else CFrame.new()
 		joints[link[1]] = Skeleton.joint(CFrame.new(link[4] * scale) * twist, CFrame.new(link[5] * scale) * twist)
 	end
 	local grip = { c0 = Skeleton.DEFAULT_GRIP.c0, c1 = CFrame.new(0, 0.2, 0), free = free }
-	return Skeleton.spec(joints, grip, grip, Vector3.new(0, -0.9, 0))
+	return Skeleton.spec(joints, grip, grip, -0.9, lengths)
 end
 local function build(spec, transforms)
 	local parts = { HumanoidRootPart = CFrame.new() }
@@ -278,6 +279,54 @@ do
 	local parts = build(spec, transforms)
 	for _, foot in { "RightFoot", "LeftFoot" } do
 		check(math.abs(parts[foot].Position.Y + 2.901) < 0.02, `{foot} of a standing fighter is at {parts[foot].Position.Y}`)
+	end
+	-- Nothing goes through the ground at rest, walking or running, and a swing leaves its path only where the ground is in the way
+	local SIZES = {
+		Greatsword = { 7.6, 2.4, 3, 1 },
+		DualDaggers = { 3.4, 1.1, 3.4, 0.6 },
+		Spear = { 10.6, 5, 3, 1 },
+		BattleAxe = { 7.2, 2.6, 3, 2.2 },
+	}
+	local FLOOR = -3.192
+	for weapon, lengths in SIZES do
+		local held, dual = rig(1, false, true, lengths), Poses.style(weapon).dual
+		body.floor = FLOOR
+		local motion = Poses.motion()
+		for i = 0, 160 do
+			motion.time, motion.phase = i * 0.17, i * 0.37
+			motion.speed, motion.run = (i % 4) * 8, math.max(i % 4 - 2, 0)
+			motion.velocity = Vector3.new(math.sin(i // 16), 0, -math.cos(i // 16)) * motion.speed
+			motion.squash = if i % 9 == 0 then 0.6 else 0
+			Poses.stand(weapon, motion, body)
+			Skeleton.solve(held, body, dual, transforms)
+			local placed = build(held, transforms)
+			local tip, butt = placed.Weapon * Vector3.new(0, lengths[1], 0), placed.Weapon * Vector3.new(0, -lengths[2], 0)
+			local lowest = math.min(tip.Y, butt.Y, if dual then (placed.Offhand * Vector3.new(0, lengths[3], 0)).Y else 0)
+			-- deep in the knees after a fall there is less room: it may scrape the ground for a moment
+			check(lowest > FLOOR - 0.05 - 0.2 * motion.squash, `{weapon} is {FLOOR - lowest} studs in the ground at speed {motion.speed}`)
+		end
+		for _, kind in { "Light", "Heavy", "Charged", "Special" } do
+			local def = WeaponConfig.attack(weapon, kind, 1)
+			for turn = 0, 15 do
+				local angle = -math.pi + turn * math.pi / 8
+				local attack = Poses.newAttack(weapon, kind, def, angle, 1)
+				for i = 0, 10 do
+					Poses.attack(attack, def.windup + i / 10 * def.active, 1.3, CFrame.new(), 0, body)
+					Skeleton.solve(held, body, dual, transforms)
+					local placed = build(held, transforms)
+					local left = attack.hand == "Left"
+					local blade, reach = if left then placed.Offhand else placed.Weapon, if left then lengths[3] else lengths[1]
+					local want = Swing.blade(def, angle, i / 10)
+					local free = blade.Y + math.min(want.Y, 0) * (reach + lengths[2]) - lengths[4] > FLOOR
+					local clear = blade.Y - math.max(want.Y, 0) * (reach + lengths[2]) > FLOOR
+					check(finite(blade), `{weapon} {kind}: not a number near the ground`)
+					if free and clear then
+						check(degrees(blade.UpVector, want) < 0.5, `{weapon} {kind} {math.deg(angle)}: off its path well above the ground`)
+					end
+				end
+			end
+		end
+		body.floor = -1e3
 	end
 	-- a rig with a missing joint is refused, not guessed at
 	local joints = table.clone(spec.joints)

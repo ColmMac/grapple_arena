@@ -406,6 +406,7 @@ end
 
 local function compose(puppet: Puppet, dt: number, drop: number)
 	local body, motion, weapon = puppet.body, puppet.motion, puppet.weapon
+	body.floor = -drop -- weapons stay above the ground that is really there
 	local clock, serverNow = os.clock(), workspace:GetServerTimeNow()
 	local state = puppet.model:GetAttribute("State")
 

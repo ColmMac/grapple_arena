@@ -6,6 +6,10 @@
 
 	During the active part of an attack the blade direction comes from Swing.blade and from nothing else. Everything the
 	body does around it (twist, lean, step, hop) is decoration that must never bend the blade away from where it hits.
+	Only the ground does: Skeleton keeps a blade above it that the hit check lets sink in.
+
+	What makes a swing look strong is the order of things. The body coils against the cut, hips first; the weight goes to the
+	back foot; then everything lets go from the ground up, hips, chest, arms, blade; and the blade runs on after the blow.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -64,6 +68,12 @@ local function inFront(body: Body, position: Vector3, limit: number): Vector3
 	return if p.Z > limit then torso * Vector3.new(p.X, p.Y, limit) else position
 end
 
+-- For poses without a special grip or stance
+local function free(body: Body)
+	body.slide, body.tipAt, body.bite, body.lean = 0, 0, 0, AHEAD
+	body.rightTurn, body.leftTurn = 0, 0
+end
+
 -- Head looks where the fighter aims, whatever the torso does
 local function look(body: Body, yaw: number, pitch: number, share: number)
 	body.neckYaw = math.clamp(wrap(yaw - body.rootYaw - body.waistYaw), -1.15, 1.15) * share
@@ -72,15 +82,21 @@ local function look(body: Body, yaw: number, pitch: number, share: number)
 end
 
 -- How each weapon is carried ----------------------------------------------------------------------
-type Carry = { main: CFrame, off: CFrame, left: number }
+type Carry = { main: CFrame, off: CFrame, left: number, slide: number }
 type Style = {
 	dual: boolean,
 	twist: number, -- how far the torso is turned to the right at rest (left foot in front)
 	crouch: number,
+	stance: Vector3, -- feet at rest: how far apart sideways, how far the front one is ahead, how far the back one is behind
+	hunch: number, -- lean of the back at rest; negative is forward
+	pulse: number, -- breaths a second: heavy weapons breathe slowly, daggers never stand still
+	bounce: number,
+	heft: number, -- how much the body has to work to move the weapon
+	grip: number, -- how far down the shaft it is held during a swing, 0 to 1
 	ready: Carry,
 	run: Carry,
 	block: Carry,
-	reach: number, -- distance of the hands from the chest during a swing
+	reach: number, -- distance of the hands from the chest during a swing; more than the arms are long means straight arms
 }
 
 local function mirrored(position: Vector3, dir: Vector3, edge: Vector3): CFrame
@@ -88,48 +104,79 @@ local function mirrored(position: Vector3, dir: Vector3, edge: Vector3): CFrame
 	return handle(position * flip, dir * flip, edge * flip)
 end
 
-local function carry(position: Vector3, dir: Vector3, edge: Vector3, left: number): Carry
-	return { main = handle(position, dir, edge), off = mirrored(position, dir, edge), left = left }
+local function carry(position: Vector3, dir: Vector3, edge: Vector3, left: number, slide: number?): Carry
+	return { main = handle(position, dir, edge), off = mirrored(position, dir, edge), left = left, slide = slide or 0 }
 end
 
+-- The camera is behind the fighter, so at rest a weapon has to stand out from the body: up over the shoulder or out to the side,
+-- and with its flat turned to the back.
 local STYLES: { [string]: Style } = {
 	Greatsword = {
 		dual = false,
-		twist = 0.42,
-		crouch = 0.2,
-		ready = carry(Vector3.new(0.25, -0.5, -1.1), Vector3.new(0.22, 0.8, -0.55), Vector3.new(-0.3, 0.3, -1), 1),
+		twist = 0.5,
+		crouch = 0.26,
+		stance = Vector3.new(0.3, 0.62, 0.72),
+		hunch = -0.06,
+		pulse = 0.27,
+		bounce = 0.05,
+		heft = 1.15,
+		grip = 0.45,
+		-- upright beside the right shoulder
+		ready = carry(Vector3.new(0.85, -0.35, -0.75), Vector3.new(0.5, 0.86, 0.14), Vector3.new(-0.9, 0.5, -0.36), 1, 0.2),
 		-- low and trailing, the point behind the right hip
-		run = carry(Vector3.new(0.95, -0.85, -0.25), Vector3.new(0.35, -0.12, 0.95), Vector3.new(0, -1, 0), 0),
-		block = carry(Vector3.new(0.75, -0.2, -1.15), Vector3.new(-0.93, 0.4, -0.05), Vector3.new(0, 0.3, -1), 0.9),
-		reach = 1.75,
+		run = carry(Vector3.new(1.05, -0.7, -0.1), Vector3.new(0.5, 0.1, 0.9), Vector3.new(0.35, -0.9, -0.1), 0, 0.1),
+		block = carry(Vector3.new(0.8, -0.25, -1.15), Vector3.new(-0.9, 0.5, -0.05), Vector3.new(0, 0.3, -1), 0.9),
+		reach = 2.3,
 	},
 	DualDaggers = {
 		dual = true,
-		twist = 0.2,
-		crouch = 0.34,
-		ready = carry(Vector3.new(0.75, -0.5, -1.05), Vector3.new(-0.35, 0.45, -0.85), Vector3.new(-0.6, -0.4, -0.5), 0),
-		run = carry(Vector3.new(1.25, -0.95, 0.35), Vector3.new(0.3, -0.1, 0.95), Vector3.new(0.4, -1, 0), 0),
-		block = carry(Vector3.new(0.35, -0.05, -1.2), Vector3.new(-0.68, 0.7, -0.15), Vector3.new(0, 0.2, -1), 0),
-		reach = 1.7,
+		twist = 0.22,
+		crouch = 0.42,
+		stance = Vector3.new(0.34, 0.6, 0.72),
+		hunch = -0.2,
+		pulse = 0.62,
+		bounce = 0.07,
+		heft = 0.8,
+		grip = 0,
+		-- wide and low, points out to both sides
+		ready = carry(Vector3.new(1.3, -0.62, -0.75), Vector3.new(0.62, 0.5, -0.6), Vector3.new(0.35, -0.7, -0.6), 0),
+		run = carry(Vector3.new(1.45, -0.75, 0.35), Vector3.new(0.6, -0.05, 0.8), Vector3.new(0.5, -1, 0), 0),
+		block = carry(Vector3.new(0.35, 0.05, -1.25), Vector3.new(-0.68, 0.7, -0.15), Vector3.new(0, 0.2, -1), 0),
+		reach = 2.3,
 	},
 	Spear = {
 		dual = false,
-		twist = 0.6,
-		crouch = 0.24,
-		ready = carry(Vector3.new(0.6, -0.75, -0.35), Vector3.new(-0.3, 0.2, -1), Vector3.new(0, -1, -0.2), 1),
-		run = carry(Vector3.new(0.95, -0.75, -0.2), Vector3.new(-0.12, 0.3, -1), Vector3.new(0, -1, 0), 0),
-		block = carry(Vector3.new(0.55, -0.55, -1.05), Vector3.new(-0.72, 0.68, -0.1), Vector3.new(0, 0.2, -1), 1),
-		reach = 1.7,
+		twist = 0.62,
+		crouch = 0.3,
+		stance = Vector3.new(0.3, 0.7, 0.8),
+		hunch = -0.1,
+		pulse = 0.36,
+		bounce = 0.05,
+		heft = 0.95,
+		grip = 0.12,
+		-- across the body, the head up and out to the right, the end low behind the left hip
+		ready = carry(Vector3.new(0.95, -0.7, -0.5), Vector3.new(0.6, 0.45, -0.66), Vector3.new(0.6, -0.9, 0), 0.9, 0.12),
+		-- one hand, the head trailing up behind the shoulder
+		run = carry(Vector3.new(1.2, -0.7, -0.05), Vector3.new(0.46, 0.14, 0.86), Vector3.new(0.5, -1, 0), 0, 0.42),
+		block = carry(Vector3.new(0.6, -0.45, -1.1), Vector3.new(-0.72, 0.68, -0.1), Vector3.new(0, 0.2, -1), 1, 0.1),
+		reach = 2.2,
 	},
 	BattleAxe = {
 		dual = false,
-		twist = 0.34,
-		crouch = 0.22,
-		ready = carry(Vector3.new(0.5, -0.3, -1), Vector3.new(0.45, 0.8, -0.3), Vector3.new(-0.5, 0.1, -1), 1),
+		twist = 0.44,
+		crouch = 0.32,
+		stance = Vector3.new(0.38, 0.6, 0.7),
+		hunch = -0.12,
+		pulse = 0.3,
+		bounce = 0.055,
+		heft = 1.3,
+		grip = 0.4,
+		-- the head hangs out to the right, ready to be thrown over
+		ready = carry(Vector3.new(0.8, -0.55, -0.7), Vector3.new(0.82, 0.55, 0.1), Vector3.new(0.5, -0.8, 0.1), 1, 0.15),
 		-- resting on the shoulder
-		run = carry(Vector3.new(0.75, -0.2, -0.75), Vector3.new(0.18, 0.62, 0.78), Vector3.new(0, 0.8, -0.6), 0),
-		block = carry(Vector3.new(0.35, 0.05, -1.2), Vector3.new(-0.22, 0.97, -0.1), Vector3.new(0, 0.1, -1), 1),
-		reach = 1.75,
+		run = carry(Vector3.new(0.95, -0.15, -0.65), Vector3.new(0.4, 0.6, 0.72), Vector3.new(0.75, 0.3, -0.6), 0, 0.1),
+		block = carry(Vector3.new(0.4, 0, -1.2), Vector3.new(-0.3, 0.95, -0.1), Vector3.new(0, 0.1, -1), 1),
+		reach = 2.3,
 	},
 }
 
@@ -168,7 +215,7 @@ end
 
 -- Radians of the step cycle per second
 function Poses.cadence(speed: number): number
-	return if speed < 0.5 then 0 else 2 * math.pi * (0.85 + speed * 0.047)
+	return if speed < 0.5 then 0 else 2 * math.pi * (0.9 + speed * 0.062)
 end
 
 -- One foot through its cycle: forward in the air, back along the ground
@@ -190,7 +237,10 @@ function Poses.stand(weapon: string, motion: Motion, body: Body)
 		dirX, dirZ = motion.velocity.X / speed, motion.velocity.Z / speed
 	end
 	local still = 1 - moving
-	local breath = math.sin(time * 1.9)
+	local breath = math.sin(time * 2 * math.pi * style.pulse)
+	local sway = math.sin(time * 0.83)
+	-- now and then the shoulders are rolled and the weapon is settled in the hands
+	local shrug = math.sin(math.pi * math.clamp(time % 6.4 / 0.8, 0, 1)) * still
 	local phase = motion.phase
 
 	-- Hips turn part of the way towards the walk; going backwards they turn towards its mirror image and step back
@@ -203,38 +253,56 @@ function Poses.stand(weapon: string, motion: Motion, body: Body)
 	local twist = style.twist * lerp(1, 0.35, run)
 
 	body.spin = 0
-	local bob = math.abs(math.sin(phase)) * lerp(0.1, 0.2, run) * moving
+	local swing = math.cos(phase)
+	local bob = math.abs(math.sin(phase)) * lerp(0.12, 0.26, run) * moving
 	body.rootPos = Vector3.new(
-		dirX * 0.1 * moving,
-		-style.crouch * lerp(1, 0.75, moving) - 0.012 * breath * still + bob - 0.06 * moving - motion.squash * 0.75,
-		dirZ * lerp(0.1, 0.25, run) * moving
+		dirX * 0.12 * moving + 0.07 * sway * still,
+		-style.crouch * lerp(1, 0.75, moving) - style.bounce * breath * still + bob - lerp(0.05, 0.14, run) * moving - motion.squash * 0.85,
+		dirZ * lerp(0.1, 0.35, run) * moving + 0.1 * still
 	)
-	local lean = lerp(0.09, 0.26, run) * moving
+	local lean = lerp(0.12, 0.36, run) * moving
 	body.rootPitch = dirZ * lean * 0.6 - motion.squash * 0.25
-	body.rootRoll = -dirX * lean * 0.6
-	body.rootYaw = hips - twist * 0.45 * still + 0.1 * math.cos(phase) * moving
-	body.waistPitch = dirZ * lean * 0.7 + 0.015 * breath * still - motion.squash * 0.2 + math.clamp(motion.aimPitch, -0.6, 0.6) * 0.25
-	body.waistRoll = -dirX * lean * 0.3
-	body.waistYaw = aim * 0.7 - hips * 0.85 - twist * lerp(1, 0.55, still) - 0.2 * math.cos(phase) * moving * lerp(0.6, 1, run)
+	body.rootRoll = -dirX * lean * 0.6 + 0.05 * math.sin(phase) * moving
+	body.rootYaw = hips - twist * 0.45 * still + lerp(0.12, 0.22, run) * swing * moving
+	body.waistPitch = dirZ * lean * 0.7
+		+ (style.hunch + 0.03 * breath) * still
+		- motion.squash * 0.3
+		+ math.clamp(motion.aimPitch, -0.6, 0.6) * 0.25
+	body.waistRoll = -dirX * lean * 0.3 - 0.06 * math.sin(phase) * moving - 0.035 * sway * still
+	body.waistYaw = aim * 0.7 - hips * 0.85 - twist * lerp(1, 0.55, still) - lerp(0.2, 0.42, run) * swing * moving + 0.03 * sway * still
 	look(body, motion.aimYaw, motion.aimPitch, 0.9)
 
 	-- feet
-	local rest = 0.55 * still
-	local length, lift = lerp(0.75, 1.3, run) * moving, lerp(0.45, 0.75, run) * moving
+	local length, lift = lerp(0.8, 1.45, run) * moving, lerp(0.5, 0.9, run) * moving
 	local right, rightToe = step(phase, dirX, dirZ, length, lift, run)
 	local left, leftToe = step(phase + math.pi, dirX, dirZ, length, lift, run)
-	body.rightFoot = right + Vector3.new(0.22 * still, 0, rest)
-	body.leftFoot = left + Vector3.new(-0.12 * still, 0, -rest * 1.1)
+	local stance = style.stance
+	body.rightFoot = right + Vector3.new(stance.X, 0, stance.Z) * still
+	body.leftFoot = left + Vector3.new(-stance.X, 0, -stance.Y) * still
 	body.rightToe, body.leftToe = rightToe, leftToe
-	body.knees = hips - twist * 0.35 * still
+	body.knees = hips - twist * 0.25 * still
+	body.rightTurn, body.leftTurn = -0.55 * still, 0.12 * still
 
 	-- weapon: carried at the ready, let down while sprinting
-	local sway = Vector3.new(0.05 * math.cos(phase) * moving, 0.05 * math.sin(phase * 2) * moving + 0.02 * breath * still, 0)
-	local main = style.ready.main:Lerp(style.run.main, run)
-	body.main = attach(body, main + sway)
-	body.off = attach(body, style.ready.off:Lerp(style.run.off, run) + sway)
+	local heave = Vector3.new(
+		0.06 * swing * moving + 0.02 * sway * still,
+		(0.07 * math.sin(phase * 2) * moving + (0.045 * breath + 0.2 * shrug) * still) * style.heft + 0.45 * motion.squash,
+		0
+	)
+	local tilt = CFrame.Angles(
+		(0.05 * math.sin(phase * 2 + 0.6) * moving + 0.025 * math.sin(time * 2 * math.pi * style.pulse - 0.9) * still) * style.heft,
+		0,
+		0
+	)
+	body.main = attach(body, (style.ready.main:Lerp(style.run.main, run) + heave) * tilt)
+	body.off = attach(body, (style.ready.off:Lerp(style.run.off, run) + heave * Vector3.new(1, if style.dual then -1 else 1, 1)) * tilt)
 	body.left = lerp(style.ready.left, style.run.left, run)
-	body.leftHand = attach(body, CFrame.new(-1.05, -0.95 + 0.15 * run, -0.35 - 0.75 * run * math.cos(phase))).Position
+	body.slide = lerp(style.ready.slide, style.run.slide, run)
+	body.tipAt, body.bite = 0, 0
+	body.lean = AHEAD
+	-- the free arm pumps against the legs
+	body.leftHand =
+		attach(body, CFrame.new(-1.2, -0.95 + 0.4 * run + 0.25 * run * math.max(-swing, 0), -0.35 - 1.05 * run * -swing)).Position
 
 	if motion.air > 0 then
 		local k = motion.air
@@ -252,6 +320,7 @@ function Poses.stand(weapon: string, motion: Motion, body: Body)
 		local spread = Vector3.new(0.25, 0.45 * falling + 0.15 * rising, 0) * k
 		body.main += spread
 		body.off += spread * Vector3.new(-1, 1, 1)
+		body.rightTurn, body.leftTurn = body.rightTurn * (1 - k), body.leftTurn * (1 - k)
 		body.leftHand = body.leftHand:Lerp(Vector3.new(-1.75, 0.1 + 0.5 * falling, -0.35), k)
 		body.left *= 1 - 0.7 * k * falling
 	end
@@ -263,7 +332,7 @@ function Poses.block(weapon: string, motion: Motion, body: Body)
 	local aim = math.clamp(motion.aimYaw, -1.4, 1.4)
 	local tremble = math.sin(motion.time * 2.3) * 0.01
 	body.spin = 0
-	body.rootPos = Vector3.new(0, -style.crouch - 0.22, 0.12)
+	body.rootPos = Vector3.new(0, -style.crouch - 0.3, 0.25)
 	body.rootPitch, body.rootRoll = -0.08, 0
 	body.rootYaw = aim * 0.3 - 0.12
 	body.waistPitch, body.waistRoll = -0.12 + tremble + motion.aimPitch * 0.35, 0
@@ -272,26 +341,27 @@ function Poses.block(weapon: string, motion: Motion, body: Body)
 	body.main = attach(body, style.block.main)
 	body.off = attach(body, style.block.off)
 	body.left = style.block.left
-	body.rightFoot = Vector3.new(0.3, 0, 0.6)
-	body.leftFoot = Vector3.new(-0.22, 0, -0.5)
+	body.slide, body.tipAt, body.bite, body.lean = style.block.slide, 0, 0, AHEAD
+	body.rightFoot = Vector3.new(0.34, 0, 0.95)
+	body.leftFoot = Vector3.new(-0.26, 0, -0.62)
 	body.rightToe, body.leftToe = 0, 0
-	body.knees = -0.15
+	body.knees, body.rightTurn, body.leftTurn = -0.1, -0.6, 0.1
 end
 
 -- Attacks -----------------------------------------------------------------------------------------
 type Accent = {
 	pull: number, -- how far past the start of the arc the weapon is drawn, radians
 	follow: number, -- how far it runs on after the end
-	twist: number, -- turn of the torso
+	twist: number, -- turn of the body when it is wound up and when it has let go
 	crouch: number,
 	step: number,
 	hold: number, -- share of the recovery the pose is held before the body returns to its stance
 }
 local ACCENTS: { [string]: Accent } = {
-	Light = { pull = 0.35, follow = 0.22, twist = 0.85, crouch = 0.16, step = 0.7, hold = 0.18 },
-	Heavy = { pull = 0.7, follow = 0.34, twist = 1.12, crouch = 0.34, step = 1.05, hold = 0.32 },
-	Charged = { pull = 0.8, follow = 0.4, twist = 1.2, crouch = 0.44, step = 1.25, hold = 0.4 },
-	Special = { pull = 0.55, follow = 0.25, twist = 1.05, crouch = 0.5, step = 1, hold = 0.45 },
+	Light = { pull = 0.45, follow = 0.5, twist = 1.0, crouch = 0.3, step = 0.85, hold = 0.22 },
+	Heavy = { pull = 0.75, follow = 0.8, twist = 1.3, crouch = 0.46, step = 1.15, hold = 0.36 },
+	Charged = { pull = 0.85, follow = 0.95, twist = 1.4, crouch = 0.56, step = 1.3, hold = 0.42 },
+	Special = { pull = 0.6, follow = 0.5, twist = 1.2, crouch = 0.6, step = 1.15, hold = 0.45 },
 }
 
 export type Attack = {
@@ -370,9 +440,11 @@ local function path(attack: Attack, accent: Accent, t: number): (Vector3, number
 	elseif s <= 1 then
 		return (Swing.blade(def, angle, s)), 1, 0, 0
 	end
-	-- a blade that went down is lifted out of the ground; any other runs on a little
+	-- a blade that went into the ground stays there for a moment and is then lifted out; any other runs on, slower and slower
 	local ending = Swing.along(angle, half)
-	local on = if ending.Y < -0.6 then -0.8 * ramp(r, 0.08, 0.7) else math.min(accent.follow, 2.7 - half) * ramp(r, 0, 0.35)
+	local on = if ending.Y < -0.6
+		then -0.9 * ramp(r, 0.4, 0.95)
+		else math.min(accent.follow, 2.75 - half) * (1 - (1 - math.min(r / 0.45, 1)) ^ 2.4)
 	return Swing.along(angle, half + on), 1, 0, 0
 end
 
@@ -394,6 +466,28 @@ local function raised(attack: Attack, t: number): number
 end
 
 --[[
+	How far the body is wound up at time t: -1 fully coiled against the cut, 1 let go completely.
+	It is coiled when three quarters of the wind-up are over, and lets go before the blade does.
+]]
+local function coil(def: AttackDef, t: number): number
+	local k = t / def.windup
+	if k < 0 then
+		return 0
+	elseif k < 0.68 then
+		return -ease(k / 0.68)
+	elseif k < 1 then
+		return -1 + 0.6 * ((k - 0.68) / 0.32) ^ 2
+	end
+	local s = (t - def.windup) / def.active
+	if s < 1 then
+		return 1 - 1.4 * (1 - s) ^ 1.9
+	end
+	-- swings a little too far and comes back
+	local r = (t - def.windup - def.active) / def.recovery
+	return 1 + 0.12 * math.sin(math.pi * math.clamp(r / 0.4, 0, 1))
+end
+
+--[[
 	The pose at time t (seconds since the wind-up began).
 	aim: rotation from aim space to the body's space. Returns how much of this pose to use, for the upper body and for the legs.
 ]]
@@ -402,12 +496,10 @@ function Poses.attack(attack: Attack, t: number, time: number, aim: CFrame, spee
 	local style = Poses.style(attack.weapon)
 	local accent = ACCENTS[attack.kind] or ACCENTS.Light
 	local dir, out, turn, ahead = path(attack, accent, t)
-	-- hips and shoulders are a moment ahead of the blade: that is what makes a swing look strong
-	local soon = path(attack, accent, t + math.min(def.windup, def.active) * 0.3)
 	local k = math.clamp(t / def.windup, 0, 1)
 	local s = math.clamp((t - def.windup) / def.active, 0, 1)
 	local r = math.clamp((t - def.windup - def.active) / def.recovery, 0, 1)
-	local spinning = def.motion == "Spin"
+	local spinning, thrusting = def.motion == "Spin", def.motion == "Thrust"
 
 	local spin = -(turn + ahead)
 	body.spin = wrap(spin)
@@ -415,100 +507,138 @@ function Poses.attack(attack: Attack, t: number, time: number, aim: CFrame, spee
 
 	local up = raised(attack, t)
 	if up > 0 then
-		local high = Vector3.new(0.12, 1, 0.25).Unit
-		dir, soon = dir:Lerp(high, up).Unit, soon:Lerp(high, up).Unit
+		dir = dir:Lerp(Vector3.new(0.15, 1, 0.6).Unit, up).Unit
 	end
 	local blade = facing:VectorToWorldSpace(dir)
-	local lead = facing:VectorToWorldSpace(soon)
 	local edge = facing:VectorToWorldSpace(edgeOf(def, angle, dir))
 
-	-- torso
+	-- The hips let go first and the chest follows: seen together they whip
+	local chest = coil(def, t)
+	local hips = coil(def, t + math.min(def.windup, def.active) * 0.35)
+	local wound, loose = math.max(-chest, 0), math.max(chest, 0)
+	local going = (hips + 1) / 2 -- the weight: 0 on the back foot, 1 on the front foot
 	local aimYaw = math.asin(math.clamp(-aim.LookVector.X, -1, 1))
-	local side = lead.X * (1 + 0.4 * math.max(lead.Z, 0))
-	local yaw, pitch = -side * accent.twist, 0
-	if def.motion == "Thrust" then
-		-- the striking shoulder goes back, then drives forward
-		local striking = if hand == "Left" then -1 else 1
-		yaw = aimYaw + (if hand == "Both" then 0.15 else striking) * lerp(-0.75, 0.85, out) * accent.twist * 0.8
-		pitch = lerp(0.1, -0.32, out)
-	else
-		pitch = if lead.Y > 0 then lead.Y * 0.3 else lead.Y * 0.42 * accent.twist
-	end
-	yaw = math.clamp(yaw, -1.3, 1.3)
-	local crouch = accent.crouch * (0.45 + 0.55 * math.max(ease(k), 0)) * (1 - 0.5 * ramp(r, 0.4, 1)) + style.crouch * 0.6
-	local sink = Vector3.new(0, -crouch, lerp(0.22 * ease(k), -0.3 * accent.step, ease(s)))
-	body.rootYaw, body.waistYaw = yaw * 0.38, yaw * 0.62
-	body.rootPitch, body.waistPitch = pitch * 0.35, pitch * 0.75
-	body.rootRoll, body.waistRoll = 0, -side * 0.07
+	local twist = accent.twist * (0.75 + 0.25 * style.heft)
+	local across, rise = math.cos(angle), math.sin(angle) -- which way the blade travels
+	-- which foot is in front: the one on the side the blow comes from. Straight cuts alternate with the combo.
+	local leading = if math.abs(across) > 0.35 then (if across > 0 then 1 else -1) elseif attack.combo % 2 == 0 then 1 else -1
 
-	-- feet: the front one steps into the blow; which one is in front changes with every cut of a combo
-	local leading = if attack.kind == "Light" and attack.combo % 2 == 0 then 1 else -1
-	local strideOut = lerp(0.35, 0.8, ease(math.max(s, k * 0.4))) * accent.step
-	local lifting = 0.35 * accent.step * math.sin(math.pi * ramp(t, def.windup * 0.55, def.windup + def.active * 0.6))
-	local front = Vector3.new(leading * 0.16, lifting, -strideOut)
-	local back = Vector3.new(-leading * 0.24, 0, 0.5 * accent.step)
+	local hipYaw, chestYaw, pitch, roll
+	local sink = accent.crouch + style.crouch * 0.6
+	if thrusting then
+		-- the striking shoulder goes back, then drives forward, and the body stretches out behind the point
+		local striking = if hand == "Left" then -1 else 1
+		local both = if hand == "Both" then 0.25 else 1
+		leading = striking
+		hipYaw = striking * hips * twist * 0.42 * both
+		chestYaw = striking * chest * twist * 0.62 * both
+		pitch = lerp(0.1, -0.42, out)
+		roll = 0
+		sink += 0.12 * wound + 0.18 * loose
+	elseif spinning then
+		hipYaw, chestYaw = -across * hips * 0.35, -across * chest * 0.45
+		pitch, roll = -0.16, -across * 0.1
+		sink += 0.1
+	else
+		hipYaw = -across * hips * twist * 0.5
+		chestYaw = -across * chest * twist * 0.62
+		-- As the blade passes the front the right shoulder has to lead, or the pommel would end up inside the chest
+		local front = math.max(-dir.Z, 0) ^ 3
+		chestYaw += (0.55 - 0.3 * math.max(-across * chest, 0)) * front * (0.45 + 0.55 * math.abs(across))
+		pitch = if rise < 0 then rise * (0.34 * -wound + 0.62 * loose) * twist else rise * (0.42 * -wound + 0.34 * loose) * twist
+		roll = -across * chest * 0.14 + across * rise * 0.2 * wound
+		-- low for a cut from below, tall for one from above, and the other way round when it is over
+		sink *= 1 + rise * (0.45 * wound - 0.4 * loose)
+	end
+	hipYaw += aimYaw * 0.35
+	chestYaw = math.clamp(chestYaw + aimYaw * 0.4, -1.15, 1.15)
+	body.rootYaw, body.waistYaw = math.clamp(hipYaw, -1, 1), chestYaw
+	body.rootPitch, body.waistPitch = pitch * 0.35, pitch * 0.75
+	body.rootRoll, body.waistRoll = roll * 0.4, roll * 0.7
+
+	-- weight: back and to the drawn side, then through the front foot
+	local shift = Vector3.new(
+		if thrusting or spinning then 0 else across * hips * 0.26 * accent.step,
+		-sink,
+		lerp(0.42, -0.5, going) * accent.step * (if spinning then 0 else 1)
+	)
+
+	-- feet: the front one steps into the blow, the heel of the other comes off the ground
+	local stepped = ramp(t, def.windup * 0.45, def.windup + def.active * 0.3)
+	local reach = if thrusting then lerp(0.35, 1.45, stepped) else lerp(0.42, 1.12, stepped)
+	local front = Vector3.new(leading * 0.3, 0.4 * math.sin(math.pi * stepped) * accent.step, -reach * accent.step)
+	local back = Vector3.new(-leading * 0.4, 0.28 * loose, (if thrusting then 1.05 else 0.85) * math.min(accent.step, 1.15))
+	local backToe, backTurn, frontTurn = -0.55 * loose, lerp(1, 0.3, loose), 0.1
 	local hop = 0
 
 	if spinning then
 		-- on the toes, knees bent, turning with the weapon
-		front = Vector3.new(leading * 0.3, 0.12 * math.sin(time * 26), -0.25)
-		back = Vector3.new(-leading * 0.3, -0.12 * math.sin(time * 26), 0.3)
+		front = Vector3.new(leading * 0.45, 0.14 * math.sin(time * 26), -0.5)
+		back = Vector3.new(-leading * 0.45, -0.14 * math.sin(time * 26), 0.55)
+		backToe, backTurn = -0.3, 0.2
 		if attack.weapon == "DualDaggers" then
-			hop = 0.7 * math.sin(math.pi * math.clamp((t - def.windup * 0.7) / (def.active + def.windup * 0.5), 0, 1))
-		else
-			body.rootPitch -= 0.1
+			hop = 1 * math.sin(math.pi * math.clamp((t - def.windup * 0.7) / (def.active + def.windup * 0.5), 0, 1))
 		end
 	elseif attack.kind == "Special" then
 		if attack.weapon == "Greatsword" then
 			-- Groundbreaker: jumps with the sword overhead and comes down with it
-			hop = 1.5 * math.sin(math.pi * math.clamp((t - def.windup * 0.25) / (def.windup * 0.75 + def.active * 0.45), 0, 1))
-			sink += Vector3.new(0, -0.45 * ramp(s, 0.4, 0.9) * (1 - ramp(r, 0.35, 0.9)), 0)
-			front += Vector3.new(0, 0.5 * hop * 0.4, 0)
-			back += Vector3.new(0, 0.5 * hop * 0.7, 0.2 * hop)
+			hop = 2.3 * math.sin(math.pi * math.clamp((t - def.windup * 0.22) / (def.windup * 0.78 + def.active * 0.4), 0, 1))
+			shift += Vector3.new(0, -0.35 * ramp(s, 0.35, 0.8) * (1 - ramp(r, 0.35, 0.9)), 0)
+			front += Vector3.new(0, 0.32 * hop, 0)
+			back += Vector3.new(0, 0.42 * hop, 0.1 * hop)
 		elseif attack.weapon == "BattleAxe" then
 			-- Executioner: stands tall, front knee up, shaking with the strain, then folds over the blow
-			local tremble = up * k * 0.035
-			sink += Vector3.new(tremble * math.sin(time * 47), up * 0.35 - 0.35 * ramp(s, 0.3, 0.9) * (1 - ramp(r, 0.4, 1)), 0)
-			body.waistPitch += 0.22 * up
-			front += Vector3.new(0, 0.85 * up, 0.25 * up)
+			local tremble = up * k * 0.04
+			shift += Vector3.new(tremble * math.sin(time * 47), up * 0.75 - 0.3 * ramp(s, 0.3, 0.9) * (1 - ramp(r, 0.4, 1)), 0)
+			body.waistPitch += 0.25 * up
+			front += Vector3.new(0, 1 * up, 0.15 * up)
 		elseif attack.weapon == "DualDaggers" then
 			-- Flashstep: flat out, behind the points
-			body.rootPitch -= 0.7 * out
+			body.rootPitch -= 0.75 * out
 			body.waistPitch -= 0.1 * out
-			sink += Vector3.new(0, 0.1, 0)
-			front = Vector3.new(-0.1, 0.5, 0.35)
-			back = Vector3.new(0.1, 0.75, 1.1)
+			shift += Vector3.new(0, 0.2, 0)
+			front = Vector3.new(-0.1, 0.55, 0.35)
+			back = Vector3.new(0.1, 0.8, 1.2)
 		end
 	end
-	body.rootPos = sink + Vector3.new(0, hop, 0)
-	body.rightFoot = (if leading > 0 then front else back) + Vector3.new(0, hop, 0)
-	body.leftFoot = (if leading > 0 then back else front) + Vector3.new(0, hop, 0)
-	body.rightToe = if hop > 0.2 then -0.5 else (if leading > 0 then 0 else -0.25 * s)
-	body.leftToe = if hop > 0.2 then -0.5 else (if leading > 0 then -0.25 * s else 0)
-	body.knees = yaw * 0.25
-	look(body, if spinning then 0 else aimYaw, math.asin(math.clamp(aim.LookVector.Y, -1, 1)) + (if up > 0 then 0.1 else 0), 0.85)
+	local rise_ = Vector3.new(0, hop, 0)
+	body.rootPos = shift + rise_
+	local backSide = -leading
+	local toe = if hop > 0.2 then -0.5 else 0
+	if leading > 0 then
+		body.rightFoot, body.leftFoot = front + rise_, back + rise_
+		body.rightToe, body.leftToe = toe, math.min(toe, backToe)
+		body.rightTurn, body.leftTurn = -frontTurn, -backSide * 0.75 * backTurn
+	else
+		body.rightFoot, body.leftFoot = back + rise_, front + rise_
+		body.rightToe, body.leftToe = math.min(toe, backToe), toe
+		body.rightTurn, body.leftTurn = -backSide * 0.75 * backTurn, frontTurn
+	end
+	body.knees = hipYaw * 0.3
+	look(body, if spinning then 0 else aimYaw, math.asin(math.clamp(aim.LookVector.Y, -1, 1)) + (if up > 0 then 0.1 else 0), 0.9)
 
 	-- hands
-	local lift = Vector3.new(0, body.rootPos.Y * 0.8, body.rootPos.Z * 0.6)
+	local lift = Vector3.new(body.rootPos.X * 0.5, body.rootPos.Y * 0.8, body.rootPos.Z * 0.6)
+	body.slide, body.tipAt, body.bite = style.grip, 0, 0.6
+	-- a blade too low for the ground comes round the right side on its way up, and stays in front on its way down
+	body.lean = facing:VectorToWorldSpace(if rise > 0 then Vector3.new(1, 0, -0.35) else AHEAD)
 	if style.dual then
-		local gap = 0.42
+		local gap = 0.5
 		local function dagger(sign: number): Vector3
-			return lift + Vector3.new(sign * gap, -0.05, -0.25)
+			return lift + Vector3.new(sign * gap, -0.05, -0.2)
 		end
 		local main = if hand == "Left" then -1 else 1
 		local position
-		if def.motion == "Thrust" then
-			position = lift
-				+ Vector3.new(main * lerp(0.95, 0.25, out), lerp(-0.45, 0.05, out), lerp(0.25, -0.2, out))
-				+ blade * (1.55 * out)
+		if thrusting then
+			position = lift + Vector3.new(main * lerp(1.05, 0.25, out), lerp(-0.5, 0.05, out), lerp(0.4, -0.2, out)) + blade * (2.2 * out)
 		else
-			position = inFront(body, dagger(main) + blade * style.reach, -0.1)
+			position = inFront(body, dagger(main) + blade * style.reach, 0.15)
 		end
 		local cutting = handle(position, blade, edge)
 		local other
 		if hand == "Both" then
 			local flip = Vector3.new(-1, 1, 1)
-			if def.motion == "Thrust" then
+			if thrusting then
 				-- both points close in on the same spot
 				local way = aim:VectorToWorldSpace(dir * flip)
 				other = handle(position * flip, way, edge * flip)
@@ -521,9 +651,9 @@ function Poses.attack(attack: Attack, t: number, time: number, aim: CFrame, spee
 				other = handle(dagger(-1) + late * style.reach * 0.95, late, facing:VectorToWorldSpace(edgeOf(def, angle, dir)))
 			end
 		else
-			-- the idle hand keeps its guard, drawn back to balance the cut
+			-- the idle hand is drawn back to balance the cut
 			local guard = if main > 0 then style.ready.off else style.ready.main
-			other = attach(body, guard + Vector3.new(-main * 0.15, 0.1, 0.35))
+			other = attach(body, guard + Vector3.new(main * -0.1, 0.25 * loose, 0.2 + 0.55 * loose))
 		end
 		if main > 0 then
 			body.main, body.off = cutting, other
@@ -533,21 +663,29 @@ function Poses.attack(attack: Attack, t: number, time: number, aim: CFrame, spee
 		body.left = 0
 	else
 		local position
-		if def.motion == "Thrust" then
-			local drawnBack = attach(body, CFrame.new(0.55, -0.35, 0.45)).Position
-			position = drawnBack:Lerp(lift + Vector3.new(0.25, -0.05, -0.2) + blade * 1.75, out)
+		if thrusting then
+			-- drawn back beside the hip; then the shaft runs through the hand until the point is where it hits
+			local drawnBack = attach(body, CFrame.new(1.05, -0.55, 0.55)).Position
+			position = drawnBack:Lerp(lift + Vector3.new(0.45, -0.1, -0.2) + blade * 2.2, out)
+			body.slide = lerp(0.05, style.grip, out)
+			body.tipAt = def.range * math.clamp(out, 0, 1)
 		else
-			position = inFront(body, lift + Vector3.new(0.12, -0.12, -0.3) + blade * style.reach, -0.5)
+			-- clear of the head when the weapon is overhead, a little to the right when it points ahead
+			local high, straight = math.max(blade.Y, 0), math.max(-blade.Z, 0)
+			position =
+				inFront(body, lift + Vector3.new(0.12 + 0.55 * high * high + 0.3 * straight, -0.12, -0.15) + blade * style.reach, -0.4)
+			body.tipAt = def.range * s
 		end
 		body.main = handle(position, blade, edge)
 		-- a full lunge is longer with one hand: the left lets go as the thrust goes out
-		body.left = if def.motion == "Thrust" then lerp(1, 0.1, ramp(out, 0.35, 0.9)) else 1
+		body.left = if thrusting then lerp(1, 0, ramp(out, 0.3, 0.75)) else 1
 	end
-	body.leftHand = attach(body, CFrame.new(-1.2, -0.7, -0.4)).Position
+	-- and swings back for balance
+	body.leftHand = attach(body, CFrame.new(-1.45, lerp(-0.7, 0.15, loose), lerp(-0.4, 0.75, loose))).Position
 
 	-- how much of this to use: all of it until the blow is over, then less and less
 	local weight = 1 - ramp(r, if spinning then 0.55 else accent.hold, 1)
-	local planted = 1 - math.clamp((speed - 5) / 8, 0, 1)
+	local planted = 1 - math.clamp((speed - 6) / 9, 0, 1)
 	if spinning or hop > 0 or attack.kind == "Special" then
 		planted = 1
 	end
@@ -563,7 +701,7 @@ function Poses.hold(attack: Attack, held: number, time: number, aim: CFrame, spe
 	body.rootPos += Vector3.new(0, -0.16 * power, 0.12 * power) + tremble * 0.4
 	body.main += tremble
 	body.off += tremble
-	body.waistYaw *= 1 + 0.18 * power
+	body.waistYaw = math.clamp(body.waistYaw * (1 + 0.18 * power), -1.2, 1.2)
 end
 
 -- The time at which an attack is over
@@ -593,6 +731,7 @@ function Poses.dash(weapon: string, dir: Vector3, k: number, body: Body)
 	body.off = attach(body, style.run.off + trail)
 	body.left = 0
 	body.leftHand = attach(body, CFrame.new(-1.45 - dir.X * 0.3, -0.6, -dir.Z * 0.8)).Position
+	free(body)
 end
 
 function Poses.stun(weapon: string, time: number, body: Body)
@@ -610,6 +749,7 @@ function Poses.stun(weapon: string, time: number, body: Body)
 	body.leftHand = attach(body, CFrame.new(-0.55, -0.35, -0.95)).Position
 	body.rightFoot, body.leftFoot = Vector3.new(0.35, 0, 0.35), Vector3.new(-0.3, 0, -0.35)
 	body.rightToe, body.leftToe, body.knees = 0, 0, if style.dual then 0 else -0.1
+	free(body)
 end
 
 -- Flying from a hit. velocity: in the body's own space. tumble: how wildly, 0 to 1.
@@ -646,6 +786,7 @@ function Poses.launched(velocity: Vector3, tumble: number, time: number, body: B
 	body.rightFoot = drag * (1.55 + 0.2 * flail) + Vector3.new(0.25, 1.2 + 0.4 * flail, 0)
 	body.leftFoot = drag * (1.4 - 0.2 * flail) + Vector3.new(-0.25, 1.35 - 0.4 * flail, 0)
 	body.rightToe, body.leftToe, body.knees = -0.5, -0.5, 0
+	free(body)
 end
 
 -- Going down for good. dir: the way it falls, in the body's own space. drop: from the hips to the ground, in studs.
@@ -668,6 +809,7 @@ function Poses.fallen(dir: Vector3, k: number, drop: number, body: Body)
 	body.rightFoot = out + Vector3.new(0.45 * down, 0.35 * down, 0)
 	body.leftFoot = out + Vector3.new(-0.35 * down, 0.3 * down, 0) - dir * 0.2
 	body.rightToe, body.leftToe, body.knees = -0.6 * down, -0.4 * down, 0
+	free(body)
 end
 
 -- Flourishes --------------------------------------------------------------------------------------
@@ -686,6 +828,7 @@ function Poses.victory(weapon: string, time: number, body: Body)
 	body.leftHand = attach(body, CFrame.new(-1.15, -0.85, 0.25)).Position -- fist at the hip
 	body.rightFoot, body.leftFoot = Vector3.new(0.35, 0, 0.1), Vector3.new(-0.35, 0, -0.15)
 	body.rightToe, body.leftToe, body.knees = 0, 0, if style.dual then 0 else 0.05
+	free(body)
 end
 
 Poses.INSPECT_TIME = 2.6
@@ -709,6 +852,7 @@ function Poses.inspect(weapon: string, t: number, body: Body): number
 	body.leftHand = attach(body, CFrame.new(-0.9, -0.95, -0.5)).Position
 	body.rightFoot, body.leftFoot = Vector3.new(0.25, 0, 0.2), Vector3.new(-0.2, 0, -0.25)
 	body.rightToe, body.leftToe, body.knees = 0, 0, if style.dual then 0 else -0.1
+	free(body)
 	return ramp(k, 0, 0.12) * (1 - ramp(k, 0.9, 1))
 end
 
