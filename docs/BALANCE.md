@@ -53,21 +53,21 @@ What the numbers in `src/shared/WeaponConfig.luau` lead to. The tables are print
 
 | Weapon | Attack | Flight at 100 / 60 / 20 health | Leaning against it | Out from 8 studs | From 24 | From the middle (48) |
 | --- | --- | --- | --- | --- | --- | --- |
-| Greatsword | light | 13 / 18 / 25 | 12 / 17 / 23 | always | under 14 health | never |
-| Greatsword | heavy | 32 / 46 / 62 | 30 / 43 / 58 | always | always | under 46 health |
+| Greatsword | light | 19 / 27 / 37 | 18 / 25 / 34 | always | under 67 health | never |
+| Greatsword | heavy | 34 / 49 / 66 | 32 / 45 / 61 | always | always | under 53 health |
 | Greatsword | charged | 47 / 66 / 89 | 43 / 62 / 83 | always | always | under 89 health |
 | Greatsword | Groundbreaker | 29 / 42 / 56 | 26 / 38 / 51 | always | always | under 30 health |
 | Greatsword | Groundbreaker, ring | 26 / 37 / 50 | 23 / 34 / 45 | always | under 98 health | under 13 health |
-| Dual Daggers | light | 2 / 3 / 4 | 2 / 3 / 3 | never | never | never |
-| Dual Daggers | heavy | 10 / 14 / 19 | 9 / 13 / 18 | always | never | never |
-| Dual Daggers | charged | 13 / 18 / 25 | 12 / 17 / 23 | always | under 14 health | never |
+| Dual Daggers | light | 4 / 5 / 7 | 3 / 5 / 7 | never | never | never |
+| Dual Daggers | heavy | 12 / 17 / 23 | 11 / 16 / 21 | always | under 3 health | never |
+| Dual Daggers | charged | 16 / 22 / 30 | 14 / 20 / 28 | always | under 40 health | never |
 | Dual Daggers | Flashstep | 4 / 5 / 7 | 3 / 5 / 6 | never | never | never |
-| Spear | light | 7 / 10 / 14 | 7 / 10 / 13 | under 83 health | never | never |
-| Spear | heavy | 20 / 29 / 39 | 19 / 27 / 37 | always | under 75 health | never |
+| Spear | light | 12 / 17 / 23 | 11 / 16 / 21 | always | under 3 health | never |
+| Spear | heavy | 22 / 31 / 42 | 20 / 29 / 40 | always | under 84 health | never |
 | Spear | charged | 33 / 47 / 63 | 31 / 44 / 59 | always | always | under 49 health |
 | Spear | Cyclone | 19 / 27 / 37 | 18 / 25 / 34 | always | under 67 health | never |
-| Battle Axe | light | 11 / 16 / 21 | 10 / 15 / 20 | always | never | never |
-| Battle Axe | heavy | 28 / 39 / 53 | 25 / 36 / 49 | always | always | under 24 health |
+| Battle Axe | light | 17 / 25 / 33 | 16 / 23 / 31 | always | under 54 health | never |
+| Battle Axe | heavy | 30 / 43 / 57 | 27 / 39 / 53 | always | always | under 35 health |
 | Battle Axe | charged | 42 / 60 / 80 | 39 / 55 / 75 | always | always | under 77 health |
 | Battle Axe | Executioner | 38 / 54 / 73 | 35 / 51 / 68 | always | always | under 67 health |
 | Battle Axe | Executioner, ring | 16 / 23 / 31 | 14 / 20 / 28 | always | under 40 health | never |

@@ -106,6 +106,8 @@ Moving platforms are pure functions of server time (`Util/ArenaMotion`). Each cl
 
 Collision parts need `CanCollide` and `CanQuery`: feet, sight checks and bots all look for the ground with rays.
 
+On elimination each client leaves the character where it is, hidden, and lets a copy of its own named `Fallen` tumble. The server's character stays until the respawn.
+
 What is happening to the arena can be read from attributes: `Cracked` and `Fallen` on planks, high platforms and core wedges, `Home` on movers, `Warning` on a vent about to erupt; and on `workspace`, `ArenaEvent` (id of the running event, from its warning to its end), `Wind` and `WindDirection`.
 
 ## Files and owners

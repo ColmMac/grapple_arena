@@ -361,6 +361,10 @@ local function onMatch(match: any)
 		table.clear(queue)
 		hide()
 		Notices.show({ text = "TIME", style = "Big", detail = "That was the match", seconds = 3 })
+	elseif match.phase == "Results" then
+		-- the screen itself says that it is over
+		table.clear(queue)
+		hide()
 	end
 end
 

@@ -172,7 +172,11 @@ local function rewards(parent: Frame, results: any, compact: boolean, animate: b
 		line(i, part.label, part.amount, "Shard", Color.Gold, 0.25 + i * 0.12)
 	end
 	local after = 0.4 + #(mine.breakdown or {}) * 0.12
-	Kit.frame(list, { BackgroundColor3 = Color.Gold, BackgroundTransparency = 0.5, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = 50 })
+	if #(mine.breakdown or {}) > 0 then
+		Kit.frame(list, { BackgroundColor3 = Color.Gold, BackgroundTransparency = 0.5, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = 50 })
+	else
+		Kit.text(list, `Land a hit to earn {ProgressionConfig.CurrencyName}.`, size, { TextColor3 = Color.Muted, LayoutOrder = 1 })
+	end
 	local sum = Kit.frame(list, { Size = UDim2.new(1, 0, 0, size * 1.9), LayoutOrder = 51 })
 	Kit.heading(sum, ProgressionConfig.CurrencyName:upper(), size * 1.2, { Size = UDim2.new(1, -110, 1, 0) })
 	Icons.make(sum, "Shard", size * 1.4, Color.Gold, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5) })
