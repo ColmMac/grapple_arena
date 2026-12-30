@@ -198,9 +198,9 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 		fighter.invulnerableUntil = math.max(fighter.invulnerableUntil, now + special.invulnerable)
 	end
 	if dash then
-		MovementService.allow(fighter, dash.speed, def.windup + dash.duration + 0.35)
+		MovementService.allow(fighter, dash.speed, dash.duration + 0.1, def.windup)
 	elseif def.lunge > 0 then
-		MovementService.allow(fighter, MOVEMENT.Sprint + def.lunge, def.windup + def.active + 0.35)
+		MovementService.allow(fighter, MOVEMENT.Sprint + def.lunge, LUNGE_TIME, def.windup)
 	end
 
 	Net.fireAll(
