@@ -14,7 +14,7 @@ import wave
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 AUDIO = os.path.join(ROOT, "assets", "audio")
-LOOPS = {"ChargeLoop", "WindLoop", "MusicBattle", "MusicMenu"}
+LOOPS = {"ChargeLoop", "SlideLoop", "WindLoop", "MusicBattle", "MusicMenu"}
 WEAPONS = ("Greatsword", "DualDaggers", "Spear", "BattleAxe")
 problems = []
 

@@ -86,6 +86,12 @@ local GOOD: { [string]: () -> { any } } = {
 	LetGo = function()
 		return {}
 	end,
+	Slide = function()
+		return { true }
+	end,
+	AirJump = function()
+		return {}
+	end,
 	Aim = function()
 		return { 0, 0 }
 	end,
@@ -234,7 +240,9 @@ if part == "requests" then
 		local real = os.clock()
 		for frame = 1, 60 do
 			for _ = 1, 100 do
-				for _, name in { "Attack", "Special", "Dash", "Block", "Grapple", "HookFighter", "RopeMove", "LetGo", "Aim" } do
+				for _, name in
+					{ "Attack", "Special", "Dash", "Block", "Grapple", "HookFighter", "RopeMove", "LetGo", "Aim", "Slide", "AirJump" }
+				do
 					fire(eve, name, GOOD[name](), #GOOD[name]())
 				end
 			end
@@ -397,6 +405,35 @@ if part == "movement" then
 			local far = run(90, 0.8, V(-35, H.STAND, 0))
 			check("running at 90 is noticed", eve.inbox.Correct ~= nil)
 			check("and does not get far", far < 70, far)
+			eve:send("Slide", true)
+			far = run(90, 0.8, V(-35, H.STAND, 0))
+			check("nor does it help to say that it is a slide", eve.inbox.Correct ~= nil and far < 70, far)
+			eve:send("Slide", false)
+			-- the speed of a rope does last, but not for running about with it
+			local function after(seconds: number, sliding: boolean): number
+				H.place(f, V(-35, H.STAND, 0), EAST)
+				Engine.run(0.6)
+				H.S.Movement.flyOn(f, 0)
+				eve:send("Slide", sliding)
+				Engine.run(seconds)
+				eve:forget()
+				local start = f.root.Position
+				for _ = 1, 48 do
+					eve:with(function()
+						f.root.CFrame += V(90 / 60, 0, 0)
+					end)
+					Engine.step()
+				end
+				eve:send("Slide", false)
+				return f.root.Position.X - start.X
+			end
+			local LONG = H.Game.Grapple.FlyOn + 1
+			far = after(LONG, true)
+			check("somebody who slides still has it", eve.inbox.Correct == nil and far > 70, far)
+			far = after(LONG, false)
+			check("somebody on their feet does not", eve.inbox.Correct ~= nil and far < 70, far)
+			far = after(30, true)
+			check("and no slide lasts for ever", eve.inbox.Correct ~= nil and far < 70, far)
 			H.place(f, V(-20, H.STAND, 0), EAST)
 			Engine.run(1)
 			eve:forget()

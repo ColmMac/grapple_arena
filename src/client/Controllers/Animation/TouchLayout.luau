@@ -4,14 +4,15 @@
 	All positions are centres in pixels inside the safe area (no notch, no rounded corners); the caller passes its size.
 
 	The attack button sits in the corner under the thumb. The rest lies on a ring around it, close enough to roll onto,
-	with the special and the grapple hook further out where they are not hit by accident.
+	with the special and the grapple hook further out where they are not hit by accident, and the slide
+	beside the grapple hook and the jump: the thumb rolls onto it from either.
 ]]
 local TouchLayout = {}
 
 export type Spot = { x: number, y: number, size: number }
 export type Layout = { width: number, height: number, unit: number, buttons: { [string]: Spot }, stick: Spot, stickArea: number }
 
-TouchLayout.ORDER = { "Attack", "Jump", "Dash", "Heavy", "Block", "Special", "Grapple" }
+TouchLayout.ORDER = { "Attack", "Jump", "Dash", "Heavy", "Block", "Special", "Grapple", "Slide" }
 
 local MARGIN = 10
 local SMALL = 0.62 -- size of the other buttons, compared with the attack button
@@ -23,8 +24,9 @@ local PLACES: { [string]: { angle: number, distance: number } } = {
 	Block = { angle = 82, distance = RING },
 	Special = { angle = 135, distance = FAR },
 	Grapple = { angle = 170.4, distance = FAR },
+	Slide = { angle = 187, distance = 2.06 },
 }
-local WIDE, HIGH = 2.62, 2.2 -- how many units the whole group takes
+local WIDE, HIGH = 2.94, 2.2 -- how many units the whole group takes
 
 local function keepInside(spot: Spot, width: number, height: number)
 	local half = spot.size / 2 + 2

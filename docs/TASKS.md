@@ -4,7 +4,7 @@ Last change: 30 December 2026. Start here to carry on.
 
 ## Done
 
-Combat, balance, bots, movement, camera, input, grapple hook, animation, weapons, arena, match, score, spawning, events, saving, progression, interface, effects, sounds, test engine, documentation. Details: [REPORT.md](REPORT.md).
+Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump, animation, weapons, arena, match, score, spawning, events, saving, progression, interface, effects, sounds, test engine, documentation. Details: [REPORT.md](REPORT.md).
 
 ## Needs testing by a person
 
@@ -12,6 +12,8 @@ Combat, balance, bots, movement, camera, input, grapple hook, animation, weapons
 |---|---|
 | Final version in Studio: look, sound, feel of all four weapons | Play; `Dev` commands in [TESTING.md](TESTING.md) |
 | Grapple hook: speed, steering, cooldown, look of the hook points | Hold E at a floating crystal and look past it; hook the side of a raised platform; jump off and hook the edge |
+| Slide: does it keep enough speed, is C a good key, does the pose look right from behind | Run and hold C; hold C while you come off a rope; jump out of it and hold on for the next landing |
+| Double jump: height, the flip, do people now save themselves from ring-outs too often | Jump twice, forwards and backwards; jump after being thrown off |
 | The map for the hook: are there too many or too few hook points, do the arches get in the way, are the rocks outside worth going to | Swing round the outside once; fly in through an arch over a bridge; land on a rock; dive from the hook point high over the middle |
 | Fighting from the rope: is the speed bonus felt, are the strike and the four rope moves easy to land, is being hooked fair | Hold Heavy on the rope and let go as you pass; Q on the rope with each weapon; hook a standing, a blocking and a flying fighter |
 | All five arena events | `event CentralCollapse` and so on |
@@ -23,7 +25,7 @@ Combat, balance, bots, movement, camera, input, grapple hook, animation, weapons
 
 ## Not started
 
-- Bots that use the grapple hook (wait until its feel is settled)
+- Bots that use the grapple hook, the slide and the double jump (wait until its feel is settled)
 - Uploading the sounds (by hand, `tools/audio/upload.md`)
 - Emotes, victory poses, a second arena
 

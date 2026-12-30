@@ -736,6 +736,60 @@ function Poses.dash(weapon: string, dir: Vector3, k: number, body: Body)
 	free(body)
 end
 
+-- Sliding along the ground: down on one hip, leaning back, one leg out ahead and the free hand near the ground behind.
+-- dir: the way it goes, in the body's own space, length 1
+function Poses.slide(weapon: string, dir: Vector3, speed: number, time: number, body: Body)
+	local style = Poses.style(weapon)
+	local fast = math.clamp((speed - 20) / 50, 0, 1)
+	local rough = math.sin(time * 37) * 0.02 * (0.5 + fast)
+	-- going backwards the body tips over its own weapon, so it stays more upright
+	local back = math.clamp(dir.Z * 1.4, 0, 1)
+	local lean = (0.62 + 0.24 * fast) * (1 - 0.3 * back)
+	local straighten = 0.3 + 0.27 * back
+	body.spin = 0
+	body.rootPos = Vector3.new(-dir.X * 0.3, -1.25 + rough, -dir.Z * 0.3)
+	body.rootPitch, body.rootRoll = -dir.Z * lean, dir.X * lean
+	body.rootYaw = 0.35 * math.abs(dir.Z)
+	body.waistPitch, body.waistRoll = dir.Z * lean * straighten, -dir.X * lean * straighten
+	body.waistYaw = -0.2
+	look(body, 0, 0, 0.8)
+	-- the leg on the side it goes to leads, so they never cross
+	local ahead = dir * (1.7 + 0.15 * fast) + Vector3.new(0, 0.1 + rough, 0)
+	local under = dir * 0.3 + Vector3.new(0, 0.05, 0)
+	if dir.X >= -0.3 then
+		body.rightFoot, body.leftFoot = ahead, under - Vector3.new(0.2, 0, 0)
+		body.rightToe, body.leftToe = 0.55, 0
+	else
+		body.rightFoot, body.leftFoot = under + Vector3.new(0.2, 0, 0), ahead
+		body.rightToe, body.leftToe = 0, 0.55
+	end
+	body.knees = body.rootYaw * 0.5
+	-- the weapon is held up and out of the way
+	local up = Vector3.new(0.1, 0.55, 0)
+	body.main = attach(body, style.run.main + up)
+	body.off = attach(body, style.run.off + up * Vector3.new(-1, 1, 1))
+	body.left = 0
+	body.leftHand = attach(body, CFrame.new(-1.35, -0.95, 0.35 + 0.2 * fast)).Position
+	free(body)
+end
+
+-- Curled up in the air, for a flip (Body.flip turns it)
+function Poses.tuck(weapon: string, body: Body)
+	local style = Poses.style(weapon)
+	body.spin = 0
+	body.rootPos = Vector3.new(0, 0.1, 0.15)
+	body.rootPitch, body.rootYaw, body.rootRoll = -0.3, 0, 0
+	body.waistPitch, body.waistYaw, body.waistRoll = -0.55, 0, 0
+	body.neckPitch, body.neckYaw, body.neckRoll = -0.35, 0, 0
+	body.rightFoot, body.leftFoot = Vector3.new(0.05, 1.6, -0.75), Vector3.new(-0.05, 1.45, -0.6)
+	body.rightToe, body.leftToe, body.knees = -0.5, -0.5, 0
+	body.main = attach(body, style.run.main)
+	body.off = attach(body, style.run.off)
+	body.left = 0
+	body.leftHand = attach(body, CFrame.new(-0.75, -1.05, -0.95)).Position -- at the shin
+	free(body)
+end
+
 -- Hanging on a rope by the left hand. to: towards the hook, length 1; velocity: both in the body's own space
 function Poses.swing(weapon: string, to: Vector3, velocity: Vector3, time: number, body: Body)
 	local style = Poses.style(weapon)

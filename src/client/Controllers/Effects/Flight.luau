@@ -41,8 +41,13 @@ function Flight.thrown(entry: Roster.Entry, now: number)
 end
 
 function Flight.launched(entry: Roster.Entry, color: Color3, now: number)
+	motionOf(entry).quietUntil = now + 0.6
+	Flight.ribbon(entry, color, now)
+end
+
+-- The ribbon alone, for as long as the speed lasts
+function Flight.ribbon(entry: Roster.Entry, color: Color3, now: number)
 	local motion = motionOf(entry)
-	motion.quietUntil = now + 0.6
 	motion.launchedUntil = now + 1.3
 	local trail = motion.trail
 	if not trail then

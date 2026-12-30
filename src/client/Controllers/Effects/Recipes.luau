@@ -230,6 +230,19 @@ local Recipes: { [string]: Recipe } = {
 	},
 	-- moving
 	DashLines = { copies = 5, seconds = 0.4, layers = { streaks(8, range(12, 34), 0.8, 24, range(0.14, 0.26)) } },
+	-- the air is pushed down and out to the sides. The burst looks down.
+	AirJump = {
+		copies = 4,
+		seconds = 0.6,
+		layers = {
+			smoke(12, 0.9, 2.9, range(9, 20), 85, range(0.28, 0.55), rgb(240, 245, 255), 0.35),
+			streaks(8, range(16, 34), 0.8, 26, range(0.14, 0.28)),
+			flash(3.2, 0.1),
+		},
+	},
+	-- one puff of a slide; there is one every few hundredths of a second
+	SlideDust = { copies = 12, seconds = 0.7, layers = { smoke(2, 0.7, 2.6, range(5, 13), 26, range(0.3, 0.65), DUST, 0.5) } },
+	SlideSparks = { copies = 6, seconds = 0.3, layers = { streaks(3, range(16, 36), 0.5, 22, range(0.1, 0.24)) } },
 	Hook = {
 		copies = 4,
 		seconds = 0.6,

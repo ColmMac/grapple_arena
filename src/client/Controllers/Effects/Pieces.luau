@@ -205,6 +205,7 @@ export type RingOptions = {
 	width: number,
 	color: Color3,
 	spin: number?, -- radians a second; makes it a whirl
+	drift: Vector3?, -- how far a plain ring moves while it opens
 	follow: BasePart?, -- stays round this part (at is then relative to its position)
 }
 function Pieces.ring(options: RingOptions)
@@ -255,6 +256,9 @@ local function stepRing(ring: any, dt: number)
 	else
 		local out = 1 - (1 - t) ^ 3
 		shapeRing(ring, o.from + (o.to - o.from) * out, o.width * (1 - t * 0.7))
+		if o.drift then
+			ring.base.CFrame = o.at + o.drift * out
+		end
 		list = FADE
 		transparency = 0.1 + 0.9 * t * t
 	end

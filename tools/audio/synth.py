@@ -484,6 +484,14 @@ def Jump(r):
 
 
 @sound
+def AirJump(r):
+    # a push of air downwards, with a note that rises: higher and rounder than a jump from the ground
+    n = samples(0.2)
+    lift = times(tone(glide([(0, 240), (1, 560)], n), n, ((1, 1), (2, 0.25))), swell(n, 0.2, 1.8))
+    return room(mix((whoosh(0.28, r, 500, 2600, 1.0, 0.18, 1.6, 0.5), 1.0), (lift, 0.35), (thump(0.1, 210, 100, 0.018), 0.45)), 0.18, 0.08)
+
+
+@sound
 def Land(r):
     return mix((thump(0.14, 150, 72, 0.022), 1.0), (times(svf(noise(0.1, r), 1100, 0.7, "low"), decay(samples(0.1), 0.002, 0.018)), 0.7))
 
@@ -548,6 +556,26 @@ def ChargeLoop(r):
 
 
 ChargeLoop.loop = True
+
+
+@sound
+def SlideLoop(r):
+    # cloth and boots over stone: a rough hiss with grit in it
+    seconds = 1.6
+    n = samples(seconds + 0.3)
+    rough = [0.8 + 0.2 * math.sin(TAU * 10 * i / (seconds * RATE)) * math.sin(TAU * 23 * i / (seconds * RATE)) for i in range(n)]
+    hiss = times(svf(noise(seconds + 0.3, r), 1500, 0.9, "band"), rough)
+    under = svf(noise(seconds + 0.3, r), 380, 1.0, "band")
+    grit = silence(seconds + 0.3)
+    for _ in range(70):
+        at = r.randrange(n - samples(0.02))
+        f, level = TAU * r.uniform(900, 3200) / RATE, r.uniform(0.2, 0.7)
+        for i in range(samples(0.012)):
+            grit[at + i] += math.sin(f * i) * math.exp(-i / 110) * level
+    return looped(mix((hiss, 1.0), (under, 0.7), (grit, 0.5)), 0.3)
+
+
+SlideLoop.loop = True
 
 
 @sound

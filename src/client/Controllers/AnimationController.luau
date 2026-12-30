@@ -4,7 +4,7 @@
 	There are no recorded animations: poses come from Animation/Poses, limbs from Animation/Skeleton, joints from Animation/Rig.
 
 	Each fighter has a Puppet that remembers what it is doing. Every frame the poses are laid over each other from calm to urgent:
-	standing and running, guard, dash, stun, flying, attack. When something new begins, the pose of that moment is frozen and
+	standing and running, slide, guard, dash, flip, stun, flying, attack. When something new begins, the pose of that moment is frozen and
 	blended away, so no change is ever a jump. While a blade can hit, its attack pose is used whole and undiluted.
 ]]
 local Players = game:GetService("Players")
@@ -64,6 +64,12 @@ type Puppet = {
 	hangWay: Vector3, -- towards the hook, in the world
 	dashAt: number,
 	dashWay: Vector3, -- in the world
+	slides: boolean, -- as it says itself
+	slide: number, -- weight of the pose
+	slideWay: Vector3, -- in the world
+	flipAt: number, -- when the jump in the air was made
+	flipWay: number, -- -1 forwards, 1 backwards
+	flip: number, -- how far it is turned right now
 	hitAt: number,
 	thrown: boolean, -- flying from a hit, until it lands
 	flinchPitch: number, -- a spring that hits push
@@ -88,6 +94,7 @@ local guarding = false -- the own block button
 local guardSince, guardSeen = 0, false -- since when the arms are up, and whether the server has said so too
 local ROPE_TIME = GameConfig.Grapple.MaxTime + 1.5 -- a rope whose end nobody told us about
 local DASH_TIME = GameConfig.Movement.DashTime
+local FLIP_TIME = 0.46
 local HOLD_ANGLE = math.pi -- others are drawn back to the right until their direction is known
 
 local rays = RaycastParams.new()
@@ -141,6 +148,7 @@ local function begin(puppet: Puppet, info: any)
 		length = Poses.duration(def),
 	}
 	puppet.hold, puppet.inspectAt = nil, nil
+	puppet.flipAt = -1e9
 end
 
 local function beginHold(puppet: Puppet, t0: number)
@@ -152,6 +160,7 @@ local function beginHold(puppet: Puppet, t0: number)
 	end
 	freeze(puppet, 0.16)
 	puppet.strike, puppet.inspectAt = nil, nil
+	puppet.flipAt = -1e9
 	puppet.hold = {
 		attack = Poses.newAttack(weapon, "Charged", def.charged, if puppet.own then ownAngle else HOLD_ANGLE, 1),
 		t0 = t0,
@@ -287,11 +296,27 @@ local HANDLERS: { [string]: (fx: any) -> () } = {
 		local puppet = find(fx.id)
 		if puppet then
 			puppet.dashAt, puppet.dashWay = os.clock(), fx.dir
+			puppet.flipAt = -1e9
+		end
+	end,
+	Slide = function(fx)
+		local puppet = find(fx.id)
+		if puppet then
+			puppet.slides = fx.on
+		end
+	end,
+	AirJump = function(fx)
+		local puppet = find(fx.id)
+		if puppet and not puppet.strike and not puppet.hold then
+			local velocity = puppet.root.CFrame:VectorToObjectSpace(puppet.root.AssemblyLinearVelocity)
+			puppet.flipAt, puppet.flipWay = os.clock(), if velocity.Z > 5 then 1 else -1
+			puppet.inspectAt = nil
 		end
 	end,
 	Grapple = function(fx)
 		local puppet = find(fx.id)
 		if puppet and typeof(fx.part) == "Instance" then
+			puppet.flipAt = -1e9
 			puppet.rope = { part = fx.part, at = fx.at, since = os.clock(), seconds = fx.seconds or ROPE_TIME }
 		end
 	end,
@@ -421,8 +446,22 @@ local function ownGuard(state: any, busy: boolean, clock: number): boolean
 	return guarding
 end
 
+-- Head over heels: once round, quickly at first. Cut short, it takes the short way back upright.
+local function turnOver(puppet: Puppet, clock: number, dt: number)
+	local age = clock - puppet.flipAt
+	if age > 0.1 and puppet.grounded then
+		puppet.flipAt, age = -1e9, 1e9
+	end
+	if age < FLIP_TIME then
+		puppet.flip = puppet.flipWay * 2 * math.pi * (1 - (1 - math.max(age, 0) / FLIP_TIME) ^ 1.7)
+	elseif puppet.flip ~= 0 then
+		puppet.flip = approach(wrap(puppet.flip), 0, 32, dt)
+	end
+end
+
 local function compose(puppet: Puppet, dt: number, drop: number)
 	local body, motion, weapon = puppet.body, puppet.motion, puppet.weapon
+	body.flip = 0
 	body.floor = -drop -- weapons stay above the ground that is really there
 	local clock, serverNow = os.clock(), workspace:GetServerTimeNow()
 	local state = puppet.model:GetAttribute("State")
@@ -480,6 +519,17 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 		Poses.victory(weapon, motion.time, layer)
 		Skeleton.mix(body, layer, 1 - motion.speed / 6)
 	end
+	-- a message that got lost must not leave anybody lying about
+	local slides = puppet.slides and puppet.grounded and motion.speed > 6
+	puppet.slide = approach(puppet.slide, if slides then 1 else 0, if slides then 20 else 13, dt)
+	if puppet.slide > 0 then
+		if motion.speed > 6 then
+			local velocity = puppet.root.CFrame:VectorToWorldSpace(motion.velocity)
+			puppet.slideWay = velocity.Unit
+		end
+		Poses.slide(weapon, puppet.root.CFrame:VectorToObjectSpace(puppet.slideWay), motion.speed, motion.time, layer)
+		Skeleton.mix(body, layer, puppet.slide)
+	end
 	if puppet.guard > 0 then
 		Poses.block(weapon, motion, layer)
 		Skeleton.mix(body, layer, puppet.guard, puppet.guard * (1 - math.clamp(motion.speed / 5, 0, 1)) * (1 - motion.air))
@@ -490,6 +540,13 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 		local weight = if dashAge < DASH_TIME then Swing.ease(dashAge / 0.05) else 1 - Swing.ease((dashAge - DASH_TIME) / 0.14)
 		Poses.dash(weapon, Vector3.new(way.X, 0, way.Z), dashAge / DASH_TIME, layer)
 		Skeleton.mix(body, layer, weight)
+	end
+	turnOver(puppet, clock, dt)
+	local flipAge = clock - puppet.flipAt
+	if flipAge < FLIP_TIME then
+		local k = flipAge / FLIP_TIME
+		Poses.tuck(weapon, layer)
+		Skeleton.mix(body, layer, Swing.ease(k / 0.16) * (1 - Swing.ease((k - 0.6) / 0.4)))
 	end
 	local rope = puppet.rope
 	if rope then
@@ -541,7 +598,7 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 		else
 			local pitch = if puppet.own then motion.aimPitch else strike.pitch
 			local weight, legs = Poses.attack(strike.attack, t, motion.time, aimFrame(puppet, puppet.yaw, pitch), motion.speed, layer)
-			Skeleton.mix(body, layer, weight, legs * (1 - 0.7 * motion.air))
+			Skeleton.mix(body, layer, weight, legs * (1 - 0.7 * math.max(motion.air, puppet.slide)))
 		end
 	end
 
@@ -552,6 +609,8 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 		end
 	end
 
+	-- a blade that can hit goes where the hit check says, so by then nobody is turned over
+	body.flip = if strike and serverNow - strike.t0 >= strike.attack.def.windup then 0 else puppet.flip
 	body.waistPitch += puppet.flinchPitch * 0.7
 	body.rootPitch += puppet.flinchPitch * 0.4
 	body.waistRoll += puppet.flinchRoll * 0.7
@@ -693,6 +752,12 @@ local function add(model: Instance)
 		hangWay = Vector3.yAxis,
 		dashAt = -1e9,
 		dashWay = Vector3.zAxis,
+		slides = false,
+		slide = 0,
+		slideWay = Vector3.zAxis,
+		flipAt = -1e9,
+		flipWay = -1,
+		flip = 0,
 		hitAt = -1e9,
 		thrown = false,
 		flinchPitch = 0,

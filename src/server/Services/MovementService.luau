@@ -8,6 +8,8 @@
 	Launches: whoever throws a fighter calls allow() with its speed, which hands out extra studs for a while.
 	Ropes:    on a grapple rope the budget fills at the speed of a swing. GrappleService sees to it that the rope is real, that its
 	          end stays within reach and that it does not last.
+	Carry:    the speed of a rope outlives it, in the air and in a slide. How much of it may be left fades slowly, and quickly for
+	          somebody who only runs. The device says when it slides, which decides no more than which of the two it is.
 	Height:   without such a gift nobody gets higher above the last ground than a jump goes, or stays up longer than one lasts.
 	Teleport: a leap far beyond every budget is undone at once.
 
@@ -46,6 +48,8 @@ local TELEPORT = 16 -- studs beyond every budget in one sample; a sprinter whose
 local PLATFORM = 24 -- extra speed for riders of moving platforms
 local FORGIVE = 0.2 -- strikes forgotten per second
 local JUMP_MARGIN = 5 -- studs above a clean jump
+-- The highest a jump and a second one in the air lead: best shortly before the top of the first
+local HIGHEST_JUMP = RULES.JumpHeight + RULES.AirJumpHeight * 1.35
 local FALLING_OUT = 18 -- below the last safe place: a ring-out in progress
 
 type Allowance = { studs: number, untilTime: number }
@@ -59,6 +63,8 @@ type Record = {
 	airSince: number,
 	strikes: number,
 	safe: CFrame,
+	carry: number, -- what may be left of the speed of the last rope
+	sliding: boolean, -- says its own device
 	speed: number, -- how fast it was over the last samples, up and down included
 	settling: number, -- after being placed, until the player's device agrees about the position; `position` stays the spot meanwhile
 }
@@ -82,6 +88,8 @@ local function newRecord(fighter: Fighter): Record
 		airSince = now,
 		strikes = 0,
 		safe = cframe,
+		carry = 0,
+		sliding = false,
 		speed = 0,
 		settling = now + 0.5,
 	}
@@ -112,6 +120,10 @@ end
 function MovementService.flyOn(fighter: Fighter, before: number)
 	local longer = math.sqrt(math.max(NORMAL_GRAVITY / math.max(Workspace.Gravity, 10), 1)) -- an event may keep them up
 	MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, before + GameConfig.Grapple.FlyOn * longer)
+	local record = records[fighter]
+	if record then
+		record.carry = GameConfig.Grapple.MaxSpeed
+	end
 end
 
 -- On a grapple rope from now on, or no longer. fliesOn: whoever lets go keeps the speed for a while.
@@ -204,8 +216,16 @@ local function check(fighter: Fighter, record: Record, now: number)
 		top = math.max(top, GameConfig.Grapple.MaxSpeed * RULES.SpeedTolerance)
 		record.flyUntil = math.max(record.flyUntil, now + GRACE)
 	end
+	if fighter.state == "Stunned" then
+		record.carry = 0 -- they fly on with somebody else's speed, which is paid for by itself
+	elseif record.carry > 0 then
+		local fade = if hit and not record.sliding then GameConfig.Grapple.Glide else RULES.Slide.Fade
+		record.carry = math.max(record.carry - fade * dt, 0)
+		top = math.max(top, record.carry * RULES.SpeedTolerance)
+	end
 	-- a swing is fast enough as it is: less of it can be saved up for one leap
-	record.budget = math.min(record.budget + top * dt, top * if roped[fighter] then ROPE_SECONDS else SAVED_SECONDS)
+	record.budget =
+		math.min(record.budget + top * dt, top * if roped[fighter] or record.carry > RULES.Sprint then ROPE_SECONDS else SAVED_SECONDS)
 	local over = spend(record, Vector3.new(moved.X, 0, moved.Z).Magnitude, now)
 	local falling = position.Y < record.safe.Y - FALLING_OUT
 	if over > TELEPORT and not falling then
@@ -222,11 +242,11 @@ local function check(fighter: Fighter, record: Record, now: number)
 	elseif now < record.flyUntil then
 		record.groundY, record.airSince = math.max(record.groundY, position.Y), now
 	else
-		if position.Y > record.groundY + RULES.JumpHeight * lighter * 1.25 + JUMP_MARGIN then
+		if position.Y > record.groundY + HIGHEST_JUMP * lighter * 1.25 + JUMP_MARGIN then
 			strike = math.max(strike, 1)
 		end
-		-- twice the time a jump takes, and still not coming down
-		local hang = 4 * math.sqrt(2 * RULES.JumpHeight / NORMAL_GRAVITY) * lighter + 0.3
+		-- twice the time two jumps take, and still not coming down
+		local hang = 4 * math.sqrt(2 * HIGHEST_JUMP / NORMAL_GRAVITY) * lighter + 0.3
 		if now - record.airSince > hang and moved.Y / dt > -12 then
 			strike = math.max(strike, 1)
 		end
@@ -242,7 +262,30 @@ local function check(fighter: Fighter, record: Record, now: number)
 	end
 end
 
+-- What others are to see of a player's own movement
+local function show(fighter: Fighter, fx: Types.CombatFx)
+	for _, player in Players:GetPlayers() do
+		if player ~= fighter.player then
+			Net.fire(player, "CombatFx", fx)
+		end
+	end
+end
+
 function MovementService.init()
+	Net.on("Slide", function(player: Player, on: boolean)
+		local fighter = FighterService.ofPlayer(player)
+		local record = fighter and records[fighter]
+		if fighter and record and record.sliding ~= on and (not on or (fighter.alive and fighter.state ~= "Stunned")) then
+			record.sliding = on
+			show(fighter, { k = "Slide", id = fighter.id, on = on })
+		end
+	end)
+	Net.on("AirJump", function(player: Player)
+		local fighter = FighterService.ofPlayer(player)
+		if fighter and fighter.alive and fighter.state ~= "Stunned" and not roped[fighter] then
+			show(fighter, { k = "AirJump", id = fighter.id })
+		end
+	end)
 	FighterService.Added:Connect(function(fighter: Fighter)
 		MovementService.placed(fighter)
 	end)

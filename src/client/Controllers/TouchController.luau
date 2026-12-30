@@ -45,6 +45,7 @@ local LOOKS: { [string]: { icon: string, color: Color3 } } = {
 	Dash = { icon = "Dash", color = Color.Info },
 	Jump = { icon = "Jump", color = Color.Text },
 	Grapple = { icon = "Grapple", color = Color.Good },
+	Slide = { icon = "Slide", color = Color.Text },
 }
 local FACE = 100 -- buttons are drawn this large, and a UIScale brings them to size
 local COOLDOWNS: { [string]: boolean } = { Special = true, Dash = true, Grapple = true }
@@ -231,6 +232,8 @@ local function press(name: string): number?
 		InputController.dash()
 	elseif name == "Grapple" then
 		InputController.grapple(true)
+	elseif name == "Slide" then
+		InputController.slide(true)
 	elseif name == "Special" then
 		Intents.Special:Fire(-math.pi / 2)
 	end
@@ -254,6 +257,8 @@ local function lift(finger: Finger, cancelled: boolean)
 		Intents.Block:Fire(false)
 	elseif name == "Grapple" then
 		InputController.grapple(false)
+	elseif name == "Slide" then
+		InputController.slide(false)
 	elseif name == "Jump" then
 		MovementController.holdJump(false)
 	elseif name == "Stick" then
@@ -337,8 +342,8 @@ local function dragTo(finger: Finger, at: Vector2)
 		end
 	elseif finger.job == "Stick" then
 		moveStick(finger)
-	elseif finger.job == "Look" or finger.job == "Grapple" then
-		-- the thumb that holds the rope can look around meanwhile
+	elseif finger.job == "Look" or finger.job == "Grapple" or finger.job == "Slide" then
+		-- the thumb that holds the rope, or a slide, can look around meanwhile
 		CameraController.drag(at.X - before.X, at.Y - before.Y)
 	elseif DRAGS[finger.job] then
 		local way = at - finger.start
