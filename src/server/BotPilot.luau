@@ -58,7 +58,10 @@ local BotPilot = {}
 local ROPE, RUSH = GameConfig.Grapple, GameConfig.Rush
 local STEP = 1 / 20 -- of a flight in the head
 local AHEAD = 2.4 -- seconds of it
-local PLANE = ArenaLayout.top + CombatRules.Feet -- height of a body that stands on the big islands
+local PLANE = 0 -- height of a body that stands on the big islands, or in the street
+ArenaPlaces.watch(function()
+	PLANE = ArenaLayout.top + CombatRules.Feet
+end)
 local EARLIEST = 0.4 -- seconds on a rope before letting go is worth it
 local HOLD = GameConfig.Fighter.ChargeStart + 0.04 -- a blow let go sooner than this is an ordinary heavy attack
 local SECOND_THOUGHTS = 1 -- seconds in which no moment for the rope move came: strike instead

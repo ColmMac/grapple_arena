@@ -625,8 +625,8 @@ end
 function BotFlight.start()
 	task.spawn(function()
 		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters") }
-		local hooks = Workspace:WaitForChild("Arena"):FindFirstChild("Hooks")
 		ArenaPlaces.watch(function()
+			local hooks = Workspace:WaitForChild("Arena"):FindFirstChild("Hooks")
 			table.clear(floating)
 			for _, part in if hooks then hooks:GetDescendants() else {} do
 				if part:IsA("BasePart") and part:GetAttribute("HookPoint") == true then

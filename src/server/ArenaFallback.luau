@@ -1,7 +1,7 @@
 --!strict
 --[[
 	A plain arena made of Parts, straight from ArenaLayout.luau, with the structure docs/ARCHITECTURE.md describes.
-	It fills in whatever `workspace.Arena` lacks, down to a single missing pad, so the game can always be played.
+	It fills in whatever the model of a map lacks, down to a single missing pad, so the game can always be played.
 	Everything it makes sits exactly where the real models go. The islands of capture the flag are done in the same way, in
 	ServerStorage.FlagIslands, where ArenaService fetches them for such a match.
 ]]
@@ -9,7 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local ArenaPlaces = require(ReplicatedStorage.Shared.Util.ArenaPlaces)
 local ArenaMotion = require(ReplicatedStorage.Shared.Util.ArenaMotion)
-local Layout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
+
+local Layout: any = nil -- of the map in the making
 
 local ArenaFallback = {}
 
@@ -251,20 +252,17 @@ local function root(name: string, parent: Instance): Instance
 	return found
 end
 
--- Returns workspace.Arena, complete
-function ArenaFallback.ensure(): Instance
-	local arena = root("Arena", workspace)
-	complete(arena, Layout)
-	return arena
+-- Completes the model of a map
+function ArenaFallback.ensure(arena: Instance, layout: any)
+	Layout = layout
+	complete(arena, layout)
 end
 
--- Returns ServerStorage.FlagIslands, complete. Nil: this arena has none.
-function ArenaFallback.islands(): Instance?
-	if not Layout.flagIslands then
-		return nil
-	end
+-- Returns ServerStorage.FlagIslands, complete
+function ArenaFallback.islands(layout: any): Instance
+	Layout = layout
 	local islands = root("FlagIslands", ServerStorage)
-	complete(islands, Layout.flagIslands)
+	complete(islands, layout.flagIslands)
 	return islands
 end
 

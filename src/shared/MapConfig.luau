@@ -1,9 +1,11 @@
 --!strict
 --[[
-	The maps of the main game. A server has one of them for as long as it runs; the attribute `Map` of Workspace says which, or
-	"Random" to let the server pick when it starts. Duels and the tutorial have places of their own and always look like Islands.
+	The maps of the main game. Before every match people vote for one of those in Order; the attribute `Map` of Workspace says
+	which it is now. A place file that has the name of a map there, instead of "Vote", stays on that one and holds no vote.
+	Duels and the tutorial have places of their own.
 
-	Another map: a layout in shared/Layouts, its model in ServerStorage (default.project.json), and an entry here and in Order.
+	Another map: a layout in shared/Layouts and in ArenaLayout, its model in ServerStorage (default.project.json), and an entry
+	here and in Order. It then takes the next free slot of the vote. What its card looks like: client/UI/MapArt.
 	docs/ADDING_CONTENT.md
 ]]
 local MapConfig = {}
@@ -20,6 +22,7 @@ export type Look = {
 export type Map = {
 	id: string,
 	name: string,
+	about: string, -- a line for its card
 	model: string?, -- in ServerStorage; nil: it is workspace.Arena already
 	look: Look?, -- nil: as the project file sets it
 	rain: number?, -- drops a second round the camera
@@ -28,13 +31,16 @@ export type Map = {
 
 local rgb = Color3.fromRGB
 
-MapConfig.Order = { "Islands", "City" } -- "Random" picks one of these
+MapConfig.Order = { "Islands", "City" } -- the vote, from left to right
+MapConfig.Slots = 3 -- cards in the vote; those without a map say that one is coming
+MapConfig.Menu = "City" -- what lies behind the menus, whichever map is being played
 
 MapConfig.Maps = {
-	Islands = { id = "Islands", name = "Sky Islands" },
+	Islands = { id = "Islands", name = "Sky Islands", about = "Floating rocks, long bridges and a long way down." },
 	City = {
 		id = "City",
 		name = "Blackwater",
+		about = "Rooftops, cranes and wet streets at night.",
 		model = "CityArena",
 		rain = 260,
 		without = { CentralCollapse = true }, -- the square under the clock tower has nowhere to fall to
@@ -70,9 +76,19 @@ MapConfig.Maps = {
 	},
 } :: { [string]: Map }
 
--- roll: 0 to 1
-function MapConfig.pick(roll: number): string
-	return MapConfig.Order[math.clamp(math.floor(roll * #MapConfig.Order) + 1, 1, #MapConfig.Order)]
+-- Who wins the vote. counts: map -> votes. The most votes; among equals, and if nobody voted, roll (0 to 1) decides.
+function MapConfig.winner(counts: { [string]: number }, roll: number): string
+	local best, most = {}, 0
+	for _, id in MapConfig.Order do
+		local votes = counts[id] or 0
+		if votes > most then
+			best, most = {}, votes
+		end
+		if votes == most then
+			table.insert(best, id)
+		end
+	end
+	return best[math.clamp(math.floor(roll * #best) + 1, 1, #best)]
 end
 
 return MapConfig

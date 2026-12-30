@@ -57,8 +57,8 @@ function TutorialService.wanted(player: Player): boolean
 	if Place.isTutorial() then
 		return not (profile and profile.tutorial) -- the save may still be held by the server they came from
 	end
-	if RunService:IsStudio() and Place.map().id ~= "Islands" then
-		return false -- its lessons are made for the islands, and Studio cannot send anybody there
+	if RunService:IsStudio() and Place.map().id ~= "Islands" and not Place.votes() then
+		return false -- its lessons are made for the islands, and this place file has another map only
 	end
 	-- without the real save nobody can say who is new
 	return profile ~= nil and not profile.tutorial and (profile.saving or RunService:IsStudio())

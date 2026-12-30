@@ -14,9 +14,10 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local ArenaLayout = require(Shared.ArenaLayout) :: any
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
 local Swing = require(Shared.Util.Swing)
+local SceneController = require(script.Parent.SceneController)
 local State = require(script.Parent.Parent.State)
 
 local CameraController = {}
@@ -62,18 +63,12 @@ local orbit = 0
 local orbitBlend = 0 -- 0 to 1: how far the picture has moved from where it was into the orbit
 local orbitFrom = CFrame.new()
 local mode = ""
+local scene: SceneController.Scene? = nil -- what the camera circles in; another one is cut to, never flown to
 local calm = false -- Roblox's "reduce motion" setting: no shake, no change of the field of view
 
 local rays = RaycastParams.new()
 rays.FilterType = Enum.RaycastFilterType.Exclude
 rays.RespectCanCollide = true
-
-local function vector(list: { number }): Vector3
-	return Vector3.new(list[1], list[2], list[3])
-end
-local LOBBY_AT, LOBBY_LOOK = vector(ArenaLayout.lobbyCamera.position), vector(ArenaLayout.lobbyCamera.lookAt)
-local ORBIT_RADIUS = Vector3.new(LOBBY_AT.X - LOBBY_LOOK.X, 0, LOBBY_AT.Z - LOBBY_LOOK.Z).Magnitude
-local ORBIT_START = math.atan2(LOBBY_AT.Z - LOBBY_LOOK.Z, LOBBY_AT.X - LOBBY_LOOK.X)
 
 -- Turns the view. Radians; positive x looks right, positive y looks up. Touch and other devices call this too.
 function CameraController.turn(x: number, y: number)
@@ -229,7 +224,7 @@ end
 local function lookAtKiller(camera: Camera, eliminated: Look, dt: number)
 	local k = os.clock() - eliminated.at
 	local killer = rootOf(eliminated.killer)
-	local target = if killer and killer.Parent then killer.Position + FOCUS else LOBBY_LOOK
+	local target = if killer and killer.Parent then killer.Position + FOCUS else eliminated.from.Position + eliminated.from.LookVector * 40
 	-- back off a little and turn towards whoever did it
 	local from = eliminated.from
 	local away = from.Position + Vector3.new(0, 5 * math.min(k, 1.5), 0)
@@ -266,15 +261,24 @@ local function watch(camera: Camera, model: Model, root: BasePart, dt: number)
 end
 
 local function circle(camera: Camera, dt: number)
+	local now = SceneController.current()
+	if not now then
+		return
+	end
+	if now ~= scene then
+		scene, orbitBlend = now, 1
+	end
 	orbit += dt * ORBIT_SPEED
 	orbitBlend = math.min(orbitBlend + dt / 1.6, 1)
-	local angle = ORBIT_START + orbit
+	local eye, middle = now.eye, now.look
+	local out = Vector3.new(eye.X - middle.X, 0, eye.Z - middle.Z)
+	local angle = math.atan2(out.Z, out.X) + orbit
 	local at = Vector3.new(
-		LOBBY_LOOK.X + math.cos(angle) * ORBIT_RADIUS,
-		LOBBY_AT.Y + math.sin(orbit * 1.7) * 8,
-		LOBBY_LOOK.Z + math.sin(angle) * ORBIT_RADIUS
+		middle.X + math.cos(angle) * out.Magnitude,
+		eye.Y + math.sin(orbit * 1.7) * 8,
+		middle.Z + math.sin(angle) * out.Magnitude
 	)
-	local view = CFrame.lookAt(at, LOBBY_LOOK)
+	local view = CFrame.lookAt(at, middle)
 	if orbitBlend < 1 then
 		view = orbitFrom:Lerp(view, Swing.ease(orbitBlend))
 	end
@@ -316,7 +320,7 @@ local function update(dt: number)
 	local root = rootOf(character)
 	local fighting = State.get("Fighting") == true and root ~= nil
 	local eliminated = look
-	if eliminated and (fighting or os.clock() - eliminated.at > ELIMINATED_LOOK) then
+	if eliminated and (fighting or os.clock() - eliminated.at > ELIMINATED_LOOK or not SceneController.playing()) then
 		look, eliminated = nil, nil
 	end
 	local other = if fighting or eliminated then nil else watched()
@@ -324,6 +328,7 @@ local function update(dt: number)
 	local now = if fighting then "Follow" elseif eliminated then "Look" elseif otherRoot then "Watch" else "Orbit"
 	if now ~= mode then
 		if now == "Follow" and root then
+			scene = SceneController.current() -- once out, the camera flies from here into its circle
 			-- start behind the fighter, facing where it was put down to face
 			yaw, pitch = Swing.yawOf(root.CFrame.LookVector), math.rad(-14)
 			position, distance, shoulder = nil, DISTANCE * 0.6, 1
@@ -383,19 +388,16 @@ function CameraController.init()
 		local camera = workspace.CurrentCamera
 		look = {
 			at = os.clock(),
-			from = if camera then camera.CFrame else CFrame.new(LOBBY_AT),
+			from = if camera then camera.CFrame else CFrame.identity,
 			killer = killer,
 		}
 	end)
 end
 
 function CameraController.start()
-	task.spawn(function()
-		-- fighters never block the view, whoever stands behind the player
-		rays.FilterDescendantsInstances = {
-			workspace:WaitForChild("Fighters"),
-			workspace:WaitForChild("Arena"):WaitForChild("Hooks"), -- floating hook points are flown through
-		}
+	ArenaPlaces.arena(function(arena)
+		-- fighters never block the view, whoever stands behind the player; floating hook points are flown through
+		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters"), (arena :: any).Hooks }
 	end)
 	calm = GuiService.ReducedMotionEnabled
 	RunService:BindToRenderStep("ArenaCamera", Enum.RenderPriority.Camera.Value, update)

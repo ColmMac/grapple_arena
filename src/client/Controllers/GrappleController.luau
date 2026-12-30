@@ -498,22 +498,28 @@ function GrappleController.start()
 	task.spawn(function()
 		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters") }
 	end)
-	task.spawn(function()
-		local folder = workspace:WaitForChild("Arena"):WaitForChild("Hooks")
+	local links: { RBXScriptConnection } = {}
+	ArenaPlaces.arena(function(arena)
+		for _, link in links do
+			link:Disconnect()
+		end
+		table.clear(points)
+		local folder = (arena :: any).Hooks
 		local function add(model: Instance)
 			local hit = model:WaitForChild("Hit", 10)
-			if hit and hit:IsA("BasePart") and model.Parent == folder then
+			if hit and hit:IsA("BasePart") and model.Parent == folder and folder.Parent == workspace:FindFirstChild("Arena") then
 				table.insert(points, hit)
 			end
 		end
-		folder.ChildAdded:Connect(add)
-		folder.ChildRemoved:Connect(function(model: Instance) -- those of the flag islands come and go
+		links = { folder.ChildAdded:Connect(add) }
+		local gone = folder.ChildRemoved:Connect(function(model: Instance) -- those of the flag islands come and go
 			for i = #points, 1, -1 do
 				if points[i].Parent == nil or points[i].Parent == model then
 					table.remove(points, i)
 				end
 			end
 		end)
+		table.insert(links, gone)
 		for _, model in folder:GetChildren() do
 			task.spawn(add, model)
 		end

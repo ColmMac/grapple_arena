@@ -19,6 +19,7 @@ local Hud = require(script.Parent.Hud)
 local KillFeed = require(script.Parent.KillFeed)
 local Kit = require(script.Parent.Kit)
 local MainMenu = require(script.Parent.MainMenu)
+local MapVote = require(script.Parent.MapVote)
 local Nameplates = require(script.Parent.Nameplates)
 local Notices = require(script.Parent.Notices)
 local Own = require(script.Parent.Own)
@@ -46,7 +47,7 @@ local function decide()
 		if match.phase == "WeaponSelect" or Own.alive then
 			settledFor = match.matchId
 		end
-		if match.phase == "WeaponSelect" then
+		if match.phase == "MapVote" or match.phase == "WeaponSelect" then
 			resultsReady = false
 		end
 	end
@@ -122,6 +123,7 @@ function UIController.init()
 	Tutorial.init()
 
 	Router.add("Home", { build = MainMenu.build, shade = "Side" })
+	Router.add("MapVote", { build = MapVote.build, shade = "Side" })
 	Router.add("WeaponSelect", { build = WeaponSelect.build, shade = "Full" })
 	Router.add("Results", { build = Results.build, shade = "Full" })
 	Router.add("Weapons", { build = Collection.build, shade = "Full" })

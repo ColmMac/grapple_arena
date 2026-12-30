@@ -1,0 +1,320 @@
+--!nocheck
+--[[
+	lune run tests/maps <part>      parts: vote, change, scene, bots
+	The vote for the map, and a server that changes its map between matches. vote: who may vote, and who wins. change: everything
+	that remembers places finds those of the new map. scene: a real client sees the city behind the menu, whichever map is played.
+	bots: whole matches on one map after the other.
+]]
+local process = require("@lune/process")
+local PARTS = { "vote", "change", "scene", "bots" }
+local part = process.args[1]
+if part == nil then
+	local failed = false
+	for _, each in PARTS do
+		print(`== {each}`)
+		local result = process.exec("lune", { "run", "tests/maps", each }, { stdio = "inherit" })
+		failed = failed or not result.ok
+	end
+	process.exit(if failed then 1 else 0)
+end
+assert(table.find(PARTS, part), `no such part: {part}. Parts: {table.concat(PARTS, ", ")}`)
+
+local H = require("./harness")
+local Engine, check, group = H.Engine, H.check, H.group
+local V = Engine.Vector3.new
+H.boot({
+	map = "Vote",
+	mode = if part == "change" then "CTF" else "FFA",
+	patch = if part == "bots"
+		then {
+			GameConfig = "GameConfig.Match.Duration = 25 GameConfig.Bots.Enabled = true GameConfig.Bots.WaitInStudio = 1 GameConfig.Bots.WaitBeforeFill = 1",
+		}
+		else nil,
+})
+local Workspace, Storage = Engine.service("Workspace"), Engine.service("ReplicatedStorage")
+local Layout = Engine.require(H.Shared.ArenaLayout)
+local MapConfig = Engine.require(H.Shared.MapConfig)
+local Places = Engine.require(H.Shared.Util.ArenaPlaces)
+local M = H.Game.Match
+
+local function info(client)
+	return client:last("Match")
+end
+local function arena()
+	return Workspace.Arena:GetAttribute("MapId")
+end
+-- The map in Workspace, the attribute and the layout say the same, and all the others are put away
+local function consistent(where, id)
+	check(`{where}: {id} is in place`, arena() == id and Workspace:GetAttribute("Map") == id and Layout.id() == id, arena())
+	local count = 0
+	for _, child in Workspace:GetChildren() do
+		count += if child:GetAttribute("MapId") then 1 else 0
+	end
+	check(`{where}: one map in the world`, count == 1, count)
+	for _, other in MapConfig.Order do
+		check(`{where}: {other} waits`, other == id or Storage.Maps:FindFirstChild(other) ~= nil)
+	end
+end
+-- From whatever phase to the vote, and through it
+local function vote(map, clients, name)
+	check(`{name}: the vote opens`, H.waitPhase("MapVote", 60), H.phase())
+	Engine.run(0.2)
+	for _, client in clients do
+		client:send("VoteMap", map)
+	end
+	check(`{name}: then weapons`, H.waitPhase("WeaponSelect", 10), H.phase())
+end
+
+if part == "vote" then
+	group("who wins", {}, function()
+		check("the most votes", MapConfig.winner({ Islands = 1, City = 2 }, 0) == "City")
+		check("whatever the dice say", MapConfig.winner({ Islands = 1, City = 2 }, 0.99) == "City")
+		check("a tie: the first", MapConfig.winner({ Islands = 1, City = 1 }, 0) == "Islands")
+		check("a tie: the second", MapConfig.winner({ Islands = 1, City = 1 }, 0.99) == "City")
+		check("nobody voted", MapConfig.winner({}, 0) == "Islands" and MapConfig.winner({}, 1) == "City")
+		check("only what is there can win", MapConfig.winner({ Moon = 9, City = 1 }, 0) == "City")
+		check("room for a third", MapConfig.Slots == 3 and #MapConfig.Order <= MapConfig.Slots)
+		for _, id in MapConfig.Order do
+			check(`{id} can be shown and played`, MapConfig.Maps[id] and Layout.of(id).lobbyCamera ~= nil)
+		end
+	end)
+	group("voting", {}, function()
+		check("the city, until the first vote", arena() == "City", arena())
+		local ann, bob, cat, eve = H.join("Ann"), H.join("Bob"), H.join("Cat"), H.join("Eve")
+		for _, client in { ann, bob, cat } do
+			client:send("JoinMatch")
+		end
+		check("the vote opens", H.waitPhase("MapVote", 20), H.phase())
+		Engine.run(0.2)
+		check("nobody has voted", info(ann).vote and next(info(ann).vote.counts) == nil)
+		ann:send("VoteMap", "City")
+		bob:send("VoteMap", "Islands")
+		eve:send("VoteMap", "City") -- has not signed up
+		cat:send("VoteMap", "Moon")
+		Engine.run(0.3)
+		local seen = info(cat).vote
+		check("counted once each", seen.counts.City == 1 and seen.counts.Islands == 1 and seen.counts.Moon == nil)
+		check("each hears of their own", info(ann).vote.mine == "City" and info(bob).vote.mine == "Islands" and seen.mine == nil)
+		check("the vote goes on while somebody thinks", info(ann).endsAt - Workspace:GetServerTimeNow() > 2)
+		ann:send("VoteMap", "Islands")
+		Engine.run(0.3)
+		check("a vote can be moved", info(ann).vote.counts.Islands == 2 and info(ann).vote.counts.City == nil)
+		cat:send("VoteMap", "City")
+		Engine.run(0.3)
+		check("all have voted: the clock is short", info(ann).endsAt - Workspace:GetServerTimeNow() <= M.MapVoteShort)
+		check(
+			"the winner is shown",
+			Engine.untilTrue(3, function()
+				return info(ann).vote and info(ann).vote.winner == "Islands"
+			end)
+		)
+		cat:send("VoteMap", "City")
+		Engine.run(0.3)
+		check("too late now", info(ann).vote == nil or info(ann).vote.counts.Islands == 2)
+		check("weapons come next", H.waitPhase("WeaponSelect", 5), H.phase())
+		Engine.run(0.2)
+		check("and the vote is gone", info(ann).vote == nil)
+		consistent("after the vote", "Islands")
+	end)
+	group("somebody leaves during the vote", {}, function()
+		H.S.Match.skip()
+		Engine.untilTrue(60, function()
+			if H.phase() ~= "MapVote" then
+				H.S.Match.skip()
+			end
+			Engine.run(0.2)
+			return H.phase() == "MapVote"
+		end)
+		local ann, cat = Engine.clients[1], Engine.clients[3]
+		ann:send("VoteMap", "City")
+		Engine.run(0.2)
+		check("the vote is there", info(cat).vote.counts.City == 1, H.phase())
+		ann:send("LeaveMatch")
+		Engine.run(0.3)
+		check("and leaves with them", info(cat).vote.counts.City == nil)
+	end)
+elseif part == "change" then
+	group("three matches, three changes", {}, function()
+		local ann, bob = H.join("Ann"), H.join("Bob")
+		ann:send("JoinMatch")
+		bob:send("JoinMatch")
+		local parts = {}
+		for round, map in { "City", "Islands", "City", "Islands" } do
+			local name = `match {round}`
+			vote(map, { ann, bob }, name)
+			consistent(name, map)
+			local real = Layout.of(map)
+			for i, client in { ann, bob } do
+				client:send("SelectWeapon", H.Weapons.Order[i], true)
+			end
+			check(`{name}: the fight starts`, H.waitPhase("Active", 20), H.phase())
+			Engine.run(1)
+			check(`{name}: the islands of the flag are there only with the islands`, Places.extended() == (map == "Islands"))
+			for _, client in { ann, bob } do
+				local f = H.fighter(client)
+				check(`{name}: {client.name} is in the arena`, f ~= nil and f.alive)
+				local nearest = math.huge
+				for _, list in { real.spawns, real.flagIslands and real.flagIslands.spawns or {} } do
+					for _, spot in list do
+						nearest = math.min(nearest, (V(spot.position[1], f.root.Position.Y, spot.position[3]) - f.root.Position).Magnitude)
+					end
+				end
+				check(`{name}: {client.name} begins where one begins on this map`, nearest < 4, nearest)
+				check(`{name}: on solid ground`, H.S.Hitbox.ground(f.root.Position, 6) ~= nil)
+				check(`{name}: and inside its borders`, not H.S.Arena.isOut or not H.S.Arena.isOut(f.root.Position))
+			end
+			local flags = real.flags or real.flagIslands.flags
+			local found = 0
+			for _, thing in Workspace.Objectives:GetDescendants() do
+				if thing:IsA("BasePart") then
+					for _, at in flags do
+						found += if (thing.Position - V(at[1], at[2], at[3])).Magnitude < 14 then 1 else 0
+					end
+				end
+			end
+			check(`{name}: the flags stand where they belong`, found >= 2, found)
+			check(
+				`{name}: hook points for bots`,
+				#Engine.require(Engine.service("ServerScriptService").Server.BotFlight).points() >= #real.hooks
+			)
+			-- moving platforms run where their layout says
+			for _, place in real.movers do
+				local hit = Workspace.Arena.Movers[place.name].Hit
+				local a, b = V(table.unpack(place.from)), V(table.unpack(place.to))
+				local along = (b - a).Unit
+				local offset = hit.Position - a
+				local aside = (offset - along * offset:Dot(along)).Magnitude
+				check(`{name}: {place.name} is on its way`, aside < 6, aside)
+			end
+			local count = #Workspace.Arena:GetDescendants()
+			check(`{name}: as many parts as last time`, parts[map] == nil or parts[map] == count, `{parts[map]} -> {count}`)
+			parts[map] = count
+			H.clean(name)
+			for _ = 1, 40 do
+				if H.phase() == "MapVote" then
+					break
+				end
+				H.S.Match.skip()
+				Engine.run(0.3)
+			end
+		end
+	end)
+elseif part == "scene" then
+	group("the city behind the menu", {}, function()
+		local ann, bob = H.join("Ann", { scripts = true }), H.join("Bob")
+		Engine.run(1)
+		H.clean("the client starts")
+		local Scene = ann:module("Controllers", "SceneController")
+		local function current()
+			return ann:with(function()
+				return Scene.current()
+			end)
+		end
+		local function eye()
+			return ann.camera.CFrame.Position
+		end
+		local Lighting = Engine.service("Lighting")
+		local first = current()
+		check("the city itself, as long as it is in place", first and first.map.id == "City" and first.root == Workspace.Arena)
+		local dark = ann:with(function()
+			return Lighting.ClockTime
+		end)
+		check("at night", dark < 2, dark)
+
+		ann:send("JoinMatch")
+		bob:send("JoinMatch")
+		vote("Islands", { ann, bob }, "islands")
+		Engine.run(0.5)
+		local scene = current()
+		check("still the city while weapons are chosen", scene.map.id == "City" and scene.root ~= Workspace.Arena)
+		check("a copy, far away", (eye() - scene.look).Magnitude < 1500 and eye().X > 15000, eye())
+		check("still at night", ann:with(function()
+			return Lighting.ClockTime
+		end) < 2)
+		local solid = 0
+		for _, p in scene.root:GetDescendants() do
+			if p:IsA("BasePart") and (p.CanCollide or p.CanQuery or p.CanTouch) then
+				solid += 1
+			end
+		end
+		check("nobody can touch it", solid == 0, solid)
+		ann:send("SelectWeapon", "Spear", true)
+		bob:send("SelectWeapon", "Spear", true)
+		check("the fight starts", H.waitPhase("Active", 20), H.phase())
+		Engine.run(1)
+		scene = current()
+		check("now the islands", scene.map.id == "Islands" and scene.root == Workspace.Arena)
+		check("the camera is there", eye().Magnitude < 400, eye())
+		check("in the light of the evening", ann:with(function()
+			return Lighting.ClockTime
+		end) > 12)
+		check("the copy is put away", Workspace:FindFirstChild("MenuScene") == nil)
+		check(
+			"the hook knows the points of the islands",
+			ann:with(function()
+				return #Layout.hooks > 0
+			end)
+		)
+		ann:send("LeaveMatch")
+		Engine.run(1)
+		scene = current()
+		check("back in the menu: the city again", scene.map.id == "City" and eye().X > 15000, eye())
+		H.clean("the menu")
+
+		ann:send("JoinMatch")
+		Engine.untilTrue(60, function()
+			if H.phase() ~= "MapVote" then
+				H.S.Match.skip()
+			end
+			Engine.run(0.3)
+			return H.phase() == "MapVote"
+		end)
+		vote("City", { ann, bob }, "city")
+		Engine.run(0.5)
+		scene = current()
+		check("the city is in place: no copy needed", scene.root == Workspace.Arena and eye().Magnitude < 1500)
+		ann:send("SelectWeapon", "Spear", true)
+		bob:send("SelectWeapon", "Spear", true)
+		check("a fight in the city", H.waitPhase("Active", 20), H.phase())
+		Engine.run(1)
+		check("seen from there", current().root == Workspace.Arena and eye().Magnitude < 400, eye())
+	end)
+else
+	group("bots play one map after the other", {}, function()
+		local ann = H.join("Ann")
+		ann:send("JoinMatch")
+		for round, map in { "Islands", "City", "Islands" } do
+			vote(map, { ann }, `match {round}`)
+			ann:send("SelectWeapon", "Spear", true)
+			check(`match {round}: starts`, H.waitPhase("Active", 20), H.phase())
+			consistent(`match {round}`, map)
+			local hits = 0
+			local link = H.S.Damage.Damaged and H.S.Damage.Damaged:Connect(function()
+				hits += 1
+			end)
+			local moved, before = 0, {}
+			for _ = 1, 20 do
+				Engine.run(1)
+				for _, f in H.S.Fighter.all() do
+					if not f.player then
+						moved += if before[f.id] and (f.root.Position - before[f.id]).Magnitude > 4 then 1 else 0
+						before[f.id] = f.root.Position
+					end
+				end
+			end
+			if link then
+				link:Disconnect()
+			end
+			local damage = 0
+			for _, row in H.S.Score.rows() do
+				damage += row.score
+			end
+			print(`      {map}: {hits} hits, {damage} points, {moved} times a bot had moved on after a second`)
+			check(`match {round}: the bots get about`, moved > 25, moved)
+			check(`match {round}: and find each other`, damage > 0 or hits > 0)
+			H.clean(`match {round}`)
+			check(`match {round}: ends`, H.waitPhase("MapVote", 40), H.phase())
+		end
+	end)
+end
+H.done()

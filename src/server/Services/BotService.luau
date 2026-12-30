@@ -164,12 +164,19 @@ local zones: { Zone } = {}
 local bridges: { Bridge } = {}
 local pads: { { position: Vector3, target: string } } = {}
 local roads: { [string]: { [string]: number } } = {} -- studs from island to island over the bridges
+local streets: StreetMap.Map? = nil
+local vents: { { name: string, position: Vector3, radius: number } } = {}
 
 ArenaPlaces.watch(function()
 	table.clear(zones)
 	table.clear(bridges)
 	table.clear(pads)
 	table.clear(roads)
+	table.clear(vents)
+	streets = if Layout.streets then StreetMap.new(Layout.streets) else nil
+	for _, vent in Layout.vents or {} do
+		table.insert(vents, { name = vent.name, position = vector(vent.position), radius = vent.radius + 2.5 })
+	end
 	table.insert(
 		zones,
 		{ name = Layout.centre.name, kind = "Centre", centre = vector(Layout.centre.position), apothem = Layout.centre.apothem }
@@ -244,7 +251,6 @@ local function zoneAt(position: Vector3): Zone?
 	return nil
 end
 
-local streets: StreetMap.Map? = if Layout.streets then StreetMap.new(Layout.streets) else nil
 local OVER_STREET = 7 -- studs above the street from which on somebody in a city stands on something
 
 -- The small rocks round the arena. The way off them is the hook, or a long jump.
@@ -384,10 +390,10 @@ end
 -- The arena takes parts of itself away and spits fire. Bots know what a person can see: cracks, shaking, glowing vents, the
 -- announcement. All of it is optional, so that they also work on an arena without any of these things.
 local arena: any = nil -- ArenaService, once init has run
-local CORE = (Layout.centre.core or 0) + 2.5
-local vents: { { name: string, position: Vector3, radius: number } } = {}
-for _, vent in Layout.vents or {} do
-	table.insert(vents, { name = vent.name, position = vector(vent.position), radius = vent.radius + 2.5 })
+local CORE_ROOM = 2.5
+
+local function coreRadius(): number
+	return (Layout.centre.core or 0) + CORE_ROOM
 end
 
 local function collapsing(): boolean
@@ -396,7 +402,7 @@ end
 
 -- Will this place throw people up or drop them in a moment? Says nothing about places that have never had ground.
 local function doomed(position: Vector3): boolean
-	if collapsing() and flat(position).Magnitude < CORE and math.abs(position.Y - 3 - Layout.centre.position[2]) < 9 then
+	if collapsing() and flat(position).Magnitude < coreRadius() and math.abs(position.Y - 3 - Layout.centre.position[2]) < 9 then
 		return true
 	end
 	local folder = workspace:FindFirstChild("Arena")
@@ -452,13 +458,13 @@ local function roundCore(position: Vector3, goal: Vector3): Vector3
 		return goal
 	end
 	local nearestTo = math.clamp(-from:Dot(along) / along:Dot(along), 0, 1)
-	if (from + along * nearestTo).Magnitude > CORE + 4 then
+	if (from + along * nearestTo).Magnitude > coreRadius() + 4 then
 		return goal
 	end
 	local out = from.Unit
 	local side = if out:Cross(along).Y >= 0 then 1 else -1
 	local around = Vector3.yAxis:Cross(out) * side
-	return position + (around + out * math.clamp((CORE + 6 - from.Magnitude) / 5, -0.4, 1.2)) * 12
+	return position + (around + out * math.clamp((coreRadius() + 6 - from.Magnitude) / 5, -0.4, 1.2)) * 12
 end
 
 -- The nearest direction to `way` that has ground under it. Nil: stay where you are.
@@ -1096,7 +1102,7 @@ local function think(brain: Brain, now: number)
 
 	if not target then
 		local way = safeWay(position, unit(flat(-position)))
-		humanoid:Move(if way and flat(position).Magnitude > CORE + 5 then way else Vector3.zero)
+		humanoid:Move(if way and flat(position).Magnitude > coreRadius() + 5 then way else Vector3.zero)
 		return
 	end
 
@@ -1437,7 +1443,7 @@ function BotService.init()
 		home = function(position: Vector3): Vector3
 			local zone = nearestZone(position)
 			if zone.kind == "Centre" and not solid(zone.centre + Vector3.new(0, 3, 0)) then
-				return zone.centre + unit(flat(position - zone.centre)) * (CORE + 9) -- the ring round the hole
+				return zone.centre + unit(flat(position - zone.centre)) * (coreRadius() + 9) -- the ring round the hole
 			end
 			return zone.centre
 		end,

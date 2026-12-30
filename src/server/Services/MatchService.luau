@@ -1,6 +1,7 @@
 --!strict
 --[[
-	Runs the match: Waiting -> Intermission -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> Intermission ...
+	Runs the match: Waiting -> MapVote -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> MapVote ...
+	Where nobody can choose the map (duels, a place file with a map of its own) there is an Intermission instead of the vote.
 
 	One thread goes through the phases and is the only one that changes them. Everything else (joining, leaving, choosing a
 	weapon, being eliminated) only edits the entries below, which the thread looks at ten times a second. So it does not matter
@@ -15,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local GameConfig = require(Shared.GameConfig)
+local MapConfig = require(Shared.MapConfig)
 local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
 local Place = require(Shared.Place)
@@ -69,6 +71,8 @@ local entries: { [number]: Entry } = {}
 local order: { Entry } = {} -- in the order they joined
 local gone: { [number]: Gone } = {}
 local preferred: { [number]: Types.WeaponId } = {} -- last weapon looked at, for people who have not signed up yet
+local ballots: { [number]: string } = {} -- who wants which map
+local elected: string? = nil -- by the vote, once it is over
 local random = Random.new()
 
 local function now(): number
@@ -133,13 +137,18 @@ local function underWay(): boolean
 	return fighting() or phase == "Ending" or phase == "Results"
 end
 
+-- Between matches, while people can still come and go freely
+local function gathering(): boolean
+	return phase == "Intermission" or phase == "MapVote" or phase == "WeaponSelect"
+end
+
 -- Telling clients ----------------------------------------------------------------------------------------------
 
 local function nextMatchAt(): number?
 	if not endsAt then
 		return nil
 	end
-	local after = endsAt + Match.Intermission
+	local after = endsAt + (if Place.votes() then Match.MapVote + Match.MapShow else Match.Intermission)
 	if phase ~= "Results" then
 		after += Match.Results
 		if phase ~= "Ending" then
@@ -163,6 +172,13 @@ function MatchService.info(player: Player): Types.MatchInfo
 		matchId = matchId,
 		mode = if phase == "Waiting" then nil else ModeService.current().id,
 	}
+	if phase == "MapVote" then
+		local counts: { [string]: number } = {}
+		for _, map in ballots do
+			counts[map] = (counts[map] or 0) + 1
+		end
+		info.vote = { counts = counts, mine = ballots[player.UserId], winner = elected }
+	end
 	if entry and not entry.fielded and underWay() then
 		if entry.pickBy then
 			info.phase, info.endsAt = "WeaponSelect", entry.pickBy
@@ -474,7 +490,7 @@ local function join(player: Player)
 					else "This one is nearly over"
 			)
 		end
-	elseif phase == "Intermission" or phase == "WeaponSelect" then
+	elseif gathering() then
 		balanceBots()
 	end
 	broadcast()
@@ -538,7 +554,8 @@ local function leave(id: number, offServer: boolean)
 			end
 		end
 	end
-	if phase == "Intermission" or phase == "WeaponSelect" then
+	ballots[id] = nil
+	if gathering() then
 		balanceBots()
 	end
 	broadcast()
@@ -643,6 +660,66 @@ local function intermission()
 	end)
 end
 
+-- The rest of a phase in which everybody has something to choose. Once all have, only `short` seconds are left on the clock;
+-- the full time comes back if somebody changes their mind.
+local function choosing(short: number, chosen: (Entry) -> boolean)
+	local full = endsAt :: number
+	local early: number? = nil
+	hold(function()
+		if not enoughPeople() then
+			return true
+		end
+		local everybody = true
+		for _, entry in order do
+			everybody = everybody and chosen(entry)
+		end
+		early = if everybody then early or now() + short else nil
+		local ends = if early then math.min(full, early) else full
+		if ends ~= endsAt then
+			endsAt = ends
+			broadcast()
+		end
+		return false
+	end)
+end
+
+local function voteMap(player: Player, map: string)
+	if phase ~= "MapVote" or elected or not entries[player.UserId] or not table.find(MapConfig.Order, map) then
+		return
+	end
+	if ballots[player.UserId] ~= map then
+		ballots[player.UserId] = map
+		broadcast()
+	end
+end
+
+-- Everybody has one vote and may change it until the clock runs out. Bots do not vote.
+local function mapVote()
+	ModeService.choose()
+	table.clear(ballots)
+	elected = nil
+	setPhase("MapVote", Match.MapVote)
+	balanceBots()
+	broadcast()
+	choosing(Match.MapVoteShort, function(entry)
+		return entry.who.isBot or ballots[entry.who.id] ~= nil
+	end)
+	if not enoughPeople() then
+		return
+	end
+	local counts: { [string]: number } = {}
+	for _, map in ballots do
+		counts[map] = (counts[map] or 0) + 1
+	end
+	local best = MapConfig.winner(counts, random:NextNumber())
+	elected, endsAt, skipping = best, now() + Match.MapShow, false
+	broadcast()
+	safely("changing the map", ArenaService.change, best)
+	hold(function()
+		return not enoughPeople()
+	end)
+end
+
 local function weaponSelect()
 	matchId += 1
 	for _, entry in order do
@@ -652,24 +729,8 @@ local function weaponSelect()
 		end
 	end
 	setPhase("WeaponSelect", if TutorialService.active() then TutorialConfig.WeaponSelect else Match.WeaponSelect)
-	local full = endsAt :: number
-	local short: number? = nil
-	hold(function()
-		if not enoughPeople() then
-			return true
-		end
-		local everybody = true
-		for _, entry in order do
-			everybody = everybody and entry.who.confirmed
-		end
-		-- the short clock starts when the last one confirms, and stops if somebody changes their mind
-		short = if everybody then short or now() + Match.WeaponSelectShort else nil
-		local ends = if short then math.min(full, short) else full
-		if ends ~= endsAt then
-			endsAt = ends
-			broadcast()
-		end
-		return false
+	choosing(Match.WeaponSelectShort, function(entry)
+		return entry.who.confirmed
 	end)
 end
 
@@ -933,9 +994,14 @@ end
 local function round()
 	local pupil = learner()
 	if pupil then
+		if Place.votes() then
+			safely("changing the map", ArenaService.change, "Islands") -- its lessons are made for them
+		end
 		TutorialService.begin(pupil)
 		ModeService.choose("TUTORIAL")
 		balanceBots()
+	elseif Place.votes() then
+		mapVote()
 	else
 		intermission()
 	end
@@ -1024,6 +1090,7 @@ function MatchService.init()
 		TutorialService.home(player)
 	end)
 	Net.on("SelectWeapon", selectWeapon)
+	Net.on("VoteMap", voteMap)
 	Net.handle("Snapshot", function(player: Player)
 		return {
 			match = MatchService.info(player),

@@ -169,6 +169,17 @@ Commands.mode = {
 	end,
 }
 
+Commands.map = {
+	usage = "map <Islands|City>   votes for you; only during the vote",
+	run = function(player, words)
+		if not player or MatchService.phase() ~= "MapVote" then
+			return `the map is {Place.map().name}; one can vote only while the phase is MapVote`
+		end
+		ask(player, "VoteMap", words[2] or "")
+		return `voted for {words[2]}`
+	end,
+}
+
 Commands.duel = {
 	usage = "duel <1|2|3>   how many fight on each side from the next duel on; only in the place made by tools/duel_place",
 	run = function(_, words)
@@ -182,7 +193,7 @@ Commands.duel = {
 }
 
 Commands.phase = {
-	usage = "phase <Intermission|WeaponSelect|Countdown|Active|Ending|Results>   presses Play for you if need be and skips until there",
+	usage = "phase <Intermission|MapVote|WeaponSelect|Countdown|Active|Ending|Results>   presses Play for you if need be and skips until there",
 	run = function(player, words)
 		local wanted = words[2]
 		if not wanted then

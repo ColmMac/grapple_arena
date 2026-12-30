@@ -1,85 +1,86 @@
 --!strict
 --[[
-	Puts the map of this server into Workspace and gives it its light, before anything else looks for either. The big arena with
-	the islands is in Workspace from the start; duels and other maps wait in ServerStorage and take its place.
+	Which map is in Workspace. The one people fight on is workspace.Arena; the others wait in ReplicatedStorage.Maps, so that
+	every client has them already when the vote is over, and so that the menu can show the city at any time. Each carries its id
+	in the attribute MapId. How a map is lit is up to each client (SceneController): menu and fight may be in different places.
 ]]
-local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local ArenaLayout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
 local MapConfig = require(ReplicatedStorage.Shared.MapConfig)
 local Place = require(ReplicatedStorage.Shared.Place)
 
 local MapSetup = {}
 
--- "Random" becomes one of the maps. Players wait for this (init.client).
+local store: Folder
+
+-- "Vote" becomes the map of the menu until the first vote. Players wait for this (init.client).
 function MapSetup.choose()
 	local wanted = Workspace:GetAttribute("Map")
 	if typeof(wanted) ~= "string" or not MapConfig.Maps[wanted] then
-		Workspace:SetAttribute("Map", MapConfig.pick(Random.new():NextNumber()))
+		Workspace:SetAttribute("MapVote", true)
+		Workspace:SetAttribute("Map", MapConfig.Menu)
 	end
+	ArenaLayout.refresh()
 end
 
-local function take(name: string)
-	local big = Workspace:FindFirstChild("Arena")
-	if big then
-		big:Destroy()
-	end
-	local other = ServerStorage:FindFirstChild(name)
-	if other then
-		other.Name = "Arena"
-		other.Parent = Workspace
-	end
-	local islands = ServerStorage:FindFirstChild("FlagIslands") -- for the big arena only
-	if islands then
-		islands:Destroy()
-	end
-end
-
-local function set(target: Instance?, values: { [string]: any }?)
-	for property, value in if target and values then values else {} do
-		local ok, problem = pcall(function()
-			(target :: any)[property] = value
-		end)
-		if not ok then
-			warn(`[Map] {property}: {problem}`)
-		end
-	end
-end
-
-local function light(look: MapConfig.Look)
-	set(Lighting, look.Lighting)
-	for _, name in { "Atmosphere", "Sky", "Bloom", "Grade", "SunRays" } do
-		set(Lighting:FindFirstChild(name), (look :: any)[name])
-	end
-	local clouds = look.Clouds
-	local terrain = Workspace:FindFirstChildOfClass("Terrain")
-	if clouds and terrain then
-		local made = Instance.new("Clouds")
-		set(made, clouds)
-		made.Parent = terrain
-	end
+local function show(id: string)
+	local arena = store:FindFirstChild(id) :: Instance
+	arena.Name = "Arena"
+	arena.Parent = Workspace
 end
 
 function MapSetup.build()
-	local map = Place.map()
-	for _, other in MapConfig.Maps do -- this server will never need them
-		local spare = if other.model and other ~= map then ServerStorage:FindFirstChild(other.model) else nil
-		if spare then
-			spare:Destroy()
+	store = Instance.new("Folder")
+	store.Name = "Maps"
+	local now = ArenaLayout.id()
+	local models: { [string]: Instance? } =
+		{ Islands = Workspace:FindFirstChild("Arena"), Duel = ServerStorage:FindFirstChild("DuelArena") }
+	for id, map in MapConfig.Maps do
+		if map.model then
+			models[id] = ServerStorage:FindFirstChild(map.model)
 		end
 	end
-	if Place.isDuel() then
-		take("DuelArena")
-		return
+	local wanted = { [now] = true }
+	for _, id in if Place.votes() then MapConfig.Order else {} do
+		wanted[id] = true
 	end
-	if map.model then
-		take(map.model)
+	for id in wanted do -- without a model, ArenaService builds it from plain parts
+		models[id] = models[id] or Instance.new("Folder")
 	end
-	if map.look then
-		light(map.look)
+	for id, model in models :: { [string]: Instance } do
+		if wanted[id] or id == MapConfig.Menu then
+			model.Name = id
+			model:SetAttribute("MapId", id)
+			model.Parent = store
+		else
+			model:Destroy()
+		end
 	end
+	local islands = ServerStorage:FindFirstChild("FlagIslands")
+	if islands and not wanted.Islands then
+		islands:Destroy()
+	end
+	show(now)
+	store.Parent = ReplicatedStorage
+end
+
+-- Every map there is: the one in use first
+function MapSetup.all(): { Instance }
+	local list = store:GetChildren()
+	table.insert(list, 1, Workspace:FindFirstChild("Arena") :: Instance)
+	return list
+end
+
+-- Puts another map in place. Only ArenaService.change may call this, and only while nobody is in the arena.
+function MapSetup.swap(id: string)
+	local old = Workspace:FindFirstChild("Arena") :: Instance
+	old.Name = old:GetAttribute("MapId") :: string
+	old.Parent = store
+	show(id)
+	Workspace:SetAttribute("Map", id)
 end
 
 return MapSetup

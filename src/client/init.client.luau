@@ -1,7 +1,7 @@
 --!strict
 -- The only LocalScript. Starts everything in two steps: init() prepares, start() begins. A part that fails does not stop the others.
 local Place = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Place"))
-while workspace:GetAttribute("Kind") == "Pending" or workspace:GetAttribute("Map") == "Random" do
+while workspace:GetAttribute("Kind") == "Pending" or workspace:GetAttribute("Map") == "Vote" do
 	task.wait() -- the server is not sure yet what it is for, or where
 end
 Place.apply() -- before anything reads the rules
@@ -12,6 +12,7 @@ State.init()
 -- Earlier entries may be used by later ones during init
 local ORDER = {
 	"AudioController",
+	"SceneController",
 	"CameraController",
 	"MovementController",
 	"InputController",

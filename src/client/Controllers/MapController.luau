@@ -1,6 +1,6 @@
 --!strict
 --[[
-	What a map does by itself on this screen: rain round the camera, steam, smoke, lamps that flicker, warning lights, the turning
+	What the scene on this screen (SceneController) does by itself: rain round the camera, steam, smoke, lamps that flicker, warning lights, the turning
 	beams, and once in a while a far-off flash. Nothing here matters to the game, and all of it gets less with Reduced effects.
 
 	The model says where: a part with the attribute Life = "Flicker", "Pulse", "Sweep", "Steam" or "Smoke" (tools/blender/city_plan.py).
@@ -11,7 +11,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local Place = require(ReplicatedStorage.Shared.Place)
+local MapConfig = require(ReplicatedStorage.Shared.MapConfig)
+local SceneController = require(script.Parent.SceneController)
 local State = require(script.Parent.Parent.State)
 
 local DOT = "rbxasset://textures/particles/explosion01_implosion_main.dds"
@@ -29,12 +30,15 @@ local MapController = {}
 
 type Lamp = { part: BasePart, light: PointLight?, colour: Color3, brightness: number, phase: number }
 type Cloud = { part: BasePart, emitter: ParticleEmitter, seen: number, rate: number }
+type Turning = { a: Attachment, b: Attachment, at: Vector3, beam: Beam }
 
 local lights: { [PointLight]: BasePart } = {}
 local lamps: { [BasePart]: Lamp } = {}
 local pulses: { [BasePart]: Lamp } = {}
 local clouds: { [BasePart]: Cloud } = {}
-local beams: { { a: Attachment, b: Attachment, at: Vector3, beam: Beam } } = {}
+local beams: { Turning } = {}
+local links: { RBXScriptConnection } = {}
+local map: MapConfig.Map? = nil -- the one on this screen, if it has weather
 local random = Random.new()
 local folder: Folder
 local rain: ParticleEmitter?
@@ -231,32 +235,68 @@ local function flash(storm: ColorCorrectionEffect)
 	end)
 end
 
+-- Everything as the model has it, so that it can be shown again later
+local function leave()
+	for _, link in links do
+		link:Disconnect()
+	end
+	table.clear(links)
+	for _, list in { lamps, pulses } do
+		for part, each in list do
+			part.Color = each.colour
+			if each.light then
+				each.light.Brightness = each.brightness
+			end
+		end
+	end
+	for _, each in clouds do
+		each.emitter:Destroy()
+	end
+	for _, each in beams do
+		each.beam.Parent:Destroy()
+	end
+	for _, list in { lights, lamps, pulses, clouds, beams } :: { any } do
+		table.clear(list)
+	end
+	if rain and splash then
+		rain.Rate, splash.Rate = 0, 0
+		rain:Clear()
+		splash:Clear()
+	end
+end
+
+local function enter(scene: SceneController.Scene)
+	leave()
+	map = if scene.map and scene.map.rain then scene.map else nil
+	if not map then
+		return -- the islands live by themselves
+	end
+	links = { scene.root.DescendantAdded:Connect(add), scene.root.DescendantRemoving:Connect(remove) }
+	for _, thing in scene.root:GetDescendants() do
+		add(thing)
+	end
+end
+
 function MapController.start()
-	local arena = workspace:WaitForChild("Arena")
-	local map = Place.map()
 	folder = Instance.new("Folder")
 	folder.Name = "MapEffects"
 	folder.Parent = workspace
 	rays.RespectCanCollide = true
 	rays.FilterDescendantsInstances = { folder }
-	if not map.rain then
-		return -- the islands live by themselves
-	end
-
-	arena.DescendantAdded:Connect(add)
-	arena.DescendantRemoving:Connect(remove)
-	for _, thing in arena:GetDescendants() do
-		add(thing)
-	end
 	makeRain()
 	local storm = Instance.new("ColorCorrectionEffect")
 	storm.Name = "Storm"
 	storm.Parent = Lighting
+	SceneController.Changed:Connect(enter)
+	local scene = SceneController.current()
+	if scene then
+		enter(scene)
+	end
 
 	local slow, quick, flashIn = 0, 0, random:NextNumber(15, 40)
 	RunService.Heartbeat:Connect(function(dt: number)
 		local camera = workspace.CurrentCamera
-		if not camera then
+		if not camera or not map then
 			return
 		end
 		local eye = camera.CFrame.Position

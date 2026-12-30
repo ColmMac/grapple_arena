@@ -361,14 +361,9 @@ function SpawnService.ahead(at: Vector3): Vector3
 	return best
 end
 
-function SpawnService.init()
-	local found = workspace:FindFirstChild("Fighters")
-	if not found then
-		found = Instance.new("Folder")
-		found.Name = "Fighters"
-		found.Parent = workspace
-	end
-	folder = found :: Instance
+-- The places of the map that is there now
+local function findSpots()
+	table.clear(spots)
 	local parts = (workspace :: any).Arena.Spawns
 	local always = #ArenaPlaces.list("spawns")
 	for i, entry in ArenaPlaces.all("spawns") do
@@ -383,6 +378,17 @@ function SpawnService.init()
 			onIsland = i > always,
 		})
 	end
+end
+
+function SpawnService.init()
+	local found = workspace:FindFirstChild("Fighters")
+	if not found then
+		found = Instance.new("Folder")
+		found.Name = "Fighters"
+		found.Parent = workspace
+	end
+	folder = found :: Instance
+	ArenaPlaces.watch(findSpots)
 end
 
 function SpawnService.start() end

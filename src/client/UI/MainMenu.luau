@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The home screen, over the live arena: the logo, the one big button, a tile for every page, today's challenges.
+	The home screen, over the city (SceneController): the logo, the one big button, a tile for every page, today's challenges.
 	While signed up for a match the button leaves again and the card above it counts down.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,6 +35,7 @@ local TRAVEL_TIME = 6 -- then it can be pressed again
 local PHASES: { [string]: string } = {
 	Waiting = "Waiting for fighters",
 	Intermission = "Next match",
+	MapVote = "Voting for a map",
 	WeaponSelect = "Choosing weapons",
 	Countdown = "About to start",
 	Active = "Match running",

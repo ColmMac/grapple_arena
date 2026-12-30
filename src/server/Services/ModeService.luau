@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local Layout = require(Shared.ArenaLayout) :: any
 local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
@@ -519,10 +520,12 @@ function ModeService.scores(): { number }
 end
 
 function ModeService.init()
-	places = { Vector3.new(0, Layout.top, 0) }
-	for _, island in Layout.outer do
-		table.insert(places, Vector3.new(island.position[1], Layout.top, island.position[3]))
-	end
+	ArenaPlaces.watch(function()
+		places = { Vector3.new(0, Layout.top, 0) }
+		for _, island in Layout.outer do
+			table.insert(places, Vector3.new(island.position[1], Layout.top, island.position[3]))
+		end
+	end)
 	DamageService.Eliminated:Connect(function(elimination: DamageService.Elimination)
 		local killer, victim = elimination.killer, elimination.victim
 		if running and mode.id == "TDM" and killer and killer.team and killer.team ~= victim.team then

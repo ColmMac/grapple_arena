@@ -40,6 +40,7 @@ local arena: Instance
 local looks: { [BasePart]: Look } = {}
 local acts: { [Instance]: Act } = {}
 local movers: { Mover } = {}
+local known: { [Instance]: Mover } = {} -- also those of maps that are away: where their visuals belong can be read off only once
 local marks: { [string]: Mark } = {}
 local streaks: { Part } = {}
 local streaksShown = false
@@ -257,6 +258,10 @@ local function addMover(place: any)
 	if not hit then
 		return
 	end
+	if known[model] then
+		table.insert(movers, known[model])
+		return
+	end
 	local home = model:GetAttribute("Home") or hit.CFrame
 	local mover: Mover = { hit = hit, motion = ArenaMotion.mover(place), home = home, offsets = {} }
 	-- on the server the visuals never leave the place they were built in, so their offset can be read off at any time,
@@ -273,6 +278,7 @@ local function addMover(place: any)
 	model.DescendantRemoving:Connect(function(part: Instance)
 		mover.offsets[part :: BasePart] = nil
 	end)
+	known[model] = mover
 	table.insert(movers, mover)
 end
 
@@ -380,17 +386,25 @@ function ArenaController.start()
 		while not workspace:GetAttribute("ServerReady") do
 			workspace:GetAttributeChangedSignal("ServerReady"):Wait()
 		end
-		arena = workspace:WaitForChild("Arena")
-		for _, name in { "High", "Core", "Bridges", "Movers" } do
-			arena:WaitForChild(name)
-		end
-		arena.DescendantRemoving:Connect(function(part: Instance)
-			looks[part :: BasePart] = nil -- a mesh took its place
+		local watched: { [Instance]: boolean } = {}
+		ArenaPlaces.arena(function(found)
+			arena = found
+			table.clear(acts)
+			table.clear(movers)
+			for _, name in { "High", "Core", "Bridges", "Movers" } do
+				arena:WaitForChild(name)
+			end
+			if not watched[arena] then
+				watched[arena] = true
+				arena.DescendantRemoving:Connect(function(part: Instance)
+					looks[part :: BasePart] = nil -- a mesh took its place
+				end)
+			end
+			catchUp()
+			for _, place in Layout.movers do
+				addMover(place)
+			end
 		end)
-		catchUp()
-		for _, place in Layout.movers do
-			addMover(place)
-		end
 	end)
 	RunService.PreSimulation:Connect(function(dt: number)
 		stepMovers(now())
