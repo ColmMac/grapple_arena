@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Shared = ReplicatedStorage.Shared
+local ArenaConfig = require(Shared.ArenaConfig)
 local ArenaMotion = require(Shared.Util.ArenaMotion)
 local GameConfig = require(Shared.GameConfig)
 local Layout = require(Shared.ArenaLayout)
@@ -152,6 +153,46 @@ local function load(player: Player): Model?
 	return character
 end
 
+-- Where a thing is worn, for the ones that do not say it themselves
+local WORN_AT: { [string]: string } = {
+	BodyBackAttachment = "Back",
+	WaistBackAttachment = "Waist",
+	WaistCenterAttachment = "Waist",
+	WaistFrontAttachment = "Waist",
+	LeftCollarAttachment = "Shoulder",
+	LeftShoulderAttachment = "Shoulder",
+	RightCollarAttachment = "Shoulder",
+	RightShoulderAttachment = "Shoulder",
+}
+
+local function wornAt(accessory: Accessory): string
+	if accessory.AccessoryType ~= Enum.AccessoryType.Unknown then
+		return accessory.AccessoryType.Name
+	end
+	for _, part in accessory:GetDescendants() do
+		if part:IsA("Attachment") and WORN_AT[part.Name] then
+			return WORN_AT[part.Name]
+		end
+	end
+	return "Unknown"
+end
+
+-- Takes off whatever could be mistaken for a weapon or hide it. Hats, hair, faces and clothes stay.
+local function undress(model: Model)
+	local function check(child: Instance)
+		if child:IsA("Accessory") and table.find(ArenaConfig.HiddenAccessories, wornAt(child)) then
+			child:Destroy()
+		end
+	end
+	for _, child in model:GetChildren() do
+		check(child)
+	end
+	-- parts of an avatar can arrive late; deferred, because it cannot be removed while it is still being put in
+	model.ChildAdded:Connect(function(child)
+		task.defer(check, child)
+	end)
+end
+
 -- Roblox may still be busy putting a new character into Workspace; moving it at that moment is refused with a warning
 local function adopt(model: Model): boolean
 	for _ = 1, 5 do
@@ -249,6 +290,7 @@ function SpawnService.spawn(participant: Types.Participant): Types.Fighter?
 	end
 
 	models[id] = model
+	undress(model)
 	-- Bots stay loose until they are registered: whoever takes charge of them then cannot do it with an anchored body
 	root.Anchored = player ~= nil
 	place(model, root, choose(id))

@@ -15,6 +15,10 @@ ArenaConfig.Pad = {
 	Reach = 4.6, -- how far above the pad the middle of a body still counts as standing on it
 }
 
+-- Worn things that are taken off in the arena: a sword on the hip or a bag on the back hides which weapon somebody fights
+-- with. Names of Enum.AccessoryType. An empty list leaves every avatar as it is.
+ArenaConfig.HiddenAccessories = { "Back", "Waist", "Shoulder" }
+
 ArenaConfig.Vent = {
 	First = 9, -- seconds into the match; the vents take turns, a quarter of `Every` apart
 	Every = 13,

@@ -755,6 +755,14 @@ do
 	check("every event is over before the match is", early)
 	check("the highest roll still finds one", ArenaMotion.chooseEvent(List, nil, 200, Quiet, 1) ~= nil)
 	check("an empty list is no error", ArenaMotion.chooseEvent({}, nil, 200, Quiet, 0.5) == nil)
+	-- a misspelt name would simply never match, and nobody would notice
+	for _, name in ArenaConfig.HiddenAccessories do
+		local known = false
+		for _, item in roblox.Enum.AccessoryType:GetEnumItems() do
+			known = known or item.Name == name
+		end
+		check(`{name} is a kind of accessory`, known)
+	end
 end
 
 print(`{passed} passed, {failed} failed`)
