@@ -1,28 +1,722 @@
 --!strict
--- STUB. Owner: Game systems. The functions below are the agreed interface (docs/ARCHITECTURE.md); replace the bodies, keep the signatures.
-local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
-local Signal = require(game:GetService("ReplicatedStorage").Shared.Util.Signal)
+--[[
+	Runs the match: Waiting -> Intermission -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> Intermission ...
+
+	One thread goes through the phases and is the only one that changes them. Everything else (joining, leaving, choosing a
+	weapon, being eliminated) only edits the entries below, which the thread looks at ten times a second. So it does not matter
+	when somebody leaves, and an error inside a phase ends that match, never the game.
+
+	What a player is told can differ from the server's phase (see `info`): somebody who joins a running match sees
+	"WeaponSelect" with a clock of their own until they have chosen, and somebody who signed up too late for this one sees
+	"Intermission" until the next begins.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Shared = ReplicatedStorage.Shared
+local GameConfig = require(Shared.GameConfig)
+local Net = require(Shared.Net)
+local ProgressionConfig = require(Shared.ProgressionConfig)
+local Signal = require(Shared.Util.Signal)
+local Types = require(Shared.Types)
+local WeaponConfig = require(Shared.WeaponConfig)
+
+local ArenaService = require(script.Parent.ArenaService)
+local BotService = require(script.Parent.BotService)
+local CombatService = require(script.Parent.CombatService)
+local DamageService = require(script.Parent.DamageService)
+local DataService = require(script.Parent.DataService)
+local FighterService = require(script.Parent.FighterService)
+local ProgressionService = require(script.Parent.ProgressionService)
+local ScoreService = require(script.Parent.ScoreService)
+local SpawnService = require(script.Parent.SpawnService)
 
 local MatchService = {}
 MatchService.PhaseChanged = Signal.new() -- (phase)
 
-function MatchService.init() end
+local Match, Bots = GameConfig.Match, GameConfig.Bots
+local TICK = 0.1
+local LOST_AFTER = 1 -- seconds without a living fighter before the match looks into it
 
-function MatchService.start() end
+-- Somebody signed up: a person who pressed Play, or a bot filling a place
+type Entry = {
+	who: Types.Participant,
+	fielded: boolean, -- takes part in the match that is running
+	pickBy: number?, -- joined a running match and is still choosing a weapon, until this time
+	since: number?, -- playing the active phase since then
+	played: number, -- seconds of it before that, if they left and came back
+	spawning: boolean,
+	ticket: number, -- a new one cancels the spawn that was planned before
+	lostAt: number?, -- when the fighter went missing
+}
+-- Walked out of the running match but still on the server: paid at the end, unless they come back first
+type Gone = { player: Player, row: Types.ScoreRow, played: number }
 
-function MatchService.phase(): Types.MatchPhase
-	return "Waiting"
+local phase: Types.MatchPhase = "Waiting"
+local endsAt: number? = nil
+local matchId = 0
+local skipping = false
+local filling = false -- bots may take empty places
+local entries: { [number]: Entry } = {}
+local order: { Entry } = {} -- in the order they joined
+local gone: { [number]: Gone } = {}
+local preferred: { [number]: Types.WeaponId } = {} -- last weapon looked at, for people who have not signed up yet
+local random = Random.new()
+
+local function now(): number
+	return workspace:GetServerTimeNow()
 end
 
-function MatchService.participants(): { Types.Participant }
-	return {}
+-- Calls into another system. A failure there is reported and goes no further.
+local function safely(what: string, job: (...any) -> ...any, ...: any): (boolean, any)
+	local ok, result = xpcall(job, function(problem)
+		return debug.traceback(tostring(problem), 2)
+	end, ...)
+	if not ok then
+		warn(`[Match] {what} failed: {result}`)
+		return false, nil
+	end
+	return true, result
+end
+
+local function people(): number
+	local count = 0
+	for _, entry in order do
+		if not entry.who.isBot then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- Taking part in the running match, people still choosing a weapon included
+local function inField(onlyPeople: boolean): number
+	local count = 0
+	for _, entry in order do
+		if (entry.fielded or entry.pickBy) and not (onlyPeople and entry.who.isBot) then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function fighting(): boolean
+	return phase == "Countdown" or phase == "Active"
+end
+
+-- From the countdown to the end of the results, the match belongs to those who were in it
+local function underWay(): boolean
+	return fighting() or phase == "Ending" or phase == "Results"
+end
+
+-- Telling clients ----------------------------------------------------------------------------------------------
+
+local function nextMatchAt(): number?
+	if not endsAt then
+		return nil
+	end
+	local after = endsAt + Match.Intermission
+	if phase ~= "Results" then
+		after += Match.Results
+		if phase ~= "Ending" then
+			after += Match.Ending
+			if phase ~= "Active" then
+				after += Match.Duration
+			end
+		end
+	end
+	return after
 end
 
 function MatchService.info(player: Player): Types.MatchInfo
-	return { phase = "Waiting", endsAt = nil, joined = 0, needed = 0, inMatch = false, matchId = 0 }
+	local entry = entries[player.UserId]
+	local info: Types.MatchInfo = {
+		phase = phase,
+		endsAt = endsAt,
+		joined = if underWay() then inField(false) else #order,
+		needed = if Bots.Enabled then Bots.FillTo else Match.MinPlayers,
+		inMatch = entry ~= nil,
+		matchId = matchId,
+	}
+	if entry and not entry.fielded and underWay() then
+		if entry.pickBy then
+			info.phase, info.endsAt = "WeaponSelect", entry.pickBy
+		else
+			info.phase, info.endsAt = "Intermission", nextMatchAt()
+			info.joined = people()
+		end
+	end
+	return info
+end
+
+local function broadcast()
+	for _, player in Players:GetPlayers() do
+		Net.fire(player, "Match", MatchService.info(player))
+	end
+end
+
+local function notify(player: Player, text: string, style: string, detail: string?)
+	Net.fire(player, "Notify", { text = text, style = style, detail = detail })
+end
+
+local function setPhase(new: Types.MatchPhase, seconds: number?)
+	phase = new
+	endsAt = if seconds then now() + seconds else nil
+	skipping = false
+	broadcast()
+	MatchService.PhaseChanged:Fire(new)
+end
+
+-- Weapons --------------------------------------------------------------------------------------------------------
+
+-- What they chose or had highlighted, else what they used last, else anything
+local function settleWeapon(who: Types.Participant)
+	local profile = if who.player then DataService.get(who.player) else nil
+	if not who.weapon and profile then
+		who.weapon = profile.lastWeapon
+	end
+	who.weapon = who.weapon or WeaponConfig.Order[random:NextInteger(1, #WeaponConfig.Order)]
+	who.confirmed = true
+	if who.player and profile and profile.lastWeapon ~= who.weapon then
+		DataService.update(who.player, function(current)
+			current.lastWeapon = who.weapon
+		end)
+	end
+end
+
+-- Spawning ---------------------------------------------------------------------------------------------------------
+local function planSpawn(entry: Entry, delay: number)
+	entry.ticket += 1
+	entry.spawning = true
+	entry.lostAt = nil
+	local ticket, match = entry.ticket, matchId
+	local function valid(): boolean
+		return entries[entry.who.id] == entry and entry.ticket == ticket and entry.fielded and matchId == match and fighting()
+	end
+	task.delay(delay, function()
+		if valid() then
+			safely(`spawning {entry.who.name}`, SpawnService.spawn, entry.who)
+			-- the match may have ended, or the player left, while the character was loading
+			if not valid() and entry.ticket == ticket then
+				SpawnService.despawn(entry.who.id)
+			end
+		end
+		if entry.ticket == ticket then
+			entry.spawning = false
+		end
+	end)
+end
+
+--[[
+	Everybody in the match has a living fighter or is about to get one. Normally that follows from eliminations; this catches
+	the rest: a character that failed to load, was reset from the menu, or was destroyed by something nobody thought of.
+]]
+local function lookAfter(entry: Entry, time: number)
+	if entry.spawning then
+		return
+	end
+	local fighter = FighterService.get(entry.who.id)
+	if fighter and fighter.alive and fighter.model:IsDescendantOf(workspace) and fighter.humanoid.Health > 0 then
+		entry.lostAt = nil
+	elseif not entry.lostAt then
+		entry.lostAt = time
+	elseif time - entry.lostAt >= LOST_AFTER then
+		if fighter and fighter.alive then
+			safely("eliminating a lost fighter", DamageService.eliminate, fighter, "Health")
+		end
+		if not entry.spawning then
+			planSpawn(entry, 0)
+		end
+	end
+end
+
+-- Puts somebody into the match that is starting or running
+local function field(entry: Entry)
+	settleWeapon(entry.who)
+	entry.fielded = true
+	entry.pickBy = nil
+	entry.since = if phase == "Active" then now() else nil
+	planSpawn(entry, 0)
+end
+
+-- Bots and places -----------------------------------------------------------------------------------------------------
+local function remove(entry: Entry)
+	local id = entry.who.id
+	entries[id] = nil
+	local at = table.find(order, entry)
+	if at then
+		table.remove(order, at)
+	end
+	entry.ticket += 1 -- cancels a planned spawn
+	safely("clearing the arena", SpawnService.despawn, id)
+end
+
+-- The bot that will be missed least
+local function dropBot(): boolean
+	local worst: Entry? = nil
+	local worstScore = math.huge
+	for _, entry in order do
+		if entry.who.isBot then
+			local row = if fighting() then ScoreService.row(entry.who.id) else nil
+			local score = if row then row.score else 0
+			if score <= worstScore then
+				worst, worstScore = entry, score
+			end
+		end
+	end
+	if worst then
+		if fighting() then
+			ScoreService.leave(worst.who.id)
+		end
+		remove(worst)
+	end
+	return worst ~= nil
+end
+
+local function newEntry(who: Types.Participant): Entry
+	local entry: Entry = {
+		who = who,
+		fielded = false,
+		pickBy = nil,
+		since = nil,
+		played = 0,
+		spawning = false,
+		ticket = 0,
+		lostAt = nil,
+	}
+	entries[who.id] = entry
+	table.insert(order, entry)
+	return entry
+end
+
+-- Between matches: as many bots as there are places to fill, and no more
+local function balanceBots()
+	local humans = people()
+	local wanted = 0
+	if Bots.Enabled and filling and humans > 0 then
+		wanted = math.clamp(Bots.FillTo - humans, 0, math.max(Match.MaxPlayers - humans, 0))
+	end
+	local have = #order - humans
+	while have > wanted and dropBot() do
+		have -= 1
+	end
+	while have < wanted do
+		local ok, who = safely("making a bot", BotService.newParticipant)
+		if not ok or entries[who.id] then
+			break
+		end
+		newEntry(who)
+		have += 1
+	end
+end
+
+-- Joining and leaving ------------------------------------------------------------------------------------------------------
+local function join(player: Player)
+	local id = player.UserId
+	if entries[id] or not player.Parent then
+		broadcast()
+		return
+	end
+	if people() >= Match.MaxPlayers then
+		notify(player, "The arena is full", "Bad", "Try again in a moment")
+		return
+	end
+	local entry =
+		newEntry({ id = id, name = player.DisplayName, player = player, isBot = false, weapon = preferred[id], confirmed = false })
+
+	if fighting() then
+		local left = if phase == "Active" and endsAt then endsAt - now() else math.huge
+		if left >= Match.JoinUntilLeft and (inField(false) < Match.MaxPlayers or dropBot()) then
+			entry.pickBy = now() + Match.WeaponSelect
+			local before = gone[id]
+			if before then
+				entry.played = before.played
+				gone[id] = nil
+			end
+		else
+			notify(player, "You are in the next match", "Info", "This one is nearly over")
+		end
+	elseif phase == "Intermission" or phase == "WeaponSelect" then
+		balanceBots()
+	end
+	broadcast()
+end
+
+local function playedShare(entry: Entry): number
+	local seconds = entry.played + (if entry.since then now() - entry.since else 0)
+	return math.clamp(seconds / Match.Duration, 0, 1)
+end
+
+local function payLeaver(left: Gone): number
+	local _, amount = safely("paying a leaver", ProgressionService.leave, left.player, left.row, left.played / Match.Duration)
+	return amount or 0
+end
+
+-- offServer: the player is not just back in the menu but gone from the server
+local function leave(id: number, offServer: boolean)
+	local entry = entries[id]
+	local before = gone[id]
+	if before and offServer then
+		gone[id] = nil
+		payLeaver(before)
+	end
+	if not entry then
+		return
+	end
+	if entry.fielded and phase == "Active" then
+		-- walking out does not save anybody from being eliminated: whoever hit them last gets the point
+		local fighter = FighterService.get(id)
+		if fighter and fighter.alive then
+			safely("a fighter leaving", DamageService.eliminate, fighter, "Left")
+		end
+		local row = ScoreService.row(id)
+		if row and entry.who.player then
+			local left: Gone = { player = entry.who.player, row = row, played = playedShare(entry) * Match.Duration }
+			if offServer then
+				payLeaver(left)
+			else
+				gone[id] = left
+			end
+		end
+	end
+	if entry.fielded and fighting() then
+		ScoreService.leave(id)
+	end
+	remove(entry)
+	if phase == "Intermission" or phase == "WeaponSelect" then
+		balanceBots()
+	end
+	broadcast()
+end
+
+local function selectWeapon(player: Player, weapon: string, confirmed: boolean)
+	if not (WeaponConfig.Weapons :: any)[weapon] then
+		return
+	end
+	local id = weapon :: Types.WeaponId
+	local entry = entries[player.UserId]
+	if not entry then
+		preferred[player.UserId] = id
+		return
+	end
+	if entry.fielded and underWay() then
+		return -- no changes during a match
+	end
+	entry.who.weapon = id
+	preferred[player.UserId] = id
+	if phase == "WeaponSelect" then
+		entry.who.confirmed = confirmed
+	elseif entry.pickBy and confirmed then
+		entry.pickBy = now() -- the phase thread lets them in on its next look
+	end
+end
+
+-- Phases ----------------------------------------------------------------------------------------------------------------------
+
+-- Waits for the end of the phase, for skip(), or for `stop` to say so. Looks after latecomers and lost fighters on the way.
+local function hold(stop: (() -> boolean)?)
+	while endsAt and now() < endsAt and not skipping do
+		if stop and stop() then
+			return
+		end
+		if fighting() then
+			local time = now()
+			for _, entry in table.clone(order) do
+				if entry.pickBy and time >= entry.pickBy then
+					settleWeapon(entry.who)
+					ScoreService.join(entry.who)
+					field(entry)
+					broadcast()
+				elseif entry.fielded then
+					lookAfter(entry, time)
+				end
+			end
+		end
+		task.wait(TICK)
+	end
+end
+
+local function enoughPeople(): boolean
+	return people() >= (if Bots.Enabled then 1 else Match.MinPlayers)
+end
+
+local function waiting()
+	filling = false
+	setPhase("Waiting")
+	balanceBots()
+	local fillAt: number? = nil
+	while true do
+		local count = people()
+		if Bots.Enabled then
+			if count >= Bots.FillTo then
+				break
+			elseif count == 0 then
+				fillAt = nil
+			else
+				fillAt = fillAt or now() + (if RunService:IsStudio() then Bots.WaitInStudio else Bots.WaitBeforeFill)
+				if skipping or now() >= fillAt :: number then
+					break
+				end
+			end
+		elseif count >= Match.MinPlayers then
+			break
+		end
+		skipping = false
+		if endsAt ~= fillAt then
+			endsAt = fillAt
+			broadcast()
+		end
+		task.wait(TICK)
+	end
+	filling = true
+	balanceBots()
+end
+
+local function intermission()
+	setPhase("Intermission", Match.Intermission)
+	balanceBots()
+	broadcast()
+	hold(function()
+		return not enoughPeople()
+	end)
+end
+
+local function weaponSelect()
+	matchId += 1
+	for _, entry in order do
+		entry.who.confirmed = entry.who.isBot
+	end
+	setPhase("WeaponSelect", Match.WeaponSelect)
+	local full = endsAt :: number
+	local short: number? = nil
+	hold(function()
+		if not enoughPeople() then
+			return true
+		end
+		local everybody = true
+		for _, entry in order do
+			everybody = everybody and entry.who.confirmed
+		end
+		-- the short clock starts when the last one confirms, and stops if somebody changes their mind
+		short = if everybody then short or now() + Match.WeaponSelectShort else nil
+		local ends = if short then math.min(full, short) else full
+		if ends ~= endsAt then
+			endsAt = ends
+			broadcast()
+		end
+		return false
+	end)
+end
+
+local function countdown()
+	safely("resetting the arena", ArenaService.reset)
+	safely("switching combat off", CombatService.setEnabled, false)
+	SpawnService.hold(true)
+	table.clear(gone)
+	local participants = {}
+	for _, entry in order do
+		settleWeapon(entry.who)
+		entry.played, entry.since = 0, nil
+		table.insert(participants, entry.who)
+	end
+	safely("starting the rewards", ProgressionService.begin)
+	safely("starting the score", ScoreService.begin, participants)
+	phase = "Countdown" -- before anybody spawns: planSpawn only works during a match
+	for _, entry in order do
+		field(entry)
+	end
+	setPhase("Countdown", Match.Countdown)
+	hold(function()
+		return inField(true) == 0
+	end)
+end
+
+local function active()
+	setPhase("Active", Match.Duration)
+	local time = now()
+	safely("starting the arena", function()
+		ArenaService.setMatchEnd(endsAt)
+		ArenaService.setRunning(true)
+	end)
+	SpawnService.hold(false)
+	for _, entry in order do
+		if entry.fielded then
+			entry.since = time
+			local fighter = FighterService.get(entry.who.id)
+			if fighter then
+				safely("protecting a fighter", FighterService.protect, fighter, Match.SpawnProtection)
+			end
+		end
+	end
+	safely("switching combat on", CombatService.setEnabled, true)
+	hold(function()
+		-- nobody to play for, or nobody to play against
+		return inField(true) == 0 or inField(false) < 2
+	end)
+end
+
+local function finish(): Types.Results
+	safely("switching combat off", CombatService.setEnabled, false)
+	safely("stopping the arena", ArenaService.setRunning, false)
+	local shares: { [number]: number } = {}
+	for _, entry in order do
+		if entry.fielded then
+			shares[entry.who.id] = playedShare(entry)
+		end
+		entry.since = nil
+	end
+	local _, rows = safely("adding up the score", ScoreService.finish)
+	rows = rows or {}
+	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares)
+	for _, left in gone do
+		local amount = payLeaver(left)
+		if amount > 0 then
+			notify(left.player, `+{amount} {ProgressionConfig.CurrencyName}`, "Info", "For the match you left")
+		end
+	end
+	table.clear(gone)
+	setPhase("Ending", Match.Ending)
+	local best = rows[1]
+	return {
+		matchId = matchId,
+		rows = rows,
+		winnerId = if best and best.score > 0 then best.id else nil,
+		mine = rewards or {},
+	} :: any
+end
+
+local function clearField()
+	for _, entry in order do
+		entry.ticket += 1
+		entry.spawning, entry.fielded, entry.since, entry.pickBy = false, false, nil, nil
+		safely("clearing the arena", SpawnService.despawn, entry.who.id)
+	end
+end
+
+local function results(all: any)
+	-- a copy of who took part: `fielded` is about to be cleared
+	for _, entry in order do
+		local player = entry.who.player
+		if player and entry.fielded then
+			Net.fire(
+				player,
+				"Results",
+				{ matchId = all.matchId, rows = all.rows, winnerId = all.winnerId, mine = all.mine[entry.who.id] } :: Types.Results
+			)
+		end
+	end
+	setPhase("Results", Match.Results)
+	for _, entry in order do
+		entry.ticket += 1
+		entry.spawning = false
+		safely("clearing the arena", SpawnService.despawn, entry.who.id)
+	end
+	hold()
+end
+
+-- From one intermission to the end of the results. Returns early whenever there is nobody left to play.
+local function round()
+	intermission()
+	if not enoughPeople() then
+		return
+	end
+	weaponSelect()
+	if not enoughPeople() then
+		return
+	end
+	countdown()
+	if inField(true) == 0 then
+		return
+	end
+	active()
+	local all = finish()
+	if inField(true) == 0 then
+		return -- everybody walked out; whoever is waiting for the next match need not sit through the results
+	end
+	hold()
+	results(all)
+end
+
+-- Leaves nothing behind, whatever happened to the round
+local function cleanUp()
+	safely("switching combat off", CombatService.setEnabled, false)
+	safely("stopping the arena", ArenaService.setRunning, false)
+	safely("resetting the arena", ArenaService.reset)
+	safely("letting go", SpawnService.hold, false)
+	clearField()
+end
+
+local function run()
+	while true do
+		local ok = true
+		if not enoughPeople() or not filling then
+			ok = safely("waiting for players", waiting)
+		end
+		ok = ok and safely("the match", round)
+		cleanUp()
+		if not ok then
+			task.wait(1) -- an error that comes back every time must not spin
+		end
+	end
+end
+
+-- Interface --------------------------------------------------------------------------------------------------------------------
+function MatchService.phase(): Types.MatchPhase
+	return phase
+end
+
+-- Those in the running match, or everybody signed up for the next while none is running
+function MatchService.participants(): { Types.Participant }
+	local list = {}
+	for _, entry in order do
+		if entry.fielded or not underWay() then
+			table.insert(list, entry.who)
+		end
+	end
+	return list
 end
 
 -- Ends the current phase now (testing)
-function MatchService.skip() end
+function MatchService.skip()
+	skipping = true
+end
+
+function MatchService.init()
+	Net.on("JoinMatch", join)
+	Net.on("LeaveMatch", function(player: Player)
+		leave(player.UserId, false)
+	end)
+	Net.on("SelectWeapon", selectWeapon)
+	Net.handle("Snapshot", function(player: Player)
+		return { match = MatchService.info(player), scoreboard = ScoreService.rows(), arenaEvent = ArenaService.currentEvent() }
+	end)
+	DamageService.Eliminated:Connect(function(elimination: DamageService.Elimination)
+		local entry = entries[elimination.victim.id]
+		if entry and entry.fielded and phase == "Active" and elimination.cause ~= "Left" then
+			planSpawn(entry, Match.RespawnDelay)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		leave(player.UserId, true)
+		preferred[player.UserId] = nil
+		SpawnService.forget(player.UserId)
+	end)
+end
+
+function MatchService.start()
+	local function welcome(player: Player)
+		Net.fire(player, "Match", MatchService.info(player))
+		Net.fire(player, "Scoreboard", ScoreService.rows())
+		local event = ArenaService.currentEvent()
+		if event then
+			Net.fire(player, "ArenaEvent", event)
+		end
+	end
+	Players.PlayerAdded:Connect(welcome)
+	for _, player in Players:GetPlayers() do
+		welcome(player)
+	end
+	task.spawn(run)
+end
 
 return MatchService

@@ -1,27 +1,637 @@
 --!strict
--- STUB. Owner: Game systems. The functions below are the agreed interface (docs/ARCHITECTURE.md); replace the bodies, keep the signatures.
+--[[
+	Everything the arena does by itself: ring-outs, launch pads, vents, bridges that break, platforms that fall, events.
+
+	It is one state machine stepped every frame, with times written on the things they belong to and no threads, so a match can
+	stop at any moment and nothing is left half done. The server only decides and switches collision; clients do all the moving
+	and fading (ArenaController), told by ArenaFx.
+
+	Left on the instances for clients: `Fallen` and `Cracked` on models that can fall, `Home` on moving platforms (where `Hit`
+	was built), `Wind` (velocity while it blows) and `WindDirection` (from the warning on) on Workspace.
+]]
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Shared = ReplicatedStorage.Shared
+local ArenaConfig = require(Shared.ArenaConfig)
+local ArenaMotion = require(Shared.Util.ArenaMotion)
+local GameConfig = require(Shared.GameConfig)
+local Layout = require(Shared.ArenaLayout)
+local Net = require(Shared.Net)
+local Types = require(Shared.Types)
+
+local ArenaFallback = require(script.Parent.Parent.ArenaFallback)
+local DamageService = require(script.Parent.DamageService)
+local FighterService = require(script.Parent.FighterService)
+local KnockbackService = require(script.Parent.KnockbackService)
+local MovementService = require(script.Parent.MovementService)
 
 local ArenaService = {}
 
-function ArenaService.init() end
+local BODY = Vector3.new(4.5, 7, 4.5) -- room a person needs, with a margin for where they really are by now
+local ALLOW_EVERY = 0.25 -- seconds between telling MovementService about wind and moving platforms
 
-function ArenaService.start() end
+-- Something that can fall: a bridge plank, a high platform or a wedge of the core
+type Piece = {
+	model: Model,
+	name: string,
+	bridge: string?,
+	health: number,
+	cracked: boolean,
+	shakeAt: number?, -- the warning starts
+	fallAt: number?,
+	backAt: number?,
+	fallen: { [BasePart]: boolean }?, -- the parts that were solid; nil while it is standing
+}
+type Pad = { name: string, position: Vector3, radius: number, target: Piece?, landing: Vector3, standing: { [number]: boolean } }
+type Vent = { name: string, position: Vector3, radius: number, eruptAt: number, warned: boolean, hit: { [number]: boolean }? }
+type Mover = { hit: BasePart, motion: ArenaMotion.Mover, turn: CFrame, half: Vector3 }
+type Running = { def: ArenaConfig.EventDef, info: Types.ArenaEventInfo }
 
--- Everything back in place: before each match
-function ArenaService.reset() end
+local random = Random.new()
+local normalGravity = 130
+local pieces: { Piece } = {}
+local planks: { Piece } = {}
+local highs: { Piece } = {}
+local core: { Piece } = {}
+local pads: { Pad } = {}
+local vents: { Vent } = {}
+local movers: { Mover } = {}
+local padReadyAt: { [number]: number } = {}
 
--- Vents, events and breaking planks only work while a match runs. Pads and movers always do.
-function ArenaService.setRunning(running: boolean) end
+local running = false
+local endsAt: number? = nil -- of the match
+local event: Running? = nil
+local lastEvent: string? = nil
+local nextEventAt: number? = nil
+local moveClock, allowClock = 0, 0
 
-function ArenaService.startEvent(id: string): boolean
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+-- One part of the arena failing must not stop the rest of it, nor fill the log sixty times a second
+local complained: { [string]: number } = {}
+local function try(what: string, job: (...any) -> (), ...: any)
+	local ok, problem = pcall(job, ...)
+	if not ok and os.clock() - (complained[what] or -math.huge) > 10 then
+		complained[what] = os.clock()
+		warn(`[Arena] {what} failed: {problem}`)
+	end
+end
+
+-- Pieces that fall ----------------------------------------------------------------------------------------
+local function tell(piece: Piece, state: string, at: number)
+	if piece.bridge then
+		if state ~= "Shake" then
+			Net.fireAll(
+				"ArenaFx",
+				{ k = "Plank", bridge = piece.bridge, plank = piece.name, state = if state == "Fall" then "Break" else state }
+			)
+		end
+	else
+		Net.fireAll("ArenaFx", { k = "Platform", name = piece.name, state = state, at = at })
+	end
+end
+
+local function fall(piece: Piece, time: number)
+	local solid: { [BasePart]: boolean } = {}
+	for _, part in piece.model:GetDescendants() do
+		if part:IsA("BasePart") and part.CanCollide then
+			solid[part] = part.CanQuery
+			part.CanCollide = false
+			part.CanQuery = false -- it must not stop blades or cameras either
+		end
+	end
+	piece.fallen = solid
+	piece.shakeAt, piece.fallAt = nil, nil
+	piece.model:SetAttribute("Fallen", true)
+	tell(piece, "Fall", time)
+end
+
+local function restore(piece: Piece, time: number)
+	local was = piece.fallen
+	local touched = was ~= nil or piece.cracked or piece.fallAt ~= nil
+	for part, query in was or {} :: { [BasePart]: boolean } do
+		part.CanCollide = true
+		part.CanQuery = query
+	end
+	piece.fallen, piece.shakeAt, piece.fallAt, piece.backAt = nil, nil, nil, nil
+	piece.health, piece.cracked = ArenaConfig.Bridge.PlankHealth, false
+	piece.model:SetAttribute("Fallen", nil)
+	piece.model:SetAttribute("Cracked", nil)
+	if touched then
+		tell(piece, "Restore", time)
+	end
+end
+
+-- Would somebody be stuck inside it if it came back now?
+local function blocked(piece: Piece, fighters: { Types.Fighter }): boolean
+	for part in piece.fallen or {} :: { [BasePart]: boolean } do
+		for _, fighter in fighters do
+			if ArenaMotion.boxDistance(part.CFrame, part.Size + BODY, fighter.root.Position) == 0 then
+				return true
+			end
+		end
+	end
 	return false
 end
 
--- Damages bridge planks near a blow
-function ArenaService.strike(position: Vector3, radius: number, damage: number) end
+local function stepPieces(time: number, fighters: { Types.Fighter })
+	for _, piece in pieces do
+		if piece.shakeAt and time >= piece.shakeAt then
+			piece.shakeAt = nil
+			tell(piece, "Shake", piece.fallAt or time)
+		end
+		if piece.fallAt and time >= piece.fallAt then
+			fall(piece, time)
+		end
+		if piece.backAt and time >= piece.backAt and not blocked(piece, fighters) then
+			restore(piece, time)
+		end
+	end
+end
 
-function ArenaService.isOutside(position: Vector3): boolean
+local function standing(piece: Piece): boolean
+	return piece.fallen == nil and piece.fallAt == nil
+end
+
+-- Damages bridge planks near a blow
+function ArenaService.strike(position: Vector3, radius: number, damage: number)
+	if not running or damage <= 0 then
+		return
+	end
+	for _, plank in planks do
+		local hit = plank.model.PrimaryPart
+		if hit and standing(plank) and ArenaMotion.boxDistance(hit.CFrame, hit.Size, position) <= radius then
+			plank.health -= damage
+			if not plank.cracked and plank.health <= ArenaConfig.Bridge.PlankHealth * ArenaConfig.Bridge.CrackAt then
+				plank.cracked = true
+				plank.model:SetAttribute("Cracked", true)
+				tell(plank, "Crack", now())
+			end
+			if plank.health <= 0 then
+				plank.fallAt = now() + ArenaConfig.Bridge.FallDelay
+				plank.backAt = now() + ArenaConfig.Bridge.FallDelay + ArenaConfig.Bridge.RestoreAfter
+			end
+		end
+	end
+end
+
+-- Events ----------------------------------------------------------------------------------------------------
+local COMPASS = { "south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west" }
+
+type Behaviour = {
+	warn: ((def: ArenaConfig.EventDef, startsAt: number, stopsAt: number) -> string?)?,
+	begin: (def: ArenaConfig.EventDef, startsAt: number, stopsAt: number) -> (),
+	stop: (() -> ())?,
+}
+local behaviours: { [string]: Behaviour } = {
+	LowGravity = {
+		begin = function(def)
+			workspace.Gravity = normalGravity * def.values.gravity
+		end,
+		stop = function()
+			workspace.Gravity = normalGravity
+		end,
+	},
+	DoubleImpact = {
+		begin = function(def)
+			DamageService.setKnockbackScale(def.values.knockback)
+		end,
+		stop = function()
+			DamageService.setKnockbackScale(1)
+		end,
+	},
+	WindSurge = {
+		warn = function()
+			-- one of eight directions, +Z being south
+			local pick = random:NextInteger(1, 8)
+			local angle = (pick - 1) * math.pi / 4
+			workspace:SetAttribute("WindDirection", Vector3.new(math.sin(angle), 0, math.cos(angle)))
+			return COMPASS[pick]
+		end,
+		begin = function(def)
+			local direction = workspace:GetAttribute("WindDirection") :: Vector3?
+			workspace:SetAttribute("Wind", (direction or Vector3.zAxis) * def.values.push)
+		end,
+		stop = function()
+			workspace:SetAttribute("Wind", nil)
+			workspace:SetAttribute("WindDirection", nil)
+		end,
+	},
+	FallingPlatforms = {
+		begin = function(def, startsAt, stopsAt)
+			local order = table.clone(highs)
+			random:Shuffle(order)
+			for i, piece in order do
+				piece.shakeAt = startsAt + (i - 1) * def.values.stagger
+				piece.fallAt = startsAt + (i - 1) * def.values.stagger + def.values.shake
+				piece.backAt = stopsAt
+			end
+		end,
+	},
+	CentralCollapse = {
+		warn = function(def, startsAt, stopsAt)
+			for i, piece in core do
+				piece.shakeAt = now()
+				piece.fallAt = startsAt + (i - 1) * def.values.stagger
+				piece.backAt = stopsAt
+			end
+			return nil
+		end,
+		begin = function() end, -- they fall by themselves
+	},
+}
+
+local function announce(info: Types.ArenaEventInfo)
+	Net.fireAll("ArenaEvent", info)
+end
+
+function ArenaService.startEvent(id: string): boolean
+	if event then
+		return false
+	end
+	for _, def in ArenaConfig.Events.List do
+		if def.id == id and behaviours[id] then
+			local startsAt = now() + def.warning
+			local warn = behaviours[id].warn
+			local direction = if warn then warn(def, startsAt, startsAt + def.duration) else nil
+			local detail = string.gsub(def.detail, "{direction}", direction or "")
+			local info: Types.ArenaEventInfo = { id = id, name = def.name, phase = "Warning", endsAt = startsAt, detail = detail }
+			event = { def = def, info = info }
+			lastEvent = id
+			announce(info)
+			return true
+		end
+	end
 	return false
+end
+
+local function stopEvent(time: number)
+	local current = event
+	if not current then
+		return
+	end
+	event = nil
+	local stop = behaviours[current.def.id].stop
+	if stop then
+		stop()
+	end
+	-- anything it was about to drop stays up, anything it dropped comes back as soon as there is room
+	for _, piece in pieces do
+		if not piece.bridge and (piece.fallAt or piece.fallen) then
+			piece.shakeAt, piece.fallAt, piece.backAt = nil, nil, time
+		end
+	end
+	announce({ id = current.def.id, name = current.def.name, phase = "Over", endsAt = time, detail = current.info.detail })
+end
+
+local function stepEvents(time: number)
+	local current = event
+	if current then
+		if time >= current.info.endsAt then
+			if current.info.phase == "Warning" then
+				local stopsAt = current.info.endsAt + current.def.duration
+				local startsAt = current.info.endsAt
+				current.info =
+					{ id = current.def.id, name = current.def.name, phase = "Active", endsAt = stopsAt, detail = current.info.detail }
+				behaviours[current.def.id].begin(current.def, startsAt, stopsAt)
+				announce(current.info)
+			else
+				stopEvent(time)
+				nextEventAt = time + ArenaConfig.Events.Every
+			end
+		end
+	elseif running and nextEventAt and time >= nextEventAt and ArenaConfig.Events.Enabled then
+		local left = if endsAt then endsAt - time else math.huge
+		local def = ArenaMotion.chooseEvent(ArenaConfig.Events.List, lastEvent, left, ArenaConfig.Events.QuietAtEnd, random:NextNumber())
+		nextEventAt = nil
+		if def then
+			ArenaService.startEvent(def.id)
+		end
+	end
+end
+
+function ArenaService.currentEvent(): Types.ArenaEventInfo?
+	return if event then event.info else nil
+end
+
+-- Pads --------------------------------------------------------------------------------------------------------
+
+-- If gravity is about to change: in how many seconds, and to what
+local function gravityChange(time: number): (number?, number?)
+	if event and event.def.id == "LowGravity" then
+		local next = if event.info.phase == "Warning" then normalGravity * event.def.values.gravity else normalGravity
+		return event.info.endsAt - time, next
+	end
+	return nil, nil
+end
+
+local function throw(pad: Pad, fighter: Types.Fighter, time: number)
+	local gravity = workspace.Gravity
+	local changeIn, nextGravity = gravityChange(time)
+	local base = ArenaConfig.Pad.FlightTime
+	local flight = ArenaMotion.flightTime(base, normalGravity, gravity)
+	if changeIn and nextGravity and changeIn < flight then
+		flight = math.max(flight, ArenaMotion.flightTime(base, normalGravity, nextGravity))
+	end
+	local from = fighter.root.Position
+	-- the body's middle has to end as high above the platform as it is above the pad now
+	local to = pad.landing + Vector3.new(0, from.Y - pad.position.Y, 0)
+	local velocity = ArenaMotion.launch(from, to, gravity, flight, changeIn, nextGravity)
+	padReadyAt[fighter.id] = time + ArenaConfig.Pad.Cooldown
+	MovementService.allow(fighter, velocity.Magnitude + 10, flight + 0.5)
+	KnockbackService.launch(fighter, velocity, 0)
+	Net.fireAll("ArenaFx", { k = "Pad", pad = pad.name, id = fighter.id })
+end
+
+local function stepPads(time: number, fighters: { Types.Fighter })
+	for _, pad in pads do
+		-- never throw anybody at a platform that is not there
+		local ready = pad.target ~= nil and standing(pad.target)
+		for _, fighter in fighters do
+			local offset = fighter.root.Position - pad.position
+			local on = offset.X * offset.X + offset.Z * offset.Z <= pad.radius * pad.radius
+				and offset.Y > 0
+				and offset.Y <= ArenaConfig.Pad.Reach
+				and not fighter.root.Anchored
+			if not on then
+				pad.standing[fighter.id] = nil
+			elseif ready and not pad.standing[fighter.id] and time >= (padReadyAt[fighter.id] or 0) then
+				pad.standing[fighter.id] = true
+				throw(pad, fighter, time)
+			end
+		end
+	end
+end
+
+-- Vents ---------------------------------------------------------------------------------------------------------
+local function stepVents(time: number, fighters: { Types.Fighter })
+	local config = ArenaConfig.Vent
+	for _, vent in vents do
+		if not vent.warned and time >= vent.eruptAt - config.Warning then
+			vent.warned = true
+			Net.fireAll("ArenaFx", { k = "Vent", vent = vent.name, state = "Warn", at = vent.eruptAt })
+		end
+		if time >= vent.eruptAt then
+			if not vent.hit then
+				vent.hit = {}
+				Net.fireAll("ArenaFx", { k = "Vent", vent = vent.name, state = "Erupt", at = vent.eruptAt })
+			end
+			local hit = vent.hit :: { [number]: boolean }
+			for _, fighter in fighters do
+				local offset = fighter.root.Position - vent.position
+				local flat = Vector3.new(offset.X, 0, offset.Z)
+				if not hit[fighter.id] and flat.Magnitude <= vent.radius and offset.Y > -1 and offset.Y <= config.Height then
+					hit[fighter.id] = true
+					local out = if flat.Magnitude > 0.1 then flat.Unit else Vector3.zero
+					-- no attacker: DamageService gives the credit to whoever hit this fighter last
+					DamageService.apply(fighter, {
+						from = nil,
+						amount = config.Damage,
+						cause = "Hazard",
+						knockback = out * config.Push + Vector3.new(0, config.Lift, 0),
+						hitstun = config.Stun,
+						point = vent.position,
+					})
+				end
+			end
+			if time >= vent.eruptAt + config.Active then
+				vent.eruptAt += config.Every
+				vent.warned, vent.hit = false, nil
+			end
+		end
+	end
+end
+
+-- Ring-outs, wind, moving platforms --------------------------------------------------------------------------------
+function ArenaService.isOutside(position: Vector3): boolean
+	return ArenaMotion.outside(Layout.bounds, position)
+end
+
+local solidGround = RaycastParams.new()
+solidGround.FilterType = Enum.RaycastFilterType.Exclude
+solidGround.RespectCanCollide = true
+
+-- Is there ground under this point that is going to stay there?
+function ArenaService.isSafe(position: Vector3): boolean
+	local fightersFolder = workspace:FindFirstChild("Fighters")
+	solidGround.FilterDescendantsInstances = if fightersFolder then { fightersFolder } else {}
+	local ground = workspace:Raycast(position + Vector3.new(0, 4, 0), Vector3.new(0, -12, 0), solidGround)
+	if not ground then
+		return false
+	end
+	for _, piece in pieces do
+		if not standing(piece) and ground.Instance:IsDescendantOf(piece.model) then
+			return false
+		end
+	end
+	return true
+end
+
+local function stepRingOuts(fighters: { Types.Fighter })
+	for _, fighter in fighters do
+		if ArenaService.isOutside(fighter.root.Position) then
+			try("a ring-out", DamageService.eliminate, fighter, "RingOut")
+		end
+	end
+end
+
+-- Players are pushed by their own device (ArenaController), bots here, by the same amount
+local function stepWind(dt: number, fighters: { Types.Fighter })
+	local wind = workspace:GetAttribute("Wind") :: Vector3?
+	if not wind then
+		return
+	end
+	for _, fighter in fighters do
+		if not fighter.player and not fighter.root.Anchored then
+			local airborne = fighter.humanoid.FloorMaterial == Enum.Material.Air
+			local push = if airborne and event then wind.Unit * event.def.values.air else wind
+			solidGround.FilterDescendantsInstances = { fighter.model.Parent or fighter.model }
+			if not workspace:Raycast(fighter.root.Position, push.Unit * 2, solidGround) then
+				fighter.root.CFrame += push * dt
+			end
+		end
+	end
+end
+
+-- Only the part people stand on moves here. The visuals stay where they were built, and every client carries them along.
+local function placeMover(mover: Mover, time: number)
+	local position, velocity = ArenaMotion.sample(mover.motion, time)
+	-- the layout gives the walking surface, a part is placed by its middle
+	mover.hit.CFrame = CFrame.new(position - Vector3.new(0, mover.half.Y, 0)) * mover.turn
+	mover.hit.AssemblyLinearVelocity = velocity
+end
+
+-- The speed check has to know when the arena itself is moving somebody
+local function stepAllowance(time: number, fighters: { Types.Fighter })
+	local wind = workspace:GetAttribute("Wind") :: Vector3?
+	for _, fighter in fighters do
+		if fighter.player then
+			local extra = if wind and event then event.def.values.air else 0
+			for _, mover in movers do
+				local position, velocity = ArenaMotion.sample(mover.motion, time)
+				local offset = fighter.root.Position - position
+				if math.abs(offset.X) < mover.half.X + 4 and math.abs(offset.Z) < mover.half.Z + 4 and offset.Y > -2 and offset.Y < 16 then
+					extra += velocity.Magnitude
+				end
+			end
+			if extra > 0 then
+				MovementService.allow(fighter, GameConfig.Movement.Sprint + extra, ALLOW_EVERY * 3)
+			end
+		end
+	end
+end
+
+local function step(dt: number)
+	local time = now()
+	local fighters = FighterService.all()
+	stepRingOuts(fighters)
+	try("a launch pad", stepPads, time, fighters)
+	try("an event", stepEvents, time)
+	try("a falling piece", stepPieces, time, fighters)
+	try("the wind", stepWind, dt, fighters)
+	if running then
+		try("a vent", stepVents, time, fighters)
+	end
+	moveClock += dt
+	if moveClock >= 1 / ArenaConfig.Mover.ServerRate then
+		moveClock = 0
+		for _, mover in movers do
+			placeMover(mover, time)
+		end
+	end
+	allowClock += dt
+	if allowClock >= ALLOW_EVERY then
+		allowClock = 0
+		try("the speed allowance", stepAllowance, time, fighters)
+	end
+end
+
+-- Match ----------------------------------------------------------------------------------------------------------------
+
+-- Everything back in place: before each match
+function ArenaService.reset()
+	local time = now()
+	stopEvent(time)
+	workspace.Gravity = normalGravity
+	workspace:SetAttribute("Wind", nil)
+	workspace:SetAttribute("WindDirection", nil)
+	DamageService.setKnockbackScale(1)
+	for _, piece in pieces do
+		restore(piece, time)
+	end
+	for _, pad in pads do
+		table.clear(pad.standing)
+	end
+	table.clear(padReadyAt)
+	lastEvent, nextEventAt = nil, nil
+end
+
+-- When the match ends, so that no event starts too late to finish
+function ArenaService.setMatchEnd(time: number?)
+	endsAt = time
+end
+
+-- Vents, events and breaking planks only work while a match runs. Pads and movers always do.
+function ArenaService.setRunning(on: boolean)
+	if running == on then
+		return
+	end
+	running = on
+	local time = now()
+	if on then
+		nextEventAt = time + ArenaConfig.Events.First
+		for i, vent in vents do
+			vent.eruptAt = time + ArenaConfig.Vent.First + (i - 1) * ArenaConfig.Vent.Every / #vents
+			vent.warned, vent.hit = false, nil
+		end
+	else
+		nextEventAt, endsAt = nil, nil
+		stopEvent(time)
+	end
+end
+
+local function pieceOf(model: Instance, bridge: string?): Piece
+	local piece: Piece = {
+		model = model :: Model,
+		name = model.Name,
+		bridge = bridge,
+		health = ArenaConfig.Bridge.PlankHealth,
+		cracked = false,
+		shakeAt = nil,
+		fallAt = nil,
+		backAt = nil,
+		fallen = nil,
+	}
+	table.insert(pieces, piece)
+	return piece
+end
+
+function ArenaService.init()
+	normalGravity = workspace.Gravity
+	local arena = ArenaFallback.ensure() :: any
+	local byName: { [string]: Piece } = {}
+	for _, place in Layout.elevated do
+		byName[place.name] = pieceOf(arena.High[place.name])
+		table.insert(highs, byName[place.name])
+	end
+	for i = 1, 8 do
+		table.insert(core, pieceOf(arena.Core[`Core{i}`]))
+	end
+	for _, bridge in Layout.bridges do
+		for i = 1, bridge.planks do
+			table.insert(planks, pieceOf(arena.Bridges[bridge.name][`Plank{i}`], bridge.name))
+		end
+	end
+	for _, place in Layout.pads do
+		local target = byName[arena.Pads[place.name]:GetAttribute("Target") or place.target] or byName[place.target]
+		local landing = Vector3.zero
+		for _, high in Layout.elevated do
+			if target and high.name == target.name then
+				landing = ArenaMotion.vector(high.position)
+			end
+		end
+		table.insert(pads, {
+			name = place.name,
+			position = ArenaMotion.vector(place.position),
+			radius = place.radius,
+			target = target,
+			landing = landing,
+			standing = {},
+		})
+	end
+	for _, place in Layout.vents do
+		table.insert(vents, {
+			name = place.name,
+			position = ArenaMotion.vector(place.position),
+			radius = place.radius,
+			eruptAt = math.huge,
+			warned = false,
+			hit = nil,
+		})
+	end
+	for _, place in Layout.movers do
+		local model = arena.Movers[place.name] :: Model
+		local hit = model.PrimaryPart :: BasePart
+		model:SetAttribute("Home", hit.CFrame) -- where the visuals were built around it, for clients
+		table.insert(movers, {
+			hit = hit,
+			motion = ArenaMotion.mover(place),
+			turn = hit.CFrame.Rotation,
+			half = Vector3.new(place.size[1], hit.Size.Y, place.size[3]) / 2,
+		})
+	end
+	FighterService.Removed:Connect(function(fighter: Types.Fighter)
+		padReadyAt[fighter.id] = nil
+		for _, pad in pads do
+			pad.standing[fighter.id] = nil
+		end
+	end)
+end
+
+function ArenaService.start()
+	RunService.Heartbeat:Connect(step)
 end
 
 return ArenaService
