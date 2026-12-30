@@ -49,7 +49,7 @@ Characters are simulated by their own player's device, as usual in Roblox. Three
 
 Health is `Humanoid.Health` (max 100, the default regeneration script is replaced by an empty one). Fighter models live in `workspace.Fighters`. Collision group `Fighters` does not collide with itself. Characters are R15.
 
-`StarterPlayer.AvatarJointUpgrade` may give characters `AnimationConstraint` joints in place of `Motor6D`. Code that poses joints must handle both; both have `Transform`.
+Characters have `AnimationConstraint` joints (Roblox's Avatar Joint Upgrade), not `Motor6D`. From 18 February 2027 no game can opt out. Find joints by name on the child part (`RightElbow` in `RightLowerArm`), pose them by writing `Transform` in `RunService.PreSimulation`, and never touch the rig attachments. `child = parent * Attachment0.CFrame * Transform * Attachment1.CFrame:Inverse()`. Motor6D rigs are supported as a fallback. On elimination the joints are not broken; clients set `IsKinematic = false` and the body goes limp.
 
 ## An attack, from click to elimination
 

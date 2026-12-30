@@ -3,15 +3,29 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" },
+      "Shared": {
+        "$path": "src/shared"
+      },
       "Assets": {
         "$className": "Folder",
-        "Weapons": { "$path": { "optional": "assets/roblox/Weapons.rbxm" } }
+        "Weapons": {
+          "$path": {
+            "optional": "assets/roblox/Weapons.rbxm"
+          }
+        }
       }
     },
-    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
     "ServerStorage": {
-      "Meshes": { "$path": { "optional": "assets/roblox/Meshes.rbxm" } }
+      "Meshes": {
+        "$path": {
+          "optional": "assets/roblox/Meshes.rbxm"
+        }
+      }
     },
     "StarterPlayer": {
       "$properties": {
@@ -20,24 +34,43 @@
         "CharacterUseJumpPower": false,
         "CharacterJumpHeight": 8.5,
         "AutoJumpEnabled": false,
-        "EnableMouseLockOption": false
+        "EnableMouseLockOption": false,
+        "CharacterBreakJointsOnDeath": false
       },
-      "StarterPlayerScripts": { "Client": { "$path": "src/client" } },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      },
       "StarterCharacterScripts": {
-        "Health": { "$path": "src/character/Health.server.luau" }
+        "Health": {
+          "$path": "src/character/Health.server.luau"
+        }
       }
     },
     "StarterGui": {
-      "$properties": { "ScreenOrientation": "LandscapeSensor", "ShowDevelopmentGui": true }
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor",
+        "ShowDevelopmentGui": true
+      }
     },
-    "Players": { "$properties": { "CharacterAutoLoads": false, "RespawnTime": 2.5 } },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false,
+        "RespawnTime": 2.5
+      }
+    },
     "Workspace": {
       "$properties": {
         "StreamingEnabled": false,
         "FallenPartsDestroyHeight": -150,
         "Gravity": 130
       },
-      "Arena": { "$path": { "optional": "assets/roblox/Arena.rbxm" } }
+      "Arena": {
+        "$path": {
+          "optional": "assets/roblox/Arena.rbxm"
+        }
+      }
     },
     "Lighting": {
       "$properties": {
@@ -45,9 +78,21 @@
         "GeographicLatitude": 28,
         "Brightness": 2.4,
         "ExposureCompensation": 0.15,
-        "Ambient": [0.36, 0.33, 0.46],
-        "OutdoorAmbient": [0.5, 0.46, 0.62],
-        "ColorShift_Top": [0.12, 0.07, 0.02],
+        "Ambient": [
+          0.36,
+          0.33,
+          0.46
+        ],
+        "OutdoorAmbient": [
+          0.5,
+          0.46,
+          0.62
+        ],
+        "ColorShift_Top": [
+          0.12,
+          0.07,
+          0.02
+        ],
         "EnvironmentDiffuseScale": 0.6,
         "EnvironmentSpecularScale": 0.7,
         "GlobalShadows": true,
@@ -55,14 +100,67 @@
       },
       "Atmosphere": {
         "$className": "Atmosphere",
-        "$properties": { "Density": 0.26, "Offset": 0.2, "Color": [0.86, 0.78, 0.92], "Decay": [0.98, 0.66, 0.5], "Glare": 0.35, "Haze": 1.4 }
+        "$properties": {
+          "Density": 0.26,
+          "Offset": 0.2,
+          "Color": [
+            0.86,
+            0.78,
+            0.92
+          ],
+          "Decay": [
+            0.98,
+            0.66,
+            0.5
+          ],
+          "Glare": 0.35,
+          "Haze": 1.4
+        }
       },
-      "Sky": { "$className": "Sky", "$properties": { "SunAngularSize": 16, "CelestialBodiesShown": true } },
-      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.45, "Size": 28, "Threshold": 1.6 } },
-      "Grade": { "$className": "ColorCorrectionEffect", "$properties": { "Saturation": 0.12, "Contrast": 0.08, "TintColor": [1, 0.985, 0.97] } },
-      "SunRays": { "$className": "SunRaysEffect", "$properties": { "Intensity": 0.08, "Spread": 0.8 } }
+      "Sky": {
+        "$className": "Sky",
+        "$properties": {
+          "SunAngularSize": 16,
+          "CelestialBodiesShown": true
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.45,
+          "Size": 28,
+          "Threshold": 1.6
+        }
+      },
+      "Grade": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Saturation": 0.12,
+          "Contrast": 0.08,
+          "TintColor": [
+            1,
+            0.985,
+            0.97
+          ]
+        }
+      },
+      "SunRays": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Intensity": 0.08,
+          "Spread": 0.8
+        }
+      }
     },
-    "TextChatService": { "$properties": { "ChatVersion": "TextChatService" } },
-    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
+    }
   }
 }
