@@ -154,8 +154,8 @@ local STYLES: { [string]: Style } = {
 		bounce = 0.05,
 		heft = 0.95,
 		grip = 0.12,
-		-- across the body, the head up and out to the right, the end low behind the left hip
-		ready = carry(Vector3.new(0.95, -0.7, -0.5), Vector3.new(0.6, 0.45, -0.66), Vector3.new(0.6, -0.9, 0), 0.9, 0.12),
+		-- held out to the right in one hand, the end low in front of the left knee
+		ready = carry(Vector3.new(1.15, -0.45, -0.85), Vector3.new(0.68, 0.7, -0.12), Vector3.new(0.7, -0.7, 0), 0, 0.3),
 		-- one hand, the head trailing up behind the shoulder
 		run = carry(Vector3.new(1.2, -0.7, -0.05), Vector3.new(0.46, 0.14, 0.86), Vector3.new(0.5, -1, 0), 0, 0.42),
 		block = carry(Vector3.new(0.6, -0.45, -1.1), Vector3.new(-0.72, 0.68, -0.1), Vector3.new(0, 0.2, -1), 1, 0.1),
@@ -630,7 +630,7 @@ function Poses.attack(attack: Attack, t: number, time: number, aim: CFrame, spee
 		local main = if hand == "Left" then -1 else 1
 		local position
 		if thrusting then
-			position = lift + Vector3.new(main * lerp(1.05, 0.25, out), lerp(-0.5, 0.05, out), lerp(0.4, -0.2, out)) + blade * (2.2 * out)
+			position = lift + Vector3.new(main * lerp(1.6, 0.25, out), lerp(-0.5, 0.05, out), lerp(0.6, -0.2, out)) + blade * (2.2 * out)
 		else
 			position = inFront(body, dagger(main) + blade * style.reach, 0.15)
 		end
@@ -665,7 +665,7 @@ function Poses.attack(attack: Attack, t: number, time: number, aim: CFrame, spee
 		local position
 		if thrusting then
 			-- drawn back beside the hip; then the shaft runs through the hand until the point is where it hits
-			local drawnBack = attach(body, CFrame.new(1.05, -0.55, 0.55)).Position
+			local drawnBack = attach(body, CFrame.new(1.6, -0.5, 0.6)).Position
 			position = drawnBack:Lerp(lift + Vector3.new(0.45, -0.1, -0.2) + blade * 2.2, out)
 			body.slide = lerp(0.05, style.grip, out)
 			body.tipAt = def.range * math.clamp(out, 0, 1)
