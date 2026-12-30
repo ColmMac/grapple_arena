@@ -46,7 +46,7 @@ local function disc(centre: Vector3, radius: number, color: Color3, parent: Inst
 		part("Hit", Vector3.new(0.3, radius * 2, radius * 2), CFrame.new(centre) * CFrame.Angles(0, 0, math.rad(90)), color, parent)
 	made.Shape = Enum.PartType.Cylinder
 	made.Material = Enum.Material.Neon
-	made.CanCollide = false
+	made.CanCollide, made.CanQuery = false, false -- people stand on the ground below it
 end
 
 local builders: { [string]: (place: any, parent: Instance) -> () } = {

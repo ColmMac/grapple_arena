@@ -38,6 +38,9 @@ local folder: Instance
 local tickets: { [number]: number } = {}
 local models: { [number]: Model } = {}
 local holding = false
+-- Bots' bodies made ahead of time, and the marks of those still being made
+local prepared: { [number]: Model } = {}
+local preparing: { [number]: {} } = {}
 
 -- Holding ---------------------------------------------------------------------------------------------------
 local function anchor(fighter: Types.Fighter, on: boolean)
@@ -182,7 +185,41 @@ local function discard(id: number, model: Model?)
 	end
 end
 
+local function takePrepared(id: number): Model?
+	local model = prepared[id]
+	prepared[id], preparing[id] = nil, nil
+	return model
+end
+
+-- Makes a bot's body before it is needed. The first one may have to wait for Roblox, and that must not eat into the countdown.
+-- Returns at once. If the body is not there in time, `spawn` makes another.
+function SpawnService.prepare(participant: Types.Participant)
+	local id = participant.id
+	if participant.player or prepared[id] or preparing[id] then
+		return
+	end
+	local mark = {}
+	preparing[id] = mark
+	task.spawn(function()
+		local ok, model = pcall(BotService.createCharacter, participant)
+		if preparing[id] ~= mark then
+			if ok and model then
+				model:Destroy() -- spawned or dropped in the meantime
+			end
+			return
+		end
+		preparing[id] = nil
+		if ok then
+			prepared[id] = model
+		end
+	end)
+end
+
 function SpawnService.despawn(id: number)
+	local unused = takePrepared(id)
+	if unused then
+		unused:Destroy()
+	end
 	tickets[id] = (tickets[id] or 0) + 1
 	FighterService.remove(id)
 	discard(id, models[id])
@@ -194,10 +231,11 @@ end
 function SpawnService.spawn(participant: Types.Participant): Types.Fighter?
 	local id, player = participant.id, participant.player
 	local weapon = participant.weapon or "Greatsword"
+	local ready = takePrepared(id)
 	SpawnService.despawn(id)
 	local ticket = tickets[id]
 
-	local model = if player then load(player) else BotService.createCharacter(participant)
+	local model = if player then load(player) else ready or BotService.createCharacter(participant)
 	if not model then
 		return nil
 	end

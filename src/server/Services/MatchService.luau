@@ -36,6 +36,7 @@ MatchService.PhaseChanged = Signal.new() -- (phase)
 
 local Match, Bots = GameConfig.Match, GameConfig.Bots
 local TICK = 0.1
+local BOT_IDS = 1000 -- taken off a bot's id: Studio numbers its test players -1, -2, ... just as BotService does
 local LOST_AFTER = 1 -- seconds without a living fighter before the match looks into it
 
 -- Somebody signed up: a person who pressed Play, or a bot filling a place
@@ -302,10 +303,12 @@ local function balanceBots()
 	end
 	while have < wanted do
 		local ok, who = safely("making a bot", BotService.newParticipant)
-		if not ok or entries[who.id] then
+		if not ok then
 			break
 		end
+		who.id -= BOT_IDS
 		newEntry(who)
+		safely("preparing a bot", SpawnService.prepare, who)
 		have += 1
 	end
 end
@@ -485,6 +488,9 @@ local function weaponSelect()
 	matchId += 1
 	for _, entry in order do
 		entry.who.confirmed = entry.who.isBot
+		if entry.who.isBot then
+			safely("preparing a bot", SpawnService.prepare, entry.who)
+		end
 	end
 	setPhase("WeaponSelect", Match.WeaponSelect)
 	local full = endsAt :: number

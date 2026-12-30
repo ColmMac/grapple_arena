@@ -7,7 +7,8 @@
 	and fading (ArenaController), told by ArenaFx.
 
 	Left on the instances for clients: `Fallen` and `Cracked` on models that can fall, `Home` on moving platforms (where `Hit`
-	was built), `Wind` (velocity while it blows) and `WindDirection` (from the warning on) on Workspace.
+	was built), `Warning` on a vent that is about to erupt, and on Workspace `ArenaEvent` (id of the event, from its warning to
+	its end), `Wind` (velocity while it blows) and `WindDirection` (from the warning on).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -43,7 +44,7 @@ type Piece = {
 	fallen: { [BasePart]: boolean }?, -- the parts that were solid; nil while it is standing
 }
 type Pad = { name: string, position: Vector3, radius: number, target: Piece?, landing: Vector3, standing: { [number]: boolean } }
-type Vent = { name: string, position: Vector3, radius: number, eruptAt: number, warned: boolean, hit: { [number]: boolean }? }
+type Vent = { model: Model, name: string, position: Vector3, radius: number, eruptAt: number, warned: boolean, hit: { [number]: boolean }? }
 type Mover = { hit: BasePart, motion: ArenaMotion.Mover, turn: CFrame, half: Vector3 }
 type Running = { def: ArenaConfig.EventDef, info: Types.ArenaEventInfo }
 
@@ -260,6 +261,7 @@ function ArenaService.startEvent(id: string): boolean
 			local info: Types.ArenaEventInfo = { id = id, name = def.name, phase = "Warning", endsAt = startsAt, detail = detail }
 			event = { def = def, info = info }
 			lastEvent = id
+			workspace:SetAttribute("ArenaEvent", id)
 			announce(info)
 			return true
 		end
@@ -273,6 +275,7 @@ local function stopEvent(time: number)
 		return
 	end
 	event = nil
+	workspace:SetAttribute("ArenaEvent", nil)
 	local stop = behaviours[current.def.id].stop
 	if stop then
 		stop()
@@ -371,11 +374,13 @@ local function stepVents(time: number, fighters: { Types.Fighter })
 	for _, vent in vents do
 		if not vent.warned and time >= vent.eruptAt - config.Warning then
 			vent.warned = true
+			vent.model:SetAttribute("Warning", true)
 			Net.fireAll("ArenaFx", { k = "Vent", vent = vent.name, state = "Warn", at = vent.eruptAt })
 		end
 		if time >= vent.eruptAt then
 			if not vent.hit then
 				vent.hit = {}
+				vent.model:SetAttribute("Warning", nil)
 				Net.fireAll("ArenaFx", { k = "Vent", vent = vent.name, state = "Erupt", at = vent.eruptAt })
 			end
 			local hit = vent.hit :: { [number]: boolean }
@@ -390,8 +395,8 @@ local function stepVents(time: number, fighters: { Types.Fighter })
 						from = nil,
 						amount = config.Damage,
 						cause = "Hazard",
+						-- no stun: they can steer at once, and nobody has to check that they really flew
 						knockback = out * config.Push + Vector3.new(0, config.Lift, 0),
-						hitstun = config.Stun,
 						point = vent.position,
 					})
 				end
@@ -547,6 +552,9 @@ function ArenaService.setRunning(on: boolean)
 			vent.warned, vent.hit = false, nil
 		end
 	else
+		for _, vent in vents do
+			vent.model:SetAttribute("Warning", nil)
+		end
 		nextEventAt, endsAt = nil, nil
 		stopEvent(time)
 	end
@@ -603,6 +611,7 @@ function ArenaService.init()
 	end
 	for _, place in Layout.vents do
 		table.insert(vents, {
+			model = arena.Vents[place.name],
 			name = place.name,
 			position = ArenaMotion.vector(place.position),
 			radius = place.radius,

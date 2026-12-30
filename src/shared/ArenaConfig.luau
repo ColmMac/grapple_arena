@@ -24,7 +24,6 @@ ArenaConfig.Vent = {
 	Damage = 9,
 	Lift = 78,
 	Push = 12,
-	Stun = 0.25,
 }
 
 ArenaConfig.Mover = { ServerRate = 15 } -- times a second the server moves its copy; clients do it every frame
