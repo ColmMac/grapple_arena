@@ -257,8 +257,9 @@ end
 	Hangs the own character on a rope to a point on a part (in the part's own space). GrappleController decides whether it may.
 	rise: how far above the hook there is room to stand, if it is in the side of something; nil if there is no such edge.
 	hangs: the hook is over the fighter's way, floating or in the underside of something: always a swing, and nothing to arrive at.
+	normal: of the surface the hook is in.
 ]]
-function MovementController.rope(part: BasePart, at: Vector3, rise: number?, hangs: boolean?): boolean
+function MovementController.rope(part: BasePart, at: Vector3, rise: number?, hangs: boolean?, normal: Vector3?): boolean
 	local body = own
 	if not body or roped or body.humanoid.Health <= 0 or os.clock() < stunnedUntil then
 		return false
@@ -271,7 +272,8 @@ function MovementController.rope(part: BasePart, at: Vector3, rise: number?, han
 	body.root.AssemblyLinearVelocity = velocity + look() * GRAPPLE.StartPush
 	dashing, lunging, launched = nil, nil, false
 	local anchor = part.CFrame * at
-	local inward = flat(anchor - body.root.Position)
+	-- over an edge straight in, however slantwise or close the hook was thrown
+	local inward = if rise and normal and math.abs(normal.Y) < 0.5 then -flat(normal) * 10 else flat(anchor - body.root.Position)
 	local line: Line = {
 		part = part,
 		at = at,
