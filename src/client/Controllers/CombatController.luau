@@ -87,8 +87,15 @@ local function forward(yaw: number): Vector3
 	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 end
 
+-- During the countdown and after the end the server refuses everything, so nothing is shown either. "Waiting" is let through:
+-- there the server decides, which is what testing alone in Studio needs.
+local function fightIsOn(): boolean
+	local match = State.get("Match")
+	return match == nil or match.phase == "Active" or match.phase == "Waiting"
+end
+
 local function mayAct(): boolean
-	return State.get("Fighting") == true and not State.get("MenuOpen")
+	return State.get("Fighting") == true and not State.get("MenuOpen") and fightIsOn()
 end
 
 local function nextSeq(what: "Swing" | "Charge" | "Dash", readyAt: number?): number
@@ -560,7 +567,7 @@ local function update()
 				waiting = nil
 				perform(request, now)
 			end
-		elseif heavyHeld and not State.get("MenuOpen") then
+		elseif heavyHeld and mayAct() then
 			startCharge(heavyHeld, now) -- held since before it was possible
 		elseif holding and not guarding then
 			guarding = guardLeft()
@@ -608,6 +615,14 @@ function CombatController.init()
 	Intents.Block:Connect(block)
 	State.CombatFx:Connect(onFx)
 	Net.on("AttackResult", onResult)
+	State.on("Match", function()
+		if not fightIsOn() then
+			block(false)
+			drop()
+			heavyHeld = nil
+			stance(os.clock())
+		end
+	end)
 	-- a menu takes the buttons away, and nothing should be left held down behind it
 	State.on("MenuOpen", function(open)
 		if open then
