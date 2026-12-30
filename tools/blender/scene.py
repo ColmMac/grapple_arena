@@ -6,6 +6,9 @@ from mathutils import Matrix, Vector
 from kit import rgb
 
 
+HAZE = False  # fade into the horizon with distance, as Roblox's Atmosphere does
+
+
 def lin(c):
     c = np.asarray(c, float)
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -44,6 +47,15 @@ def material(look, glow=0.95):
         b.inputs["Specular IOR Level"].default_value = 0
         link.new(mul.outputs[2], b.inputs["Emission Color"])
         b.inputs["Emission Strength"].default_value = glow
+    if HAZE:
+        far, less, power, air, blend = n.new("ShaderNodeCameraData"), n.new("ShaderNodeMath"), n.new("ShaderNodeMath"), n.new("ShaderNodeEmission"), n.new("ShaderNodeMixShader")
+        less.operation, power.operation = "MULTIPLY", "SMOOTH_MIN"
+        less.inputs[1].default_value = 1 / 1250
+        power.inputs[1].default_value, power.inputs[2].default_value = 0.72, 0.2
+        air.inputs[0].default_value = (*lin(rgb("#e3bccb")), 1)
+        link.new(far.outputs["View Distance"], less.inputs[0]); link.new(less.outputs[0], power.inputs[0]); link.new(power.outputs[0], blend.inputs[0])
+        link.new(b.outputs[0], blend.inputs[1]); link.new(air.outputs[0], blend.inputs[2])
+        link.new(blend.outputs[0], n["Material Output"].inputs[0])
     m.use_backface_culling = True  # Roblox does not draw the backs of faces either
     return m
 
@@ -98,6 +110,12 @@ def world(top, horizon, strength=1.0, ground=None):
     e[1].position, e[1].color = 0.95, (*lin(rgb(top)), 1)
     mid = e.new(0.52); mid.color = (*lin(rgb(horizon)), 1)
     return w
+
+
+def sky():
+    """Late afternoon: a warm low sun, a blue-violet sky that fills the shadows"""
+    world("#6f8fdc", "#f0c3b4", 0.78, "#a08cc4")
+    sun((-0.72, -0.42, -0.55), 3.6, (1.0, 0.83, 0.62), 1.5)
 
 
 def camera(at, look, lens=50, ortho=None, far=6000):
