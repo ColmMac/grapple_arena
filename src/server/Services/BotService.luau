@@ -527,6 +527,25 @@ local function rest(brain: Brain, over: number)
 	brain.restUntil = over + style.rest * rng:NextNumber(0.6, 1.5) * (1.6 - brain.skill.aggression)
 end
 
+-- The way out of everybody's reach: away from whoever is near, and not towards the edge. Zero if nobody is near.
+local function clearOf(fighter: Fighter, position: Vector3, zone: Zone?): Vector3
+	local way = Vector3.zero
+	for _, other in FighterService.all() do
+		if other ~= fighter then
+			local offset = flat(position - other.root.Position)
+			local room = offset.Magnitude - WeaponConfig.Weapons[other.weapon].light.range - 2
+			if room < 4 then
+				way += unit(offset) * math.clamp(1 - room / 4, 0, 1.5)
+			end
+		end
+	end
+	if way.Magnitude > 0.05 and zone then
+		local room, edge = edgeOf(zone, position)
+		way -= edge * math.clamp(1.3 - room / 9, 0, 1.3)
+	end
+	return way
+end
+
 -- Picks and starts an attack if there is a good one. Returns true if it did.
 local function tryAttack(brain: Brain, target: Fighter, position: Vector3, distance: number, now: number): boolean
 	local fighter, skill = brain.fighter, brain.skill
@@ -772,6 +791,12 @@ local function think(brain: Brain, now: number)
 			closing *= 0.5 -- walk round the guard
 		end
 		wish = unit(toTarget * closing + around * (1 - math.abs(closing)) * 0.7)
+		if resting then
+			local clear = clearOf(fighter, position, zone)
+			if clear.Magnitude > 0.05 then
+				wish = unit(clear + around * 0.35)
+			end
+		end
 	end
 
 	local onPurpose = zone ~= nil and zone.kind == "High" and not same -- the way down is over the edge
