@@ -13,6 +13,7 @@ local DEFAULT: { [string]: { { string } } } = {
 		{ "Heavy, hold to charge", "R" },
 		{ "Block, tap to parry", "Right mouse" },
 		{ "Dash", "Shift" },
+		{ "Grapple, hold to swing", "E" },
 		{ "Special", "Q" },
 		{ "Jump", "Space" },
 		{ "Sprint", "Ctrl" },
@@ -25,6 +26,7 @@ local DEFAULT: { [string]: { { string } } } = {
 		{ "Heavy, hold to charge", "RB" },
 		{ "Block, tap to parry", "LT" },
 		{ "Dash", "B" },
+		{ "Grapple, hold to swing", "LB" },
 		{ "Special", "Y" },
 		{ "Jump", "A" },
 		{ "Sprint", "Left stick, press" },
@@ -38,6 +40,7 @@ local DEFAULT: { [string]: { { string } } } = {
 		{ "Light attack", "Tap, or swipe a direction" },
 		{ "Heavy", "Hold, swipe, let go" },
 		{ "Block, tap to parry", "Shield button" },
+		{ "Grapple", "Hold the hook button" },
 		{ "Scoreboard", "Tap the standings" },
 	},
 }
@@ -51,6 +54,7 @@ end
 Controls.Tips = {
 	"Your weapon travels the way you swing. Up launches higher, sideways pushes further.",
 	"The lower your health, the further you fly.",
+	"Knocked off? Hook the edge, let the rope draw you up, then let go.",
 	"Hit someone near the edge and let the drop do the rest.",
 }
 

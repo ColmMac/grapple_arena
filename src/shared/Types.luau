@@ -176,6 +176,8 @@ export type CombatFx =
 	| { k: "Parry", by: number, against: number, pos: Vector3 }
 	| { k: "GuardBreak", id: number, pos: Vector3 }
 	| { k: "Dash", id: number, dir: Vector3, t0: number }
+	| { k: "Grapple", id: number, part: BasePart, at: Vector3, t0: number } -- at: in the part's own space
+	| { k: "GrappleEnd", id: number, refused: boolean? } -- refused: there never was a rope as far as the server is concerned
 	| { k: "Shock", id: number, weapon: WeaponId, pos: Vector3, radius: number }
 	| { k: "Elim", victim: number, killer: number?, cause: EliminationCause, pos: Vector3, effect: string? }
 	| { k: "Spawn", id: number, pos: Vector3 }

@@ -12,6 +12,7 @@ local ORDER = {
 	"TouchController",
 	"AnimationController",
 	"CombatController",
+	"GrappleController",
 	"EffectsController",
 	"ArenaController",
 }

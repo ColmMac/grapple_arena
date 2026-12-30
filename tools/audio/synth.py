@@ -468,6 +468,16 @@ def Dash(r):
 
 
 @sound
+def Grapple(r):
+    # the hook flies out with a whirr of rope and bites 0.1 s later, when it is seen to land
+    n = samples(0.13)
+    whirr = [0.55 + 0.45 * math.sin(TAU * 62 * k / RATE) for k in range(n)]
+    rope = times(times(svf(noise(0.13, r), glide([(0, 900), (1, 3200)], n), 1.4, "band"), whirr), swell(n, 0.6, 1.6))
+    bite = struck(0.3, metal(880, -0.6, 0.12, r, 6))
+    return room(mix((rope, 1.0), (bite, 0.3, 0.1), (thump(0.1, 260, 120, 0.018), 0.7, 0.1)), 0.15, 0.08)
+
+
+@sound
 def Jump(r):
     n = samples(0.14)
     return mix((whoosh(0.18, r, 350, 1300, 1.2, 0.3, 1.8, 0.3), 1.0), (times(tone(glide([(0, 150), (1, 260)], n), n), swell(n, 0.25, 2)), 0.2))

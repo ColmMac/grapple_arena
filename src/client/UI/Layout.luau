@@ -49,6 +49,7 @@ local function rect(x: number, y: number, w: number, h: number): Rect
 	return { x = x, y = y, w = w, h = h }
 end
 
+local WIDE, HIGH = 2.62, 2.2 -- units the touch buttons take: the hook reaches furthest to the left, the special furthest up
 --[[
 	The corners a player's thumbs own on a touch screen: the stick on the left, the action buttons on the right.
 	Nothing of ours goes there. The sizes follow Controllers/Animation/TouchLayout, which works in pixels because fingers do
@@ -58,13 +59,13 @@ function Layout.touchZones(canvas: Canvas, touchScale: number?): { stick: Rect, 
 	local w, h, s = canvas.width, canvas.height, canvas.scale
 	local width, height = w * s, h * s
 	local wish = math.clamp(touchScale or 1, 0.6, 1.6)
-	local unit = math.min(math.max(math.clamp(height * 0.25, 72, 126) * wish, 64), (width * 0.5 - 10) / 2.2, (height * 0.92 - 10) / 2.2)
-	local buttons = (unit * 2.2 + 10) / s
+	local unit = math.min(math.max(math.clamp(height * 0.25, 72, 126) * wish, 64), (width * 0.5 - 10) / WIDE, (height * 0.92 - 10) / HIGH)
+	local buttonsWidth, buttonsHeight = (unit * WIDE + 10) / s, (unit * HIGH + 10) / s
 	local stick = math.min(math.clamp(height * 0.36, 100, 180) * wish, width * 0.36, height * 0.6)
 	local stickWidth, stickHeight = (stick * 1.22 + 10) / s, (stick * 1.16 + 10) / s
 	return {
 		stick = rect(0, h - stickHeight, stickWidth, stickHeight),
-		buttons = rect(w - buttons, h - buttons, buttons, buttons),
+		buttons = rect(w - buttonsWidth, h - buttonsHeight, buttonsWidth, buttonsHeight),
 	}
 end
 
@@ -75,15 +76,15 @@ export type Hud = {
 	board: Rect,
 	feed: Rect,
 	health: Rect,
-	dials: Rect?, -- special and dash; not on a touch screen, where the buttons themselves show it
+	dials: Rect?, -- special, dash and grapple; not on a touch screen, where the buttons themselves show it
 	banner: Rect, -- announcements
 	callout: Rect, -- what you just did
 }
 
--- The special button stands furthest from the corner, so it is the one that gets near the middle. A square around it, in units.
+-- The special button stands furthest up and to the left at once, so it is the one that gets near the middle. A square around it, in units.
 local function specialButton(canvas: Canvas, touchScale: number?): Rect
 	local margin = 10 / canvas.scale
-	local unit = (Layout.touchZones(canvas, touchScale).buttons.w - margin) / 2.2
+	local unit = (Layout.touchZones(canvas, touchScale).buttons.w - margin) / WIDE
 	local size, reach = unit * 0.62, margin + unit * 1.79 -- reach: from the corner to its middle, both ways
 	return rect(canvas.width - reach - size / 2, canvas.height - reach - size / 2, size, size)
 end
@@ -135,7 +136,7 @@ function Layout.hud(canvas: Canvas, touchScale: number?): Hud
 		local side = columnWidth + m + 10 -- left and right of the middle column stay clear of the health and the board
 		local bannerWidth = math.min(360, 2 * (mid - side), 2 * (board.x - 8 - mid))
 		local bannerY = 72
-		local dialsWidth, dialsHeight = 92, 42
+		local dialsWidth, dialsHeight = 142, 42
 		return {
 			timer = timer,
 			event = event,
@@ -151,13 +152,22 @@ function Layout.hud(canvas: Canvas, touchScale: number?): Hud
 	local m = MARGIN.roomy
 	local boardWidth, target = 250, math.max(canvas.target, 48)
 	local board = rect(w - m - boardWidth, 16, boardWidth, 5 * 27 + 10)
-	local healthWidth, dialsWidth, low = 460, 148, 78
+	local healthWidth, dialsWidth, low = 460, 226, 78
 	local left = mid - (healthWidth + 18 + dialsWidth) / 2
 	local health = rect(left, h - m - low, healthWidth, low)
 	local bannerY = 122
+	local calloutX, calloutWidth = mid - 220, 440
 	if canvas.touch then -- thumbs cover the bottom of a tablet, so health moves up to where a phone has it
 		health = rect(m, math.max(canvas.barHeight + 8, 84), 430, low)
 		bannerY = health.y + health.h + 12
+		-- in the middle while there is room beside the buttons, else further to the left
+		local free = Layout.touchZones(canvas, touchScale).buttons.x - 8
+		local centred = math.min(440, 2 * (free - mid))
+		if centred >= 240 then
+			calloutX, calloutWidth = mid - centred / 2, centred
+		else
+			calloutWidth = math.min(440, free - calloutX)
+		end
 	end
 	return {
 		timer = rect(mid - 150, 12, 300, 58),
@@ -168,7 +178,7 @@ function Layout.hud(canvas: Canvas, touchScale: number?): Hud
 		health = health,
 		dials = if canvas.touch then nil else rect(left + healthWidth + 18, h - m - low, dialsWidth, low),
 		banner = beside(canvas, touchScale, rect(mid - 300, bannerY, 600, 118)),
-		callout = beside(canvas, touchScale, rect(mid - 220, h * 0.5 + 84, 440, 74)),
+		callout = beside(canvas, touchScale, rect(calloutX, h * 0.5 + 84, calloutWidth, 74)),
 	}
 end
 

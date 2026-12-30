@@ -4,13 +4,14 @@ Last change: 30 December 2026. Start here to carry on.
 
 ## Done
 
-Combat, balance, bots, movement, camera, input, animation, weapons, arena, match, score, spawning, events, saving, progression, interface, effects, sounds, test engine, documentation. Details: [REPORT.md](REPORT.md).
+Combat, balance, bots, movement, camera, input, grapple hook, animation, weapons, arena, match, score, spawning, events, saving, progression, interface, effects, sounds, test engine, documentation. Details: [REPORT.md](REPORT.md).
 
 ## Needs testing by a person
 
 | What | How |
 |---|---|
 | Final version in Studio: look, sound, feel of all four weapons | Play; `Dev` commands in [TESTING.md](TESTING.md) |
+| Grapple hook: feel, rope, pose, cooldown | Hold E at a raised platform; jump off and hook the edge |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |
@@ -20,6 +21,7 @@ Combat, balance, bots, movement, camera, input, animation, weapons, arena, match
 
 ## Not started
 
+- Bots that use the grapple hook (wait until its feel is settled)
 - Uploading the sounds (by hand, `tools/audio/upload.md`)
 - Emotes, victory poses, a second arena
 

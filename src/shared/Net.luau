@@ -31,6 +31,8 @@ local Requests: { [string]: Request } = {
 	Special = { rate = 4, burst = 3, checks = { ANGLE, YAW, PITCH, SEQ } },
 	Block = { rate = 10, burst = 8, checks = { Guard.boolean, YAW } },
 	Dash = { rate = 4, burst = 3, checks = { Guard.vector3(1.05), SEQ } },
+	Grapple = { rate = 6, burst = 6, checks = { Guard.part, Guard.vector3(1000) } }, -- the part the hook is in, where on it (its own space)
+	LetGo = { rate = 6, burst = 6, checks = {} }, -- of the rope
 	Aim = { rate = 24, burst = 16, checks = { YAW, PITCH }, unreliable = true },
 	-- match
 	JoinMatch = { rate = 2, burst = 3, checks = {} },

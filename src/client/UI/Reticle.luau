@@ -1,7 +1,7 @@
 --!strict
 --[[
-	The middle of the screen and its edges: which way the next swing goes, how far a heavy attack is charged, whether a hit
-	landed, and red edges when hurt. Drawn on the whole glass so that it sits exactly where the camera aims.
+	The middle of the screen and its edges: which way the next swing goes, how far a heavy attack is charged, whether
+	the grapple hook would find something, whether a hit landed, and red edges when hurt. Drawn on the whole glass so that it sits exactly where the camera aims.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -101,6 +101,21 @@ local function build()
 	local dot =
 		Kit.diamond(centre, if small then 5 else 6, Color.Cream, { Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0.1 })
 	Kit.stroke(dot, Color.Ink, 1.5, 0.45)
+
+	-- something to throw the grapple hook at: a frame round the dot
+	local hook = Kit.diamond(
+		centre,
+		if small then 13 else 16,
+		Color.Gold,
+		{ Name = "Hook", Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Visible = false }
+	)
+	Kit.stroke(hook, Color.Gold, 2, 0.1)
+	maid:give(State.on("Hook", function(there)
+		if there and not hook.Visible and not Theme.calm() then
+			Kit.pop(hook, 1.3)
+		end
+		hook.Visible = there == true
+	end))
 
 	-- direction: the whole square turns, the arrow sits at its right side (angle 0 = right)
 	local turner = Kit.frame(centre, { Name = "Direction", Size = UDim2.fromScale(1, 1) })

@@ -15,6 +15,7 @@ local Blades = require(script.Parent.Effects.Blades)
 local Eliminations = require(script.Parent.Effects.Eliminations)
 local Flight = require(script.Parent.Effects.Flight)
 local Pieces = require(script.Parent.Effects.Pieces)
+local Ropes = require(script.Parent.Effects.Ropes)
 local Roster = require(script.Parent.Effects.Roster)
 local State = require(script.Parent.Parent.State)
 local Weather = require(script.Parent.Effects.Weather)
@@ -31,6 +32,7 @@ local GOLD = Color3.fromRGB(255, 226, 130)
 local GUARD = Color3.fromRGB(150, 205, 255)
 local BROKEN = Color3.fromRGB(255, 120, 96)
 local STEAM = Color3.fromRGB(255, 214, 150)
+local FAST_LEAVE = 42 -- studs per second: whoever lets go of a rope this fast draws a ribbon behind
 local FEET = Vector3.new(0, 2.8, 0)
 local STRENGTH = { Light = 0, Heavy = 0.6, Charged = 0.85, Special = 1 }
 
@@ -246,6 +248,21 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 		wake(entry, os.clock(), GameConfig.Movement.DashTime, 0.09, color)
 	end,
 
+	Grapple = function(fx)
+		local entry = Roster.get(fx.id)
+		if entry and typeof(fx.part) == "Instance" then -- a part this client does not have arrives as nil
+			Ropes.show(entry, fx.part, fx.at, colorOf(entry.model:GetAttribute("Weapon")))
+		end
+	end,
+
+	GrappleEnd = function(fx)
+		Ropes.hide(fx.id)
+		local entry = Roster.get(fx.id)
+		if entry and not fx.refused and entry.root.AssemblyLinearVelocity.Magnitude > FAST_LEAVE then
+			Flight.launched(entry, colorOf(entry.model:GetAttribute("Weapon")), os.clock())
+		end
+	end,
+
 	Shock = function(fx)
 		local color = colorOf(fx.weapon)
 		local floor = CFrame.new(fx.pos + Vector3.new(0, 0.35, 0))
@@ -271,6 +288,7 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 			Pieces.column(fx.pos - FEET, 26, 4, color, 0.45)
 		end
 		local gone = Eliminations.play(fx.effect, fx.pos, color)
+		Ropes.hide(fx.victim)
 		if entry then
 			stop(entry)
 			vanish(entry.model, gone, 0.35)
@@ -427,6 +445,7 @@ local function step(dt: number)
 			Pieces.bubble(entry.root, if entry.id == me then GOLD else GUARD)
 		end
 	end
+	Ropes.step(now)
 	stepWakes(now)
 	stepVanishing(now)
 	Weather.step(dt, reduced)

@@ -4,7 +4,7 @@
 
 	The Humanoid still does the walking (hip height, slopes, walls, riding on platforms). What it gets wrong for this game is
 	everything fast: it brakes hard in the air and pulls a launched fighter back to walking speed. So in the air, in a dash and
-	while flying from a hit, this module works out the velocity itself and tells the Humanoid that this is exactly the speed it
+	while flying from a hit or hanging on a rope, this module works out the velocity itself and tells the Humanoid that this is exactly the speed it
 	wants. A Humanoid that already has the speed it wants applies no force. Because the real velocity is read back every step,
 	walls, wind and other pushes keep working.
 
@@ -20,6 +20,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
+local Rope = require(Shared.Util.Rope)
+local Signal = require(Shared.Util.Signal)
 local Swing = require(Shared.Util.Swing)
 local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
@@ -28,7 +30,11 @@ local CameraController = require(script.Parent.CameraController)
 
 local MovementController = {}
 
+-- The rope of the grapple hook came off, for whatever reason: let go, landed, hit, out of time
+MovementController.RopeEnded = Signal.new()
+
 local RULES = GameConfig.Movement
+local GRAPPLE = GameConfig.Grapple
 local player = Players.LocalPlayer
 
 -- The strength of a jump is worked out for normal gravity and kept, so jumps really go further when an event lowers it.
@@ -44,6 +50,7 @@ local LUNGE_TIME = 0.24
 local TURN_SPEED = 26 -- a second; the body follows the camera this quickly while aiming
 local SPRINT_RAMP, SLOW_RAMP = 45, 260 -- studs per second per second
 local HEAVY_STEP = 0.5 -- walking speed after a hard landing
+local ROPE_LANDS = 0.3 -- seconds on a rope from which on touching the ground ends it
 local FALL_IN_DASH = 10 -- a dash in the air slows the fall to this; it never lifts
 
 local rays = RaycastParams.new()
@@ -69,9 +76,11 @@ local airDashes = 0
 local liftOffUntil = 0
 local statesOff = false
 local fallSpeed = 0
+local groundY = 0 -- height of the ground last stood on
 local heavyUntil = 0
 local stunnedUntil = 0
 local launched, launchedAt = false, 0
+local soaring = false -- launched, but by letting go of a rope: nothing to tumble about
 local sprinting = false
 local pace = RULES.Walk -- current walking speed, eased
 local attackScale = 1
@@ -82,6 +91,8 @@ type Dash = { way: Vector3, speed: number, left: number, untilTime: number, from
 local dashing: Dash? = nil
 type Lunge = { way: Vector3, speed: number, at: number }
 local lunging: Lunge? = nil
+type Line = { part: BasePart, at: Vector3, length: number, since: number, climb: boolean }
+local roped: Line? = nil
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -185,13 +196,74 @@ local function liftOff(body: Body)
 end
 
 -- How fast the ground under the fighter moves. The Humanoid measures walking against it, so everything here must too.
+-- Also remembers how high that ground is.
 local function floorVelocity(body: Body): Vector3
 	local down = body.humanoid.HipHeight + body.root.Size.Y / 2 + 1
 	local hit = workspace:Raycast(body.root.Position, Vector3.new(0, -down, 0), rays)
-	return if hit then flat(hit.Instance.AssemblyLinearVelocity) else Vector3.zero
+	if not hit then
+		return Vector3.zero
+	end
+	groundY = hit.Position.Y
+	return flat(hit.Instance.AssemblyLinearVelocity)
 end
 
 -- Actions -----------------------------------------------------------------------------------------
+-- Takes the rope away and lets the body fly on. hop: the player let go, which gives a jump.
+local function unrope(body: Body, hop: boolean)
+	local line = roped
+	if not line then
+		return
+	end
+	roped = nil
+	local now = os.clock()
+	local velocity = body.root.AssemblyLinearVelocity
+	if hop then
+		velocity = Rope.leave(velocity, now - line.since)
+		if velocity.Y > 5 then
+			liftOff(body)
+		end
+		body.root.AssemblyLinearVelocity = velocity
+	end
+	if flat(velocity).Magnitude > RULES.Sprint then
+		launched, launchedAt, soaring = true, now, true -- keeps the speed instead of braking to a walk
+	end
+	MovementController.RopeEnded:Fire()
+end
+
+-- Hangs the own character on a rope to a point on a part (in the part's own space). GrappleController decides whether it may.
+function MovementController.rope(part: BasePart, at: Vector3): boolean
+	local body = own
+	if not body or roped or body.humanoid.Health <= 0 or os.clock() < stunnedUntil then
+		return false
+	end
+	local velocity = body.root.AssemblyLinearVelocity
+	if grounded then
+		liftOff(body)
+		body.root.AssemblyLinearVelocity = Vector3.new(velocity.X, GRAPPLE.StartHop, velocity.Z)
+	end
+	dashing, lunging, launched = nil, nil, false
+	local anchor = part.CFrame * at
+	roped = {
+		part = part,
+		at = at,
+		length = (anchor - body.root.Position).Magnitude,
+		since = os.clock(),
+		climb = anchor.Y < groundY + GRAPPLE.SwingAbove,
+	}
+	return true
+end
+
+-- hop: let go on purpose, which gives a jump
+function MovementController.letGo(hop: boolean)
+	if own then
+		unrope(own, hop)
+	end
+end
+
+function MovementController.roped(): boolean
+	return roped ~= nil
+end
+
 -- Is there a dash left before the next landing? Cooldowns and stuns are the business of CombatController.
 function MovementController.canDash(): boolean
 	return own ~= nil and (grounded or airDashes < RULES.AirDashes)
@@ -213,6 +285,7 @@ function MovementController.dash(direction: Vector3, speed: number, seconds: num
 	end
 	local way = flat(direction)
 	way = if way.Magnitude > 0.05 then way.Unit else aimWay()
+	unrope(body, false)
 	launched = false -- a dash catches a fighter that was thrown
 	lunging = nil
 	dashing = { way = way, speed = speed, left = speed * seconds, untilTime = os.clock() + seconds + 0.06, from = body.root.Position }
@@ -222,7 +295,7 @@ end
 
 -- A push along the aim at the start of a swing
 function MovementController.lunge(speed: number)
-	if speed > 0 and own and not dashing and not launched then
+	if speed > 0 and own and not dashing and not launched and not roped then
 		lunging = { way = aimWay(), speed = speed, at = os.clock() }
 	end
 end
@@ -243,7 +316,7 @@ function MovementController.stunned(): boolean
 end
 
 function MovementController.state(): { grounded: boolean, sprinting: boolean, launched: boolean, speed: number }
-	return { grounded = grounded, sprinting = sprinting, launched = launched, speed = flatSpeed }
+	return { grounded = grounded, sprinting = sprinting, launched = launched and not soaring, speed = flatSpeed }
 end
 
 -- A stun without a push: a guard that breaks. Stops the feet, but not a fall or a flight that was already under way.
@@ -265,6 +338,7 @@ local function launch(velocity: Vector3, stun: number)
 		return
 	end
 	local now = os.clock()
+	unrope(body, false)
 	dashing, lunging = nil, nil
 	stunnedUntil = math.max(stunnedUntil, now + stun)
 	sprintSwitch, steadySince = nil, nil
@@ -276,7 +350,7 @@ local function launch(velocity: Vector3, stun: number)
 		hold(body)
 		return
 	end
-	launched, launchedAt = true, now
+	launched, launchedAt, soaring = true, now, false
 	if velocity.Y > 5 then
 		liftOff(body)
 	end
@@ -289,6 +363,7 @@ local function correct(cframe: CFrame)
 	if not body then
 		return
 	end
+	unrope(body, false)
 	dashing, lunging, launched = nil, nil, false
 	body.root.CFrame = cframe
 	body.root.AssemblyLinearVelocity = Vector3.zero
@@ -409,7 +484,7 @@ local function step(body: Body, dt: number)
 	local stunned = now < stunnedUntil
 
 	-- Which way the body faces
-	local turning = facing and not stunned
+	local turning = (facing or roped ~= nil) and not stunned
 	if not turning and (launched or dashing) then
 		humanoid.AutoRotate = false
 	else
@@ -439,7 +514,46 @@ local function step(body: Body, dt: number)
 		end
 	end
 
-	-- 2. Flying from a hit, until the ground has stopped it
+	-- 2. On a rope. A jump lets go of it, as letting go of the key does; so does the ground.
+	local line = roped
+	if line then
+		local held = now - line.since
+		if now - jumpWanted <= BUFFER and held > BUFFER then
+			jumpWanted = -1e9
+			unrope(body, true)
+		elseif
+			stunned
+			or held >= GRAPPLE.MaxTime
+			or (grounded and held > ROPE_LANDS)
+			or not line.part.CanCollide -- it is falling out of the arena
+			or not line.part:IsDescendantOf(workspace)
+		then
+			unrope(body, false)
+		else
+			local anchor = line.part.CFrame * line.at
+			local pulled, there = velocity, false
+			if line.climb then
+				pulled, there = Rope.climb(root.Position, velocity, anchor, workspace.Gravity, dt)
+			else
+				line.length = Rope.reel(line.length, velocity.Magnitude, dt)
+				pulled = Rope.pull(root.Position, velocity, anchor, line.length, way, dt)
+			end
+			if there then
+				unrope(body, false)
+				launched = false -- a jump like any other: the keys steer it onto the ledge
+				liftOff(body)
+				root.AssemblyLinearVelocity = Rope.over(root.Position, anchor)
+			else
+				root.AssemblyLinearVelocity = pulled
+				drive(body, flat(pulled))
+				return
+			end
+		end
+		velocity = root.AssemblyLinearVelocity
+		moving = flat(velocity) - floor
+	end
+
+	-- 3. Flying from a hit or a rope, until the ground has stopped it
 	if launched then
 		if grounded and now - launchedAt > 0.08 then
 			local speed = flatSpeed - SLIDE * dt
@@ -465,7 +579,7 @@ local function step(body: Body, dt: number)
 		return
 	end
 
-	-- 3. Walking, running, jumping
+	-- 4. Walking, running, jumping
 	local jumped = tryJump(body, now)
 	local target = (if sprinting then RULES.Sprint else RULES.Walk) * weaponScale(body) * attackScale
 	if now < heavyUntil then
@@ -506,17 +620,18 @@ local function reset()
 	grounded, groundedAt, airDashes, justLanded = true, 0, 0, false
 	liftOffUntil, statesOff, fallSpeed = 0, false, 0
 	heavyUntil, stunnedUntil = 0, 0
-	launched, sprinting, dashing, lunging = false, false, nil, nil
+	launched, soaring, sprinting, dashing, lunging, roped = false, false, false, nil, nil, nil
 	sprintSwitch, steadySince, jumpWanted = nil, nil, -1e9
 	pace, attackScale, facing, flatSpeed = RULES.Walk, 1, false, 0
 end
 
 local function release()
 	local body = own
-	own = nil
 	if body then
+		unrope(body, false)
 		body.maid:clean()
 	end
+	own = nil
 	reset()
 end
 
@@ -533,6 +648,7 @@ local function adopt(model: Model)
 		body.humanoid:SetStateEnabled(state, false)
 	end
 	body.maid:give(body.humanoid.Died:Connect(function()
+		unrope(body, false)
 		dashing, lunging, launched = nil, nil, false
 	end))
 	own = body

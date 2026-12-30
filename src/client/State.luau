@@ -3,7 +3,8 @@
 	What this client knows, in one place. Net messages are written here once; controllers and UI read and listen.
 	Keys: Match (Types.MatchInfo), Scoreboard ({ScoreRow}), Profile (ProfileView), Results, ArenaEvent, Weapon (own weapon id),
 	Fighting (true while the own character is alive in a match), Device ("Keyboard" | "Touch" | "Gamepad"), MenuOpen (true while a
-	menu needs the mouse), Settings (merged with defaults), Cooldowns ({Special = {start, length}, Dash = {start, length}}, os.clock times).
+	menu needs the mouse), Settings (merged with defaults), Cooldowns ({Special = {start, length}, Dash = ..., Grapple = ...}, os.clock times),
+	Hook (true while the grapple hook is ready and there is something in the middle of the screen to throw it at).
 	Events that are not state are signals: State.CombatFx, State.ArenaFx, State.Notify, State.KillFeed.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

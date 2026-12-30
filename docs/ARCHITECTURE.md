@@ -28,7 +28,7 @@ The typed stubs in `src` are the interfaces. Signatures are fixed; to change one
 
 ## Who trusts whom
 
-The server decides everything that matters: hits, damage, cooldowns, knockback strength, eliminations, score, currency. A client sends **requests** (`Net.Requests`): press attack at this angle, dash that way. No request carries damage, a target or a position. `Net` drops requests over their rate limit or failing their checks before any handler runs; services then check state and cooldown.
+The server decides everything that matters: hits, damage, cooldowns, knockback strength, eliminations, score, currency. A client sends **requests** (`Net.Requests`): press attack at this angle, dash that way. No request carries damage, a target or the fighter's position. `Grapple` names a part and a point on it, and the server checks both. `Net` drops requests over their rate limit or failing their checks before any handler runs; services then check state and cooldown.
 
 Characters are simulated by their own player's device, as usual in Roblox. Three things keep that honest: `MovementService` compares movement with what is allowed and puts cheaters back; `KnockbackService` checks that a launched player really flew, and moves them itself if not; hits use the positions the server saw.
 
@@ -75,6 +75,17 @@ Things that are easy to get wrong here:
 - `MovementController` obeys every `Knockback` message, also one with zero velocity: that is a stun without a push (a broken guard).
 - Launch pads and vents call `KnockbackService.launch(fighter, velocity, 0)`. Without a stun the flight is not checked, because the player may dash out of it.
 - `BotService.createCharacter` can wait up to 8 seconds for Roblox to make the first body. Never call it from `init` or `start`.
+
+## The grapple hook
+
+Numbers: `GameConfig.Grapple`. The rope's effect on a body: `Util/Rope.luau`, pure maths.
+
+1. `Intents.Grapple(true)`. `GrappleController` looks for something solid in the middle of the screen, first with a ray, then with a ball that forgives a near miss, and checks that the fighter itself can reach it. Ten times a second it also writes the `State` key `Hook`, which the reticle shows.
+2. `MovementController.rope` hangs the own character on it at once. The height of the hook decides what kind of rope it is. At least `SwingAbove` studs over the ground last stood on, it is a swing: the rope takes away speed that leads out of its reach, keys push along the arc, and it shortens slowly in a swing and quickly for somebody who only dangles. Lower than that, there is no room to swing, so it draws the fighter straight up and over the ledge.
+3. `Net.Grapple(part, point)`. `GrappleService` checks fighter, cooldown, part, point and distance. A refusal comes back as `CombatFx {k="GrappleEnd", refused=true}` and costs nothing.
+4. Letting go, a jump, a dash, the ground, a hit or `MaxTime` ends it: `MovementController.RopeEnded`, then `Net.LetGo`. The server also cuts it by itself: on a stun, after `MaxTime`, when the part stops being solid, or when the fighter is further away than the rope reaches.
+
+`MovementService.rope` raises the speed limit while there is a rope and for a moment after an honest end. A rope that snapped because its fighter was somewhere else gives nothing. Bots do not use the hook.
 
 ## Match
 

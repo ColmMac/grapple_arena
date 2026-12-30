@@ -166,6 +166,19 @@ local SHAPES: { [string]: { Shape } } = {
 		{ x = 15.6, y = 8.4, w = 2.8, h = 10.4, rot = -45, r = 1 },
 		{ x = 15.6, y = 15.6, w = 2.8, h = 10.4, rot = 45, r = 1 },
 	},
+	Grapple = { -- a claw on its way, the ring for the rope behind it
+		{
+			rot = 45,
+			parts = {
+				{ x = 12, y = 21.6, w = 6.4, h = 6.4, r = 99, line = 2, dark = 0.3 },
+				{ x = 12, y = 10.6, w = 3, h = 17, r = 1 },
+				{ x = 7.6, y = 5, w = 3, h = 11, rot = 54, r = 1.4 },
+				{ x = 16.4, y = 5, w = 3, h = 11, rot = -54, r = 1.4 },
+				{ x = 3.6, y = 9.6, w = 2.8, h = 5.4, rot = 8, r = 1.2 },
+				{ x = 20.4, y = 9.6, w = 2.8, h = 5.4, rot = -8, r = 1.2 },
+			},
+		},
+	},
 	Heavy = { -- a blow that lands
 		{ x = 12, y = 5, w = 7, h = 12, r = 1 },
 		{ x = 12, y = 12, w = 9.9, h = 9.9, rot = 45, r = 1 },

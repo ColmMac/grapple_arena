@@ -43,6 +43,11 @@ function Guard.vector3(maxLength: number): Check
 	end
 end
 
+-- Something solid in the world. Parts the server does not know arrive as nil and never pass.
+function Guard.part(value: unknown): boolean
+	return typeof(value) == "Instance" and (value :: Instance):IsA("BasePart")
+end
+
 function Guard.optional(check: Check): Check
 	return function(value)
 		return value == nil or check(value)

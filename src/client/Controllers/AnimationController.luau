@@ -59,6 +59,9 @@ type Puppet = {
 	guard: number, -- weights, 0 to 1
 	stun: number,
 	flying: number,
+	rope: { part: BasePart, at: Vector3, since: number }?,
+	hang: number, -- weight of hanging on a rope
+	hangWay: Vector3, -- towards the hook, in the world
 	dashAt: number,
 	dashWay: Vector3, -- in the world
 	hitAt: number,
@@ -83,6 +86,7 @@ local frame = 0
 local ownAngle = math.pi -- the direction the player is choosing, for the held pose
 local guarding = false -- the own block button
 local guardSince, guardSeen = 0, false -- since when the arms are up, and whether the server has said so too
+local ROPE_TIME = GameConfig.Grapple.MaxTime + 1.5 -- a rope whose end nobody told us about
 local DASH_TIME = GameConfig.Movement.DashTime
 local HOLD_ANGLE = math.pi -- others are drawn back to the right until their direction is known
 
@@ -284,6 +288,18 @@ local HANDLERS: { [string]: (fx: any) -> () } = {
 			puppet.dashAt, puppet.dashWay = os.clock(), fx.dir
 		end
 	end,
+	Grapple = function(fx)
+		local puppet = find(fx.id)
+		if puppet and typeof(fx.part) == "Instance" then
+			puppet.rope = { part = fx.part, at = fx.at, since = os.clock() }
+		end
+	end,
+	GrappleEnd = function(fx)
+		local puppet = find(fx.id)
+		if puppet then
+			puppet.rope = nil
+		end
+	end,
 	Elim = function(fx)
 		local puppet = find(fx.victim)
 		if not puppet or puppet.fall then
@@ -474,6 +490,27 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 		Poses.dash(weapon, Vector3.new(way.X, 0, way.Z), dashAge / DASH_TIME, layer)
 		Skeleton.mix(body, layer, weight)
 	end
+	local rope = puppet.rope
+	if rope then
+		local way = rope.part.CFrame * rope.at - puppet.root.Position
+		if clock - rope.since > ROPE_TIME or not rope.part:IsDescendantOf(workspace) then
+			puppet.rope, rope = nil, nil
+		elseif way.Magnitude > 0.5 then
+			puppet.hangWay = way.Unit
+		end
+	end
+	puppet.hang = approach(puppet.hang, if rope then 1 else 0, if rope then 24 else 9, dt)
+	if puppet.hang > 0 then
+		local frameOf = puppet.root.CFrame
+		Poses.swing(
+			weapon,
+			frameOf:VectorToObjectSpace(puppet.hangWay),
+			frameOf:VectorToObjectSpace(puppet.root.AssemblyLinearVelocity),
+			motion.time,
+			layer
+		)
+		Skeleton.mix(body, layer, puppet.hang)
+	end
 	if puppet.stun > 0 then
 		Poses.stun(weapon, motion.time, layer)
 		Skeleton.mix(body, layer, puppet.stun, puppet.stun * (1 - motion.air))
@@ -650,6 +687,9 @@ local function add(model: Instance)
 		guard = 0,
 		stun = 0,
 		flying = 0,
+		rope = nil,
+		hang = 0,
+		hangWay = Vector3.yAxis,
 		dashAt = -1e9,
 		dashWay = Vector3.zAxis,
 		hitAt = -1e9,

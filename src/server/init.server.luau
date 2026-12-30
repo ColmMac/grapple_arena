@@ -13,6 +13,7 @@ local ORDER = {
 	"DamageService",
 	"HitboxService",
 	"CombatService",
+	"GrappleService",
 	"WeaponService",
 	"CosmeticsService",
 	"ArenaService",

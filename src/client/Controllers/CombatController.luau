@@ -111,6 +111,7 @@ local function showCooldowns()
 	State.set("Cooldowns", {
 		Special = { specialAt - special, special, start = specialAt - special, length = special },
 		Dash = { dashAt - dash, dash, start = dashAt - dash, length = dash },
+		Grapple = (State.get("Cooldowns") or {}).Grapple, -- kept by GrappleController
 	})
 end
 

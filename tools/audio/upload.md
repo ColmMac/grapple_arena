@@ -4,7 +4,7 @@ Roblox only plays sounds that were uploaded to it. Until that is done, every sou
 
 Nothing here uploads by itself. Somebody with access to the account that owns the experience does it by hand.
 
-1. Our files are in `assets/audio`, 59 of them, 8.8 MB together. They were made by `tools/audio/synth.py`, so there is no licence to ask about.
+1. Our files are in `assets/audio`, 60 of them, 8.8 MB together. They were made by `tools/audio/synth.py`, so there is no licence to ask about.
 2. In Studio, open the Asset Manager and choose Import, select the files, and wait for the green marks. Import them for the user or group that owns the experience.
 3. Roblox checks each sound. A new one is private: only its owner can use it. If the experience belongs to somebody else, give it permission in the sound's settings.
 4. Write the ids into the table `IDS` at the top of `src/shared/SoundConfig.luau`, under the name of the file without `.wav`:

@@ -6,6 +6,8 @@
 	Speed:    a budget of studs that fills at the highest allowed speed and is spent by moving. A stalled connection saves up
 	          budget and spends it in one jump, which is fine. Moving too fast for long runs it dry.
 	Launches: whoever throws a fighter calls allow() with its speed, which hands out extra studs for a while.
+	Ropes:    on a grapple rope the budget fills at the speed of a swing. GrappleService sees to it that the rope is real, that its
+	          end stays within reach and that it does not last.
 	Height:   without such a gift nobody gets higher above the last ground than a jump goes, or stays up longer than one lasts.
 	Teleport: a leap far beyond every budget is undone at once.
 
@@ -36,11 +38,13 @@ local RULES = GameConfig.Movement
 local INTERVAL = 0.1
 local NORMAL_GRAVITY = 130
 local SAVED_SECONDS = 0.8 -- of movement the budget can hold: how long a connection may stall unpunished
+local ROPE_SECONDS = 0.4 -- the same on a rope
 local STRIKE_STUDS = 2.5 -- unpaid studs in one sample that make a whole strike
 local WORST_STRIKE = 2 -- one sample never counts for more, however far it leaps
 local GRACE = 0.6 -- an allowance starts late on the player's device and its last samples arrive late here
 local TELEPORT = 16 -- studs beyond every budget in one sample; a sprinter whose connection stalls for 1.5 s stays below it
 local PLATFORM = 24 -- extra speed for riders of moving platforms
+local FLY_ON = 1.1 -- seconds of flight at full speed after letting go of a rope
 local FORGIVE = 0.2 -- strikes forgotten per second
 local JUMP_MARGIN = 5 -- studs above a clean jump
 local FALLING_OUT = 18 -- below the last safe place: a ring-out in progress
@@ -59,6 +63,7 @@ type Record = {
 	settling: number, -- after being placed, until the player's device agrees about the position; `position` stays the spot meanwhile
 }
 local records: { [Fighter]: Record } = {}
+local roped: { [Fighter]: boolean } = {}
 
 local rays = RaycastParams.new()
 rays.FilterType = Enum.RaycastFilterType.Exclude
@@ -100,6 +105,17 @@ function MovementService.allow(fighter: Fighter, speed: number, seconds: number,
 	local extra = math.max(speed - RULES.Sprint, 0) * seconds * RULES.SpeedTolerance + 4
 	table.insert(record.allowances, { studs = extra, untilTime = untilTime })
 	record.flyUntil = math.max(record.flyUntil, untilTime)
+end
+
+-- On a grapple rope from now on, or no longer. fliesOn: whoever lets go keeps the speed for a while.
+function MovementService.rope(fighter: Fighter, on: boolean, fliesOn: boolean?)
+	if not fighter.player or (roped[fighter] == true) == on then
+		return
+	end
+	roped[fighter] = if on then true else nil
+	if not on and fliesOn then
+		MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, FLY_ON)
+	end
 end
 
 -- The server moved the fighter: start checking afresh from here
@@ -170,7 +186,12 @@ local function check(fighter: Fighter, record: Record, now: number)
 	local weapon = WeaponConfig.Weapons[fighter.weapon]
 	local top = RULES.Sprint * (if weapon then math.max(weapon.walkScale, 1) else 1) * RULES.SpeedTolerance
 		+ (if riding then PLATFORM else 0)
-	record.budget = math.min(record.budget + top * dt, top * SAVED_SECONDS)
+	if roped[fighter] then
+		top = math.max(top, GameConfig.Grapple.MaxSpeed * RULES.SpeedTolerance)
+		record.flyUntil = math.max(record.flyUntil, now + GRACE)
+	end
+	-- a swing is fast enough as it is: less of it can be saved up for one leap
+	record.budget = math.min(record.budget + top * dt, top * if roped[fighter] then ROPE_SECONDS else SAVED_SECONDS)
 	local over = spend(record, Vector3.new(moved.X, 0, moved.Z).Magnitude, now)
 	local falling = position.Y < record.safe.Y - FALLING_OUT
 	if over > TELEPORT and not falling then
@@ -213,11 +234,13 @@ function MovementService.init()
 	end)
 	FighterService.Removed:Connect(function(fighter: Fighter)
 		records[fighter] = nil
+		roped[fighter] = nil
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		for fighter in records do
 			if fighter.player == player then
 				records[fighter] = nil
+				roped[fighter] = nil
 			end
 		end
 	end)

@@ -30,6 +30,7 @@ local chooser = SwingInput.chooser()
 local stickAngle: number?, stickAt = nil, -1e9
 local heavyAngle: number? = nil -- set while the heavy attack is held
 local blocking = false
+local hooking = false
 local scoreboard = false
 local dashUntil = -1e9
 local shownAngle, shownHolding = 1e9, false
@@ -110,6 +111,13 @@ local function block(down: boolean)
 	end
 end
 
+function InputController.grapple(down: boolean)
+	if hooking ~= down then
+		hooking = down
+		Intents.Grapple:Fire(down)
+	end
+end
+
 local function showScoreboard(show: boolean)
 	if scoreboard ~= show then
 		scoreboard = show
@@ -141,6 +149,7 @@ end
 local function letGo()
 	heavyUp()
 	block(false)
+	InputController.grapple(false)
 	MovementController.holdJump(false)
 	chooser.pressed = nil
 	dashUntil = -1e9
@@ -176,6 +185,14 @@ local DASH: Binding = {
 		InputController.dash()
 	end,
 }
+local GRAPPLE: Binding = {
+	down = function()
+		InputController.grapple(true)
+	end,
+	up = function()
+		InputController.grapple(false)
+	end,
+}
 local INSPECT: Binding = {
 	down = function()
 		Intents.Inspect:Fire()
@@ -187,6 +204,7 @@ local LIGHT: Binding = { down = light }
 local KEYS: { [Enum.KeyCode]: Binding } = {
 	[Key.Q] = SPECIAL,
 	[Key.R] = HEAVY,
+	[Key.E] = GRAPPLE,
 	[Key.LeftShift] = DASH,
 	[Key.Space] = JUMP,
 	[Key.F] = INSPECT,
@@ -195,6 +213,7 @@ local KEYS: { [Enum.KeyCode]: Binding } = {
 	[Key.ButtonR2] = LIGHT,
 	[Key.ButtonR1] = HEAVY,
 	[Key.ButtonL2] = BLOCK,
+	[Key.ButtonL1] = GRAPPLE,
 	[Key.ButtonB] = DASH,
 	[Key.ButtonA] = JUMP,
 	[Key.ButtonY] = SPECIAL,

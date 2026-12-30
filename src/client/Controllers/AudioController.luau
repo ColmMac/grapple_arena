@@ -349,6 +349,12 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 			AudioController.playAt("Dash", position)
 		end
 	end,
+	Grapple = function(fx)
+		local position = where(fx.id)
+		if position then
+			AudioController.playAt("Grapple", position, if fx.id == me then 1 else 0.7)
+		end
+	end,
 	Shock = function(fx)
 		AudioController.playAt(
 			"Shockwave",
