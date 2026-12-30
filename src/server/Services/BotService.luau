@@ -44,6 +44,8 @@ local STYLES: { [string]: Style } = {
 	Spear = { stand = 0.85, strings = { 1, 2, 2 }, rest = 0.9, heavy = 0.2, dashIn = 0.02, dashOut = 0.2, dodge = 0.16 },
 	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 0.7, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
 }
+local MAX_HUNTERS = 2 -- bots that may be after the same fighter at a time
+local NEWCOMER = 8 -- seconds after spawning in which only one of them may be after a person
 local DASH = MOVEMENT.DashSpeed * MOVEMENT.DashTime -- studs
 
 local NAMES = {
@@ -110,6 +112,7 @@ type Brain = {
 local BotService = {}
 
 local brains: { [Fighter]: Brain } = {}
+local arrivedAt: { [Fighter]: number } = {}
 local rng = Random.new()
 local nextId = -1
 local nameOrder: { string } = {}
@@ -441,29 +444,42 @@ local function jump(fighter: Fighter)
 	end
 end
 
--- Near, weak, not already surrounded, and on the same platform if possible
+-- How many other bots are after this fighter
+local function hunters(brain: Brain, target: Fighter): number
+	local count = 0
+	for _, mate in brains do
+		if mate ~= brain and mate.target == target then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- May this bot go after them, or are there enough on them already? Nobody enjoys being the only one everybody hunts.
+local function mayHunt(brain: Brain, target: Fighter, now: number): boolean
+	local fresh = target.player ~= nil and now < (arrivedAt[target] or 0) + NEWCOMER
+	return hunters(brain, target) < (if fresh then 1 else MAX_HUNTERS)
+end
+
+-- Somebody nobody is after yet if possible, then near, weak and on the same platform. Nil if everybody has enough on them.
 local function chooseTarget(brain: Brain, position: Vector3, now: number): Fighter?
 	local here = zoneAt(position)
 	local best: Fighter?, lowest = nil, math.huge
 	for _, other in FighterService.all() do
-		if other ~= brain.fighter and (brain.shunned[other.id] or 0) < now then
+		if other ~= brain.fighter and (brain.shunned[other.id] or 0) < now and mayHunt(brain, other, now) then
 			local place = other.root.Position
 			local there = zoneAt(place)
-			local cost = (place - position).Magnitude + rng:NextNumber() * 10
+			local cost = (place - position).Magnitude * 0.6 + rng:NextNumber() * 15
+			cost += 30 * hunters(brain, other)
 			cost -= 15 * (1 - other.humanoid.Health / GameConfig.Fighter.Health)
 			if there ~= here then
-				cost += if there and there.kind == "High" then 80 else 25
+				cost += if there and there.kind == "High" then 80 else 15
 			end
 			if now < other.protectedUntil then
 				cost += 40
 			end
 			if other == brain.target then
 				cost -= 8
-			end
-			for _, mate in brains do
-				if mate ~= brain and mate.target == other then
-					cost += 12
-				end
 			end
 			if cost < lowest then
 				best, lowest = other, cost
@@ -845,6 +861,7 @@ local function onSwung(attacker: Fighter, def: Types.AttackDef, activeAt: number
 end
 
 local function wake(fighter: Fighter)
+	arrivedAt[fighter] = workspace:GetServerTimeNow()
 	if fighter.player then
 		return
 	end
@@ -894,17 +911,31 @@ local function wake(fighter: Fighter)
 	}
 end
 
+-- Whom every bot is after at the moment, bot -> target. For tests.
+function BotService.targets(): { [Fighter]: Fighter }
+	local list = {}
+	for fighter, brain in brains do
+		local target = brain.target
+		if fighter.alive and target and target.alive then
+			list[fighter] = target
+		end
+	end
+	return list
+end
+
 function BotService.init()
 	FighterService.Added:Connect(wake)
 	FighterService.Removed:Connect(function(fighter: Fighter)
 		brains[fighter] = nil
+		arrivedAt[fighter] = nil
 	end)
 	CombatService.Swung:Connect(onSwung)
 	DamageService.Damaged:Connect(function(victim: Fighter, from: Fighter?)
 		local brain = brains[victim]
-		if brain and from and from.alive and rng:NextNumber() < 0.5 then
+		local now = workspace:GetServerTimeNow()
+		if brain and from and from.alive and rng:NextNumber() < 0.5 and mayHunt(brain, from, now) then
 			brain.target = from
-			brain.retargetAt = workspace:GetServerTimeNow() + 2.5
+			brain.retargetAt = now + 2.5
 		end
 	end)
 end
