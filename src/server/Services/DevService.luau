@@ -5,7 +5,7 @@
 	Two ways in:
 	  a client:      Net.send("Dev", "dummy Spear 8")
 	  server code:   workspace:SetAttribute("Dev", "dummy Spear 8")     for scripts that drive Studio; acts for the first player
-	Several commands at once: "fight Spear; dummy; print". The answer is printed, sent to the player as a notice, and left in
+	Several commands at once: "fight Spear; dummy; print". Fighting without a match: fight. A match: "phase Active". The answer is printed, sent to the player as a notice, and left in
 	the workspace attribute DevAnswer. All commands: the table at the end, or "help".
 ]]
 local HttpService = game:GetService("HttpService")
@@ -24,6 +24,7 @@ local MatchService = require(script.Parent.MatchService)
 local MovementService = require(script.Parent.MovementService)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
+local ProgressionRules = require(ReplicatedStorage.Shared.Util.ProgressionRules)
 local SpawnService = require(script.Parent.SpawnService)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -39,6 +40,35 @@ local HEAL_AFTER = 3 -- seconds without a hit until a dummy is as new
 local dummies: { [number]: Dummy } = {}
 local frozen = false
 local gods: { [Player]: boolean } = {}
+
+-- What the services do when a client asks for something, kept so that a command can ask in a player's name. All modules are
+-- loaded before the first init, so being here early is enough to hear every Net.on.
+local requests: { [string]: (Player, ...any) -> () } = {}
+if RunService:IsStudio() then
+	local net = Net :: any
+	local on = net.on
+	net.on = function(name: string, f: any, ...)
+		requests[name] = f
+		return on(name, f, ...)
+	end
+end
+
+local function ask(player: Player, name: string, ...: any): boolean
+	local request = requests[name]
+	if request then
+		request(player, ...)
+	end
+	return request ~= nil
+end
+
+local function signedUp(player: Player): boolean
+	for _, who in MatchService.participants() do
+		if who.player == player then
+			return true
+		end
+	end
+	return false
+end
 
 local function weaponNamed(text: string?): Types.WeaponId?
 	for _, id in WeaponConfig.Order do
@@ -122,9 +152,15 @@ Commands.skip = {
 }
 
 Commands.phase = {
-	usage = "phase <Waiting|Intermission|WeaponSelect|Countdown|Active|Ending|Results>   skips until there (somebody has to have joined)",
-	run = function(_, words)
+	usage = "phase <Intermission|WeaponSelect|Countdown|Active|Ending|Results>   presses Play for you if need be and skips until there",
+	run = function(player, words)
 		local wanted = words[2]
+		if not wanted then
+			return `phase is {MatchService.phase()}`
+		end
+		if player and not signedUp(player) then
+			ask(player, "JoinMatch")
+		end
 		for _ = 1, 10 do
 			local now = MatchService.phase()
 			if now == wanted then
@@ -137,6 +173,47 @@ Commands.phase = {
 			end
 		end
 		return `phase is {MatchService.phase()}`
+	end,
+}
+
+Commands.join = {
+	usage = "join   presses Play for you",
+	run = function(player)
+		return if player and ask(player, "JoinMatch") then "joined" else "nobody is here"
+	end,
+}
+
+Commands.leave = {
+	usage = "leave   takes you back to the menu",
+	run = function(player)
+		return if player and ask(player, "LeaveMatch") then "left" else "nobody is here"
+	end,
+}
+
+Commands.weapon = {
+	usage = "weapon <Greatsword|DualDaggers|Spear|BattleAxe>   in your hands now, and in the next matches",
+	run = function(player, words)
+		local weapon = weaponNamed(words[2])
+		if not player or not weapon then
+			return `weapon needs one of {table.concat(WeaponConfig.Order, ", ")}`
+		end
+		ask(player, "SelectWeapon", weapon, true)
+		for _, who in MatchService.participants() do
+			if who.player == player then
+				who.weapon = weapon -- for the next time they are put back into the arena
+			end
+		end
+		local fighter = whose(player)
+		if fighter and fighter.alive then
+			local deadline = os.clock() + 3
+			while fighter.state ~= "Idle" and fighter.alive and os.clock() < deadline do
+				task.wait() -- never in the middle of an attack
+			end
+			fighter.weapon = weapon
+			fighter.model:SetAttribute("Weapon", weapon)
+			WeaponService.equip(fighter)
+		end
+		return `you have the {weapon}`
 	end,
 }
 
@@ -234,7 +311,7 @@ Commands.freeze = {
 }
 
 Commands.bots = {
-	usage = "bots <on|off|number>   whether bots fill up the next match, and to how many fighters",
+	usage = "bots <on|off|number>   whether bots fill up the next match, and to how many fighters. Without bots a match needs two players; alone, use fight or freeze",
 	run = function(_, words)
 		local count = tonumber(words[2])
 		if count then
@@ -333,22 +410,9 @@ Commands.mastery = {
 		if not player or not weapon or not level then
 			return "mastery needs a weapon and a level"
 		end
-		local mastery = ProgressionConfig.Mastery
-		level = math.clamp(math.floor(level), 1, mastery.MaxLevel)
-		local xp = 0
-		for step = 1, level - 1 do
-			xp += math.floor(mastery.BaseXp * mastery.Growth ^ (step - 1))
-		end
+		level = math.clamp(math.floor(level), 1, ProgressionConfig.Mastery.MaxLevel)
 		local ok = DataService.update(player, function(profile)
-			profile.mastery = profile.mastery or {}
-			local entry = profile.mastery[weapon]
-			if typeof(entry) == "number" then
-				profile.mastery[weapon] = xp
-			else
-				entry = entry or {}
-				entry.level, entry.xp = level, xp
-				profile.mastery[weapon] = entry
-			end
+			profile.mastery[weapon] = { xp = ProgressionRules.xpAt(level) }
 		end)
 		return if ok then `{weapon} at level {level}` else "your data is not loaded"
 	end,

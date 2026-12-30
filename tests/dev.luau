@@ -144,9 +144,23 @@ group("match and money", { "DevService", "MatchService", "SpawnService", "DataSe
 	)
 	say("fight Spear")
 	check("fight without a match", H.fighter(ann) ~= nil and H.fighter(ann).weapon == "Spear")
-	ann:send("JoinMatch")
-	Engine.run(0.5)
-	check("skipping to the fight", say("phase Active", 60):find("Active") ~= nil, Workspace:GetAttribute("DevAnswer"))
+	say("weapon Battle")
+	local f = H.fighter(ann)
+	check("another weapon in the hands", f.weapon == "BattleAxe" and f.model:GetAttribute("Weapon") == "BattleAxe", f.weapon)
+	local held = f.model:FindFirstChild("Weapon")
+	local weapons = 0
+	for _, item in f.model:GetChildren() do
+		weapons += if item.Name == "Weapon" then 1 else 0
+	end
+	check("one weapon, not two", held ~= nil and weapons == 1, weapons)
+	check("nobody has pressed Play, and still", say("phase Active", 60):find("Active") ~= nil, Workspace:GetAttribute("DevAnswer"))
+	check(
+		"the player is in it",
+		Engine.untilTrue(8, function()
+			return H.fighter(ann) ~= nil and H.fighter(ann).alive
+		end)
+	)
+	check("with the weapon asked for", H.fighter(ann).weapon == "BattleAxe", H.fighter(ann).weapon)
 	check("an event", say("event LowGravity"):find("starts") ~= nil, Workspace:GetAttribute("DevAnswer"))
 	say("phase Results", 60)
 	check("and to the results", H.phase() == "Results", H.phase())
