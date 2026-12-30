@@ -809,6 +809,12 @@ local function rayMethod(self, origin, direction, params)
 	return answer(origin, direction, hit, t, nx, ny, nz, 0)
 end
 method("WorldRoot", "Raycast", rayMethod)
+method("WorldRoot", "BulkMoveTo", function(_, parts, frames)
+	assert(#parts == #frames, "BulkMoveTo: partList and cframeList must be the same size")
+	for i, part in parts do
+		part.CFrame = frames[i]
+	end
+end)
 method("WorldRoot", "Spherecast", function(_, origin, radius, direction, params)
 	if not M.isVec(origin) or type(radius) ~= "number" or not M.isVec(direction) then
 		error("Spherecast(position, radius, direction, params) got something else", 2)
