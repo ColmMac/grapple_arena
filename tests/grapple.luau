@@ -418,6 +418,106 @@ if part == "swing" then
 		check("a deep fall can be survived too", p.Y > 102 and p.X < 49 and b.time < 2, p)
 		check("and the server has nothing against it", me.inbox.Correct == nil)
 
+		-- run off the edge, turn round roughly, press: from close to the wall to far out, aiming well beside and above or below it
+		local tries, caught, back = 0, 0, 0
+		for _, out in { 1.5, 4, 10, 22 } do
+			for _, off in { { -50, 25 }, { 0, -35 }, { 50, 0 } } do
+				rested(START)
+				local fallenAt = V(48 + out, 97 - out * 0.6, 14)
+				look(fallenAt + V(-20, 0, 0), fallenAt)
+				me:with(function()
+					Camera.turn(math.rad(off[1]), math.rad(off[2]))
+				end)
+				H.place(f, fallenAt, 0)
+				f.root.AssemblyLinearVelocity = V(15, -25, 0)
+				keys = Engine.Vector3.zero
+				local r = swing(1.5, function(_, t)
+					return t > 0.2 and not Move.roped()
+				end)
+				Engine.run(0.8)
+				local ended = f.root.Position
+				tries += 1
+				caught += if r.roped then 1 else 0
+				if ended.Y > 102 and ended.X < 49 then
+					back += 1
+				else
+					print(
+						string.format(
+							"      missed: %.1f out, aim off by %d and %d, roped %s, ends at %s",
+							out,
+							off[1],
+							off[2],
+							tostring(r.roped),
+							tostring(ended)
+						)
+					)
+				end
+				check("alive and not put back", me.inbox.Correct == nil)
+				if not f.alive then
+					f = H.barePlayer(me, START.X, START.Z, "Greatsword")
+					Engine.run(0.5)
+				end
+			end
+		end
+		print(string.format("      rough aim in a fall: %d of %d caught, %d back on the island", caught, tries, back))
+		check("a rough aim at the edge is enough", back == tries, back)
+
+		-- the whole thing as it is played: run off the edge, turn round in a third of a second, press at some moment
+		tries, back = 0, 0
+		for _, sideways in { 0, 35 } do
+			for _, at in { 0.05, 0.2, 0.35, 0.5 } do
+				rested(START)
+				look(V(100, 101, 14 + sideways))
+				keys = FORWARD
+				for _ = 1, 60 do -- until the ground is gone
+					Engine.step()
+					if f.root.Position.Y < 102.5 then
+						break
+					end
+				end
+				keys = Engine.Vector3.zero
+				local r = false
+				for i = 1, 66 do
+					if i == math.floor(at * 60) then
+						press(true)
+					end
+					me:with(function()
+						if i > 6 and i <= 26 then
+							Camera.turn(math.rad(9), math.rad(-1))
+						end
+					end)
+					Engine.step()
+					r = r or Move.roped()
+				end
+				press(false)
+				Engine.run(0.6)
+				local ended = f.root.Position
+				tries += 1
+				if ended.Y > 102 and f.alive then
+					back += 1
+				else
+					print(string.format("      lost: pressed after %.2f s, roped %s, ends at %s", at, tostring(r), tostring(ended)))
+				end
+				if not f.alive then
+					f = H.barePlayer(me, START.X, START.Z, "Greatsword")
+					Engine.run(0.5)
+				end
+			end
+		end
+		print(string.format("      off the edge and round: %d of %d back on the island", back, tries))
+		check("jumping off and hooking the edge works whenever the key is pressed", back == tries, back)
+
+		-- but not with the back to it
+		rested(START)
+		look(V(100, 95, 14), V(52, 95, 14))
+		ear:forget()
+		press(true)
+		Engine.run(0.2)
+		press(false)
+		local rope = H.fx(ear, "Grapple")[1]
+		print(`      looking away from the edge: {if rope then "hooked " .. rope.part:GetFullName() else "nothing hooked"}`)
+		check("not an edge behind them", rope == nil or not rope.part:IsDescendantOf(Workspace.Arena.Collision))
+
 		-- across a gap: the edge of an outer island, seen from the Crown
 		local rim = V(38, H.STAND, 26) -- beside the bridge
 		rested(rim)
