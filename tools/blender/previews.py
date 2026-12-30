@@ -75,7 +75,8 @@ CITY_VIEWS = {"city": ((-150, -196, 206), (0, 0, 150), 26), "city_alley": ((23, 
               "city_site": ((-70, 104, 172), (-150, 30, 160), 20), "city_town": ((-20, 150, 152), (90, 112, 120), 20), "city_docks": ((-30, -120, 122), (60, -200, 130), 20)}
 
 
-def city_scene(A):
+def city_scene(A, clear=False):
+    """clear: a brighter night with little fog, for a small picture that has to be readable"""
     scene.clear()
     scene.HAZE = False
     for m, look, colour, at in A.shown:
@@ -86,11 +87,14 @@ def city_scene(A):
         scene.put(glass, "Neon", "#ffc454", Matrix.Translation((x, -z, y - 1.4)))
     for q in A.parts:
         if q.get("light"):
-            scene.lamp((q["cf"][0], -q["cf"][2], q["cf"][1]), q["light"]["color"], 5000 * q["light"]["brightness"] * (q["light"]["range"] / 34) ** 2)
-    scene.world("#26303f", "#5a6878", 0.55, "#141a20")
-    scene.sun((-0.5, 0.35, -0.8), 0.7, (0.62, 0.74, 1.0), 4)
-    scene.fog(0.0011, "#7f92a6")
+            scene.lamp((q["cf"][0], -q["cf"][2], q["cf"][1]), q["light"]["color"], (16000 if clear else 5000) * q["light"]["brightness"] * (q["light"]["range"] / 34) ** 2)
+    scene.world("#26303f", "#5a6878", 1.0 if clear else 0.55, "#141a20")
+    scene.sun((-0.5, 0.35, -0.8), 3.4 if clear else 0.7, (0.62, 0.74, 1.0), 4)
+    scene.fog(0.0005 if clear else 0.0011, "#7f92a6")
 
+
+# The cards of the map vote: from the air, close enough to recognise at the size of a stamp (cards.py)
+CARD_VIEWS = {"Islands": ((-128, -153, 160), (6, 2, 88), 29), "City": ((118, -172, 196), (-4, 14, 156), 23)}
 
 DUEL_VIEWS = {"duel_overview": ((95, -120, 175), (0, 0, 104), 30), "duel_ground": ((62, -4, 109), (0, 2, 106), 24)}
 FLAG_VIEWS = {"ctf_overview": ((60, -290, 260), (15, 0, 90), 27), "ctf_base": ((112, 34, 122), (166, -4, 104), 20)}

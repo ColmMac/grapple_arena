@@ -1794,6 +1794,12 @@ local function draw(self, ox, oy)
 			)
 		end
 	end
+	if data.class == "ImageLabel" and data.attributes.File then -- only the previews have files instead of content
+		table.insert(
+			out,
+			`<i style="inset:0;background:url({data.attributes.File}) center/cover;border-radius:{data.attributes.Round or 0}px"></i>`
+		)
+	end
 	if data.class == "ViewportFrame" then
 		table.insert(out, sketch(self, at))
 	end

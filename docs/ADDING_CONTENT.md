@@ -50,7 +50,7 @@ Another map, for example the third one in the vote:
 1. A layout in `src/shared/Layouts`, and a line for it in `LAYOUTS` in `ArenaLayout.luau`. It needs a `lobbyCamera`.
 2. Its model under `ServerStorage` in `default.project.json`, and a build step in `build_all.py` and `bake.luau`. Without a model the server builds it from plain parts.
 3. An entry in `MapConfig.Maps` with name, a line about it and its light, and its id at the end of `MapConfig.Order`. It takes the slot that says "coming soon".
-4. A picture for its card in `src/client/UI/MapArt.luau`. Without one the card shows a hook point.
+4. A picture for its card: save one as `assets/cards/<id>.jpg` (or `.png`), at least 576 x 544, and run `tools/cards.sh`. A screenshot from Studio is fine. It is cropped to the middle. To have Blender take it, add a camera to `CARD_VIEWS` in `previews.py` and the map to `render` in `cards.py`, then `tools/cards.sh --render <id>`. Without a picture the card stays plain.
 5. `lune run tests/maps`, which plays a match on one map after the other.
 
 ## Add an arena event

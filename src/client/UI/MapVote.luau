@@ -51,7 +51,8 @@ local function mapCard(
 	width: number,
 	height: number,
 	art: number,
-	compact: boolean
+	compact: boolean,
+	maid: Maid.Maid
 ): (TextButton, Card)
 	local map = MapConfig.Maps[id]
 	local card, choose = Kit.card(parent, {
@@ -65,8 +66,9 @@ local function mapCard(
 		end,
 	})
 	local frame = Kit.frame(card, { Name = "Picture", Position = UDim2.fromOffset(7, 7), Size = UDim2.new(1, -14, 0, art) })
+	Kit.round(frame, 7)
 	Kit.stroke(frame)
-	MapArt.draw(frame, id, width - 14, art)
+	MapArt.show(frame, id, 7, maid)
 
 	local left, size = if compact then 12 else 18, if compact then 17 else 30
 	local name = map.name:upper()
@@ -164,7 +166,7 @@ function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		local id, x = MapConfig.Order[i], (i - 1) * (width + gap)
 		if id then
 			local button
-			button, cards[id] = mapCard(row, id, x, width, height, art, compact)
+			button, cards[id] = mapCard(row, id, x, width, height, art, compact, maid)
 			first = first or button
 		else
 			emptyCard(row, x, width, height, art, compact)

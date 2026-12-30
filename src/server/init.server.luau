@@ -19,6 +19,7 @@ require(ReplicatedStorage.Shared.Net) -- makes the remotes before anything else
 -- Earlier entries may be used by later ones during init
 local ORDER = {
 	"MeshStore",
+	"CardStore",
 	"DataService",
 	"FighterService",
 	"MovementService",

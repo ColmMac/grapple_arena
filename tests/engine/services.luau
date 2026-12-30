@@ -1395,9 +1395,28 @@ for _, name in { "CreateMeshPartAsync", "CreateMeshPart" } do
 		return part
 	end)
 end
+Instances.onMake.EditableImage = function(_, st)
+	st.image = { size = nil, pixels = nil }
+end
+method("AssetService", "CreateEditableImage", function(_, options)
+	if Services.meshes.fail then
+		return nil
+	end
+	local size = options and options.Size or roblox.Vector2.new(512, 512)
+	assert(size.X >= 1 and size.X <= 1024 and size.Y >= 1 and size.Y <= 1024, "an EditableImage has at most 1024 x 1024 pixels")
+	local image = make("EditableImage")
+	image[1].image.size = size
+	return image
+end)
+method("EditableImage", "WritePixelsBuffer", function(self, at, size, pixels)
+	assert(buffer.len(pixels) == size.X * size.Y * 4, "WritePixelsBuffer: four bytes for each pixel")
+	assert(at.X + size.X <= self[1].image.size.X and at.Y + size.Y <= self[1].image.size.Y, "WritePixelsBuffer: outside of the image")
+	self[1].image.pixels = pixels
+end)
+method("EditableImage", "Destroy", function() end) -- the content made from it lives on
 method("AssetService", "CreateDataModelContentAsync", function(_, content)
 	Core.task.wait()
-	return content
+	return E.CreateContentResult.Success, content
 end)
 method("MeshPart", "ApplyMesh", function(self, other)
 	self[1].props.MeshContent, self[1].props.MeshSize = other[1].props.MeshContent, other[1].props.MeshSize

@@ -185,6 +185,8 @@ Capture the flag is played on a bigger map: `flagIslands` in `Main.json` adds an
 
 The main game has two maps, listed in `src/shared/MapConfig.luau`. Before each match the people who signed up vote for one (phase `MapVote`, message `VoteMap`, `MatchInfo.vote`, screen `UI/MapVote`). The most votes win, a tie or no vote at all is left to chance, bots do not vote. `MapConfig.Slots` cards are shown; those without a map say "coming soon". Duels have their own arena, and the tutorial is always on the islands.
 
+The pictures on the cards are taken of the maps themselves: `assets/cards/<id>.jpg`, packed by `tools/cards.sh` into `assets/roblox/Cards.rbxm`. `CardStore` unpacks them when the server starts (`Util/Photo`) and leaves finished images in `ReplicatedStorage.Cards`, so nothing has to be uploaded. This needs the same "Allow Mesh / Image APIs" switch as the meshes.
+
 - The map in use is `workspace.Arena`; the others wait in `ReplicatedStorage.Maps`, so clients have them already when the vote ends. The attribute `Map` of `workspace` names the one in use, `MapVote` says that there is a vote.
 - `ArenaService.change` swaps them, only between matches: `MapSetup.swap` moves the models, then `ArenaLayout` reads the other file. So **never keep a copy of a layout's numbers**. Work them out inside `ArenaPlaces.watch`, and use `ArenaPlaces.arena` for parts of the model; both run again after every change.
 - A place file with the name of a map in `Map` instead of `Vote` stays on that map and has an intermission instead of the vote (`tools/map_place`).

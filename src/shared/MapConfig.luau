@@ -5,7 +5,7 @@
 	Duels and the tutorial have places of their own.
 
 	Another map: a layout in shared/Layouts and in ArenaLayout, its model in ServerStorage (default.project.json), and an entry
-	here and in Order. It then takes the next free slot of the vote. What its card looks like: client/UI/MapArt.
+	here and in Order. It then takes the next free slot of the vote. Its card shows assets/cards/<id>.jpg (tools/cards.sh).
 	docs/ADDING_CONTENT.md
 ]]
 local MapConfig = {}

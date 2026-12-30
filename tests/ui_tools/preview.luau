@@ -22,6 +22,14 @@ E.start({
 		end
 	end,
 })
+local cards = E.make("Folder", "Cards")
+for _, id in { "Islands", "City" } do
+	local photo = E.make("ImageLabel", id)
+	photo:SetAttribute("File", `../../assets/cards/{id}.jpg`)
+	photo:SetAttribute("Round", 7)
+	photo.Parent = cards
+end
+cards.Parent = E.service("ReplicatedStorage")
 local client = E.client
 local State = E.require(client.State)
 local Router = E.require(client.UI.Router)

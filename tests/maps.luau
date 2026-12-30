@@ -1,12 +1,14 @@
 --!nocheck
 --[[
-	lune run tests/maps <part>      parts: vote, change, scene, bots
-	The vote for the map, and a server that changes its map between matches. vote: who may vote, and who wins. change: everything
+	lune run tests/maps <part>      parts: vote, cards, change, scene, bots
+	The vote for the map, and a server that changes its map between matches. vote: who may vote, and who wins. cards: every map has its picture, unpacked as in
+	the game. change: everything
 	that remembers places finds those of the new map. scene: a real client sees the city behind the menu, whichever map is played.
 	bots: whole matches on one map after the other.
 ]]
+local fs = require("@lune/fs")
 local process = require("@lune/process")
-local PARTS = { "vote", "change", "scene", "bots" }
+local PARTS = { "vote", "cards", "change", "scene", "bots" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -65,7 +67,94 @@ local function vote(map, clients, name)
 	check(`{name}: then weapons`, H.waitPhase("WeaponSelect", 10), H.phase())
 end
 
-if part == "vote" then
+if part == "cards" then
+	local Photo = Engine.require(H.Shared.Util.Photo)
+	group("unpacking", {}, function()
+		-- 16 x 16, everything multiplied by 8: brightness 128 + 8 * 8 * 5 / 8, a little red
+		local data = buffer.create(4 + 128 + 65 * 6)
+		buffer.writeu16(data, 0, 16)
+		buffer.writeu16(data, 2, 16)
+		buffer.fill(data, 4, 8, 128)
+		for block = 0, 3 do
+			buffer.writei16(data, 132 + block * 2, 5)
+		end
+		buffer.writei16(data, 132 + 65 * 5, 10)
+		local out, width, height = Photo.unpack(data)
+		check("its size", width == 16 and height == 16 and buffer.len(out) == 16 * 16 * 4)
+		local right = true
+		for i = 0, 255 do
+			right = right
+				and buffer.readu8(out, i * 4) == 147 -- 133 + 1.402 * 10
+				and buffer.readu8(out, i * 4 + 1) == 126 -- 133 - 0.714 * 10
+				and buffer.readu8(out, i * 4 + 2) == 133
+				and buffer.readu8(out, i * 4 + 3) == 255
+		end
+		check("its colours", right, buffer.readu8(out, 0))
+	end)
+	group("every map has a picture", {}, function()
+		for _ = 1, 60 do
+			if #Storage.Cards:GetChildren() < #MapConfig.Order then
+				Engine.run(1)
+			end
+		end
+		local made = #Storage.Cards:GetChildren() == #MapConfig.Order
+		local said = {}
+		for _, text in Engine.warnings do
+			if text:find("CardStore", 1, true) then
+				table.insert(said, text)
+			end
+		end
+		check("they are made", made and #said == 0, table.concat(said, "; "))
+		for _, id in MapConfig.Order do
+			local label = Storage.Cards:FindFirstChild(id)
+			local image = label and label.ImageContent.Object
+			if check(`{id}: an image`, image ~= nil) then
+				local size, pixels = image[1].image.size, image[1].image.pixels
+				local low, high = 255, 0
+				for i = 0, buffer.len(pixels) - 1, 404 do
+					low, high = math.min(low, buffer.readu8(pixels, i)), math.max(high, buffer.readu8(pixels, i))
+				end
+				check(`{id}: large enough and not one flat colour`, size.X >= 512 and size.Y >= 480 and high - low > 100, high - low)
+				-- to look at: build/cards/<id>.bmp
+				local rows = {}
+				for y = size.Y - 1, 0, -1 do
+					local row = buffer.create(size.X * 4)
+					for x = 0, size.X - 1 do
+						local from = (y * size.X + x) * 4
+						for c = 0, 2 do
+							buffer.writeu8(row, x * 4 + c, buffer.readu8(pixels, from + 2 - c))
+						end
+					end
+					table.insert(rows, buffer.tostring(row))
+				end
+				local body = table.concat(rows)
+				fs.writeDir("build/cards")
+				fs.writeFile(
+					`build/cards/{id}.bmp`,
+					"BM"
+						.. string.pack(
+							"<I4I4I4I4i4i4I2I2I4I4i4i4I4I4",
+							54 + #body,
+							0,
+							54,
+							40,
+							size.X,
+							size.Y,
+							1,
+							32,
+							0,
+							#body,
+							2835,
+							2835,
+							0,
+							0
+						)
+						.. body
+				)
+			end
+		end
+	end)
+elseif part == "vote" then
 	group("who wins", {}, function()
 		check("the most votes", MapConfig.winner({ Islands = 1, City = 2 }, 0) == "City")
 		check("whatever the dice say", MapConfig.winner({ Islands = 1, City = 2 }, 0.99) == "City")
