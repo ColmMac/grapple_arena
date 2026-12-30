@@ -68,4 +68,5 @@ The checks need `rojo`, `lune` 0.11, `stylua` and `selene`. In Studio, set the a
 | [UI.md](docs/UI.md) | How the interface is built |
 | [MONETIZATION.md](docs/MONETIZATION.md) | Selling cosmetics, safely |
 | [REFERENCES.md](docs/REFERENCES.md) | Where the look comes from |
+| [TESTING.md](docs/TESTING.md) | Running the tests, trying several players and phones |
 | [TASKS.md](docs/TASKS.md) | What is done and what is not |
