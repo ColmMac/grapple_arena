@@ -46,6 +46,10 @@ local function weaponOf(item: Cosmetic): string?
 	return item.weapon or (if item.mastery then item.mastery.weapon else nil)
 end
 
+local function brightness(color: Color3): number
+	return 0.3 * color.R + 0.59 * color.G + 0.11 * color.B
+end
+
 local function colorsOf(item: Cosmetic): { Color3 }
 	if item.colors and #item.colors > 0 then
 		return item.colors
@@ -56,6 +60,14 @@ local function colorsOf(item: Cosmetic): { Color3 }
 		if look and look.color then
 			table.insert(out, look.color)
 		end
+	end
+	-- a dark blade cannot be seen on a dark card; such skins glow somewhere, and that is what they are bought for
+	local first = 1
+	while first < #out and brightness(out[first]) < 0.4 do
+		first += 1
+	end
+	if first > 1 and brightness(out[first]) >= 0.4 then
+		table.insert(out, 1, table.remove(out, first) :: Color3)
 	end
 	if #out == 0 then
 		local def = Parts.weapon(weaponOf(item))
