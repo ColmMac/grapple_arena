@@ -1,0 +1,287 @@
+--[[
+	lune run tests/ui_preview [name] [name] ...   then   node tests/ui_preview.js [name] ...
+	Puts the real interface into many situations and draws each as a web page in build/ui; the second script takes pictures of them.
+	Approximate: Chromium with Roblox's own fonts, laid out by ui_engine.luau. Names look like phone_fight or pc_home.
+]]
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local E = require("./ui_engine")
+local Samples = require("./ui_samples")
+local V3, CF = E.roblox.Vector3, E.roblox.CFrame
+
+local wanted = {}
+for _, arg in process.args do
+	table.insert(wanted, arg)
+end
+E.start({
+	before = function(shared)
+		local config = E.require(shared.ProgressionConfig)
+		config.Cosmetics = Samples.cosmetics(E.roblox)
+		local models = E.require(shared.WeaponModels)
+		models.create = function(weapon)
+			return Samples.weaponModel(E, weapon)
+		end
+	end,
+})
+local client = E.client
+local State = E.require(client.State)
+local Router = E.require(client.UI.Router)
+local Intents = E.require(client.Intents)
+fs.writeDir("build/ui")
+
+-- late afternoon over an island, enough to judge contrast against
+local BEHIND = [[<div style="inset:0;background:linear-gradient(180deg,#6f78c9 0%,#c79ac4 38%,#ffc59a 58%,#e79a86 68%,#7c5c92 100%)"></div>
+<div style="left:12%;right:8%;top:56%;height:60%;background:linear-gradient(#a5b86e 0 9%,#8f7a86 9% 14%,#5f4c74);clip-path:polygon(4% 0,96% 0,100% 6%,82% 60%,55% 100%,40% 90%,12% 40%,0 6%)"></div>
+<div style="left:47%;top:42%;width:3.2%;height:24%;background:linear-gradient(#e9c9a0,#59436e);border-radius:30% 30% 10% 10%"></div>
+<div style="left:63%;top:44%;width:2.2%;height:15%;background:linear-gradient(#cfa,#4a5a4e);border-radius:30%"></div>]]
+
+local SIZES = {
+	pc = { 1280, 720 },
+	hd = { 1920, 1080 },
+	phone = { 568, 320, touch = true },
+	tall = { 812, 375, touch = true, insets = { 44, 0, 44, 21 } },
+	tablet = { 1024, 768, touch = true },
+	wide = { 3440, 1440 },
+}
+local count = 0
+local function shot(name)
+	if #wanted > 0 then
+		local yes = false
+		for _, want in wanted do
+			yes = yes or name:find(want, 1, true) ~= nil
+		end
+		if not yes then
+			return
+		end
+	end
+	local path = `build/ui/{name}`
+	fs.writeFile(path .. ".html", E.html(BEHIND))
+	count += 1
+end
+
+local function match(phase, seconds, inMatch, id)
+	E.receive("Match", {
+		phase = phase,
+		endsAt = if seconds then E.serverTime() + seconds else nil,
+		joined = 5,
+		needed = 4,
+		inMatch = inMatch,
+		matchId = id or 7,
+	})
+	E.run(0.4)
+end
+
+local function screens(size, tag)
+	E.setView(size[1], size[2], size)
+	State.set("Device", if size.touch then "Touch" else "Keyboard")
+	E.receive("Profile", Samples.profile())
+	State.set("Weapon", "Greatsword")
+	E.receive("Scoreboard", Samples.rows(8))
+	match("Intermission", 11, false, 6)
+	E.run(0.4)
+	shot(`{tag}_home`)
+	match("Intermission", 9, true, 6)
+	shot(`{tag}_home_queued`)
+	local unsaved = Samples.profile()
+	unsaved.saving = false
+	E.receive("Profile", unsaved)
+	match("Waiting", nil, false, 6)
+	shot(`{tag}_home_unsaved`)
+	E.receive("Profile", Samples.profile())
+	for _, page in { "Weapons", "Cosmetics", "Statistics", "Settings", "Controls" } do
+		Router.push(page)
+		E.run(0.6)
+		shot(`{tag}_{page:lower()}`)
+		if page == "Cosmetics" then
+			E.press(E.player.PlayerGui:FindFirstChild("SpearGold", true))
+			shot(`{tag}_cosmetics_skin`)
+			E.press(E.player.PlayerGui:FindFirstChild("TitleEdge", true))
+			E.press(E.player.PlayerGui:FindFirstChild("TrailVoid", true))
+			shot(`{tag}_cosmetics_trail`)
+			E.press(E.player.PlayerGui:FindFirstChild("TabBadge", true))
+			E.run(0.4)
+			shot(`{tag}_cosmetics_badge`)
+			E.press(E.player.PlayerGui:FindFirstChild("TabAll", true))
+		elseif page == "Settings" then
+			for _, tab in { "Sound", "Touch" } do
+				local button = E.player.PlayerGui:FindFirstChild("Tab" .. tab, true)
+				if button then
+					E.press(button)
+					shot(`{tag}_settings_{tab:lower()}`)
+				end
+			end
+		end
+		Router.back()
+	end
+	match("WeaponSelect", 17, true)
+	E.run(0.5)
+	shot(`{tag}_select`)
+	E.press(E.player.PlayerGui:FindFirstChild("Spear", true))
+	E.press(E.player.PlayerGui:FindFirstChild("Confirm", true))
+	shot(`{tag}_select_confirmed`)
+
+	-- the fight
+	local me = E.addFighter(1, "Rowan", V3.new(0, 3, 0), { Weapon = "Greatsword", Guard = 62, Protected = true }, 100)
+	E.addFighter(102, "Mirabel_77", V3.new(9, 4, -14), { Weapon = "Spear", Title = "TitleDuelist", Badge = "BadgeCrown" }, 64)
+	E.addFighter(-3, "Ash", V3.new(-14, 3, -30), { Weapon = "BattleAxe" }, 30)
+	E.run(0.3)
+	match("Countdown", 2.6, true)
+	shot(`{tag}_countdown`)
+	local rows = Samples.rows(6)
+	for _, row in rows do
+		row.score, row.eliminations, row.ringOuts, row.deaths = 0, 0, 0, 0
+	end
+	E.receive("Scoreboard", rows)
+	match("Active", 300, true)
+	shot(`{tag}_fight_go`)
+	E.receive("Scoreboard", Samples.rows(8))
+	E.run(1.4)
+	me:SetAttribute("Protected", false)
+	State.set(
+		"Cooldowns",
+		{ Special = { start = E.env.os.clock() - 4, length = 11 }, Dash = { start = E.env.os.clock() - 0.5, length = 1.8 } }
+	)
+	E.receive("KillFeed", {
+		killerId = 102,
+		killer = "Mirabel_77",
+		victimId = 110,
+		victim = "Bram",
+		weapon = "Spear",
+		cause = "RingOut",
+		assists = {},
+		streak = 2,
+	})
+	E.receive("KillFeed", {
+		killerId = -3,
+		killer = "Ash",
+		victimId = 105,
+		victim = "TheVeryLongNamedKnight",
+		weapon = "BattleAxe",
+		cause = "Health",
+		assists = {},
+		streak = 1,
+	})
+	E.receive("KillFeed", {
+		killerId = 1,
+		killer = "Rowan",
+		victimId = 104,
+		victim = "Pip",
+		weapon = "Greatsword",
+		cause = "RingOut",
+		assists = {},
+		streak = 1,
+	})
+	Intents.Aiming:Fire(0.7, true)
+	Intents.HeavyDown:Fire(0.7)
+	E.receive("CombatFx", {
+		k = "Hit",
+		from = 1,
+		to = 102,
+		damage = 18,
+		pos = V3.new(9, 4, -14),
+		dir = V3.new(1, 0, 0),
+		attack = "Light",
+		weapon = "Greatsword",
+		blocked = false,
+		stun = 0.3,
+	})
+	E.receive("CombatFx", {
+		k = "Hit",
+		from = 1,
+		to = 102,
+		damage = 38,
+		pos = V3.new(9, 4.5, -14),
+		dir = V3.new(1, 0, 0),
+		attack = "Charged",
+		weapon = "Greatsword",
+		blocked = false,
+		stun = 0.3,
+	})
+	E.receive("CombatFx", {
+		k = "Hit",
+		from = 1,
+		to = -3,
+		damage = 6,
+		pos = V3.new(-14, 3, -30),
+		dir = V3.new(1, 0, 0),
+		attack = "Light",
+		weapon = "Greatsword",
+		blocked = true,
+		stun = 0.3,
+	})
+	me.Humanoid.Health = 74
+	E.run(0.25)
+	State.set("Settings", table.clone(State.get("Settings")))
+	Intents.Aiming:Fire(0.7, true)
+	E.receive("ArenaEvent", { id = "LowGravity", name = "LOW GRAVITY", phase = "Active", endsAt = E.serverTime() + 14 })
+	E.run(0.2)
+	shot(`{tag}_fight`)
+	Intents.HeavyUp:Fire(0.7)
+	E.run(2)
+	E.receive(
+		"ArenaEvent",
+		{ id = "CentralCollapse", name = "CENTRAL COLLAPSE", phase = "Warning", endsAt = E.serverTime() + 5, detail = "Get off the core!" }
+	)
+	me.Humanoid.Health = 19
+	E.receive("CombatFx", { k = "Parry", by = 1, against = 102, pos = V3.new(3, 5, -4) })
+	E.run(0.5)
+	shot(`{tag}_fight_low`)
+	Intents.Scoreboard:Fire(true)
+	E.run(0.4)
+	shot(`{tag}_scoreboard`)
+	Intents.Scoreboard:Fire(false)
+	E.receive("CombatFx", { k = "Elim", victim = 1, killer = 102, cause = "RingOut", pos = V3.new(0, 0, 0) })
+	E.receive("KillFeed", {
+		killerId = 102,
+		killer = "Mirabel_77",
+		victimId = 1,
+		victim = "Rowan",
+		weapon = "Spear",
+		cause = "RingOut",
+		assists = {},
+		streak = 3,
+	})
+	me.Humanoid.Health = 0
+	E.run(1.2)
+	E.run(0.8)
+	shot(`{tag}_eliminated`)
+	E.key("M")
+	E.run(0.5)
+	shot(`{tag}_pause`)
+	E.key("M")
+	for _, model in E.service("Workspace").Fighters:GetChildren() do
+		model:Destroy()
+	end
+	match("Ending", 4, true)
+	shot(`{tag}_ending`)
+	E.run(3)
+	E.receive("Results", Samples.results(8))
+	match("Results", 14, true)
+	E.run(3)
+	shot(`{tag}_results`)
+	E.press(E.player.PlayerGui:FindFirstChild("Continue", true))
+	E.receive("Notify", { text = "Challenge done: Parry 10 attacks", style = "Good" })
+	E.run(0.4)
+	shot(`{tag}_toast`)
+end
+
+for tag, size in SIZES do
+	local yes = #wanted == 0
+	for _, want in wanted do
+		yes = yes or want:sub(1, #tag) == tag
+	end
+	if yes then
+		screens(size, tag)
+	end
+end
+
+print(`{count} pages in build/ui`)
+for _, problem in E.errors do
+	print("SCRIPT ERROR:", problem)
+end
+for _, warning in E.warnings do
+	print("warning:", warning)
+end
+if #E.errors > 0 then
+	process.exit(1)
+end
