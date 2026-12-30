@@ -63,7 +63,7 @@ Characters have `AnimationConstraint` joints (Roblox's Avatar Joint Upgrade), no
 
 `Util/Swing.luau` is the only description of a blade's path. Hit detection, arm animation and trails all call it, with the same angle and timing. That is what makes any direction work, not four.
 
-Heavy and charged: press sends `ChargeStart`, letting go sends `ChargeRelease`. Held shorter than `ChargeStart` seconds it is a heavy attack, longer a charged one. The server measures the time.
+Heavy and charged: press sends `ChargeStart`, letting go sends `ChargeRelease`. Held shorter than `ChargeStart` seconds it is a heavy attack, longer a charged one. On a rope letting go sends `StrikeRelease` instead (see the grapple hook). The server measures the time.
 
 Launch velocity = (direction pushed outwards from the attacker, mixed with the blade's direction) x knockback + up x lift, times missing-health scale, momentum and event scale. The blade's direction matters: an upward swing launches higher, a sideways one pushes sideways.
 When a launch is made stronger (missing health, events), the upward part grows only half as much as the sideways part, so nobody leaves through the top of the screen.
@@ -82,14 +82,23 @@ Numbers: `GameConfig.Grapple`. The rope's effect on a body: `Util/Rope.luau`, pu
 
 1. `Intents.Grapple(true)`. `GrappleController` looks for a hook: first a floating hook point near the middle of the screen, then whatever solid thing the middle points at, then a ball that forgives a near miss, last the edge of an island whose rock is aimed at (that rock is scenery, a ray goes through it). In a fall any island edge roughly in front will do, however close, up and down not counting, and a held key goes on looking for one for `CATCH_BUFFER` seconds (`catch`). The fighter itself must be able to reach it. Ten times a second the same search writes the `State` key `Hook`, which the reticle shows.
 2. `MovementController.rope` hangs the own character on it at once. The rope always pulls towards the hook, all of it while the player looks there and little when they look away, and the look and the keys push sideways: that is the whole difference between flying in and swinging. The rope shortens with the fighter but never below `SwingLength`, so they shoot past the hook; where it runs out it stretches and turns the flight instead of stopping it.
-3. A hook in the side of something with a top is not the target itself. `rise` says how far above it there is room to stand, the rope draws there, and `Rope.arrive` carries the fighter over the edge, not too fast, or they would fly off on the other side.
+3. A hook in the side of something with a top is not the target itself. `rise` says how far above it there is room to stand, the rope draws there, and `Rope.arrive` carries the fighter over the edge, not too fast, or they would fly off on the other side. If there is no ground where that speed comes down (the small rocks), `MovementController` slows it further.
 4. A hook that is not above the ground last stood on (`SwingAbove`) draws in a straight line (`Rope.zip`): across a gap, or back up after a fall.
 5. `Net.Grapple(part, point)`. `GrappleService` checks fighter, cooldown, part, point and distance. A refusal comes back as `CombatFx {k="GrappleEnd", refused=true}` and costs nothing.
 6. Letting go, a jump, a dash, a blow, arriving or `MaxTime` ends it: `MovementController.RopeEnded`, then `Net.LetGo`. The ground does not. The server also cuts it by itself: on a stun (`cut = true`, longer cooldown), after `MaxTime`, when the part stops being solid, or when the fighter is further away than the rope reaches.
 
 `MovementService.rope` raises the speed limit while there is a rope and for a moment after an honest end. A rope that snapped because its fighter was somewhere else gives nothing. `MovementService.flying` is the speed the server has measured itself; `CombatService` uses it to help the blades of fast attackers, so a device cannot claim a speed to reach further. Bots do not use the hook.
 
-The floating hook points come from `ArenaLayout.hooks` and are made by `HookPoints.luau` into `workspace.Arena.Hooks/HookN`: `Hit` (a ball with the attribute `HookPoint`, collision group `Hooks`), `Crystal`, `Rock`. Fighters, blades and the camera go through them.
+### Fighting from it
+
+Numbers: `GameConfig.Rush` and the `Fighter...` and `Pull...` values in `GameConfig.Grapple`. The maths is in `Util/CombatRules.luau` (`closing`, `rush`, `pull`, `dive`).
+
+- **Speed in a blow.** At each hit `CombatService` takes how fast the attacker comes towards the target, never more than `MovementService.flying`, and only within `Rush.After` of a rope. A stun ends it. `Hit.rush` (0 to 1) tells the clients how much of the bonus it was. From `Rush.From` upwards `CombatService.FastHit` makes `GrappleService` give the hook back (`CombatFx {k="GrappleReady"}`), as does an elimination.
+- **Swing strike** (`Strike`). A heavy attack held on the rope and let go sends `StrikeRelease`. If the server knows of no rope it becomes an ordinary charged attack. On a rope a blow can be held longer than `ChargeMax`.
+- **Rope move** (`RopeMove`). The special button on the rope, `WeaponDef.rope`. Without a rope the server refuses it. `fall` (Skyfall), `burst` (Slipstream) and `drag` (Reel In) say what else it does. For a fall the `charge` of the attack is how high it began.
+- **Hooking a fighter** (`HookFighter`). The server alone decides, so the client shows the rope and waits for `CombatFx {k="Hooked"}`: `Fly`, `Pull` (they were stunned, airborne or on a rope), `Blocked`, `Miss` or `Refused`. Only `Refused` is free. A pull is a hit with damage 0, so everything that shows hits has to cope with 0.
+
+The floating hook points come from `ArenaLayout.hooks` and are made by `HookPoints.luau` into `workspace.Arena.Hooks/HookN`: `Hit` (a ball with the attribute `HookPoint`, collision group `Hooks`), `Crystal`, `Rock` (not for a `bare` one, which hangs in an arch). Fighters, blades and the camera go through them.
 
 ## Match
 
@@ -114,6 +123,19 @@ Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s 
 | `Movers/MoverN` | Model, PrimaryPart `Hit` |
 | `Vents/VentN` | Model, PrimaryPart `Hit` |
 | `Spawns/SpawnN` | invisible part facing the centre |
+
+Made for the grapple hook, all in the layout (heights above the floor of the middle):
+
+| What | Where | For |
+|---|---|---|
+| `hooks`, low | 4 over the middle at 24, 4 in the arches at 18 | passing people at the height of a sword |
+| `hooks`, gaps | 8 at 32, between the middle and the raised platforms | crossing and climbing |
+| `hooks`, outer lane | 8 at 26, 120 studs out | a way round the outside |
+| `hooks`, high | 4 over the raised platforms at 50, one over the middle at 52 | sweeping people off the platforms, diving |
+| `arches` | over the inner end of each bridge | to swing through, hook, stand on and hide behind |
+| `perches` | 12 rocks round the outside, at +12, -3 and -14 | to land on; the low ones are a last chance after a fall |
+
+`arches` and `perches` are parts of `Static` (looks) and `Collision` (ground). Bots cannot leave a perch by hook, so they jump off it when nobody is near.
 
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
 

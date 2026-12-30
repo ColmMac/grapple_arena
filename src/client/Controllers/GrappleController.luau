@@ -3,9 +3,12 @@
 	The grapple hook of the own fighter: finds what the player aims at, throws, and asks the server. The rope is there at once;
 	if the server refuses it, it comes off again. MovementController does the flying, GrappleService has the last word.
 
+	Another fighter in the middle of the screen is hooked too, but there the server decides what comes of it: the rope is shown at
+	once and nothing else happens until it has answered ("Hooked").
+
 	While the rope is out its dial counts the seconds that are left on it, after that the cooldown.
 
-	Writes the State key "Hook": true while there is something to hook onto in the middle of the screen and the hook is ready.
+	Writes the State key "Hook": true (or "Fighter") while there is something to hook onto in the middle of the screen and the hook is ready.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,6 +40,11 @@ local CATCH_BELOW = 2 -- studs above the top of an island below which somebody i
 local CATCH_BUFFER = 0.6 -- a press in a fall goes on looking for an edge this long, as long as the key is held
 local BUFFER = 0.25 -- a press this long before the hook is ready still counts, as long as the key is held
 
+local FOE_HELP, FOE_HELP_STICK = 1.6, 3.2 -- studs beside a body that the aim may be
+local FOE_HALF = 2 -- studs from the middle of a body to its head
+local ANSWER = 1 -- seconds to wait for what became of a hook in a fighter
+local SHOWN = 0.3 -- seconds its rope stays if it did not hold
+
 type Aim = { part: BasePart, point: Vector3, normal: Vector3 }
 type Rock = { middle: Vector3, radius: number, thickness: number, depth: number }
 
@@ -58,9 +66,15 @@ end
 for _, island in ArenaLayout.elevated do
 	addRock(island, ROCK_DEPTH.elevated)
 end
+for _, perch in ArenaLayout.perches do
+	addRock(perch, perch.depth)
+end
 
 local readyAt = 0
 local wantedUntil = -1e9
+local free = false -- no cooldown after the rope in use
+local asking = 0 -- counts hooks thrown at fighters, so that an old answer or timeout means nothing
+local waitingFor: number? = nil -- the fighter the server has not answered about yet
 local quiet = false -- the rope that ends now was ended by the server, which need not be told
 local sinceLook = 0
 
@@ -129,6 +143,46 @@ local function pointNear(root: BasePart, from: Vector3, look: Vector3): Aim?
 	end
 	local aim = if best then reach(root, best.Position) else nil
 	return if aim and isPoint(aim.part) then aim else nil
+end
+
+-- The fighter the player aims at, and how closely (cosine of the angle). Nobody while falling: then only an edge can help.
+local function foeNear(root: BasePart, from: Vector3, look: Vector3): (Model?, number)
+	local fighters = workspace:FindFirstChild("Fighters")
+	if not fighters or root.Position.Y < ArenaLayout.top then
+		return nil, 0
+	end
+	local help = if State.get("Device") == "Keyboard" then FOE_HELP else FOE_HELP_STICK
+	local best: Model?, most = nil, 0
+	for _, model in fighters:GetChildren() do
+		local body = model:FindFirstChild("HumanoidRootPart")
+		local id = model:GetAttribute("FighterId")
+		if
+			model:IsA("Model")
+			and body
+			and body:IsA("BasePart")
+			and typeof(id) == "number"
+			and id ~= player.UserId
+			and model:GetAttribute("State") ~= "Dead"
+			and not model:GetAttribute("Protected")
+		then
+			local way = body.Position - from
+			local along = way:Dot(look)
+			local beside = look * along - way
+			beside -= Vector3.new(0, math.clamp(beside.Y, -FOE_HALF, FOE_HALF), 0)
+			local distance = (body.Position - root.Position).Magnitude
+			if
+				along > 1
+				and beside.Magnitude <= help
+				and distance <= RULES.FighterRange
+				and distance >= RULES.FighterArrive
+				and along / way.Magnitude > most
+				and not workspace:Raycast(root.Position, body.Position - root.Position, rays)
+			then
+				best, most = model, along / way.Magnitude
+			end
+		end
+	end
+	return best, most
 end
 
 -- Where the outline of an island runs in a direction from its middle, just inside it and just below its top: any lower and the
@@ -215,6 +269,21 @@ local function catch(root: BasePart, look: Vector3): Aim?
 	return nil
 end
 
+-- A fighter in the middle of the screen, unless a floating hook point is closer to it
+local function findFoe(root: BasePart): Model?
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return nil
+	end
+	local from, look = camera.CFrame.Position, camera.CFrame.LookVector
+	local foe, closely = foeNear(root, from, look)
+	local floating = if foe then pointNear(root, from, look) else nil
+	if floating and (floating.point - from).Unit:Dot(look) > closely then
+		return nil
+	end
+	return foe
+end
+
 -- What the middle of the screen points at, or what is close to it
 local function find(root: BasePart): Aim?
 	local camera = workspace.CurrentCamera
@@ -253,9 +322,61 @@ local function riseOf(aim: Aim): number?
 	return if top and top.Normal.Y > 0.7 then top.Position.Y - aim.point.Y + STAND else nil
 end
 
+-- The hook at another fighter: the server says what comes of it
+local function throwAt(foe: Model, body: BasePart)
+	local id = foe:GetAttribute("FighterId") :: number
+	asking += 1
+	local mine = asking
+	waitingFor = id
+	wantedUntil = -1e9
+	readyAt = math.huge
+	State.CombatFx:Fire({ k = "Grapple", id = player.UserId, part = body, at = Vector3.zero, t0 = workspace:GetServerTimeNow() })
+	Net.send("HookFighter", id)
+	task.delay(ANSWER, function()
+		if asking == mine and waitingFor then
+			waitingFor = nil
+			cooldown(RULES.Cooldown)
+			State.CombatFx:Fire({ k = "GrappleEnd", id = player.UserId })
+		end
+	end)
+end
+
+local function onHooked(fx: any)
+	if fx.id ~= player.UserId or fx.victim ~= waitingFor then
+		return
+	end
+	waitingFor = nil
+	if fx.how == "Fly" then
+		local fighters = workspace:FindFirstChild("Fighters")
+		for _, model in if fighters then fighters:GetChildren() else {} do
+			local body = model:FindFirstChild("HumanoidRootPart")
+			if model:GetAttribute("FighterId") == fx.victim and body and body:IsA("BasePart") then
+				if MovementController.rope(body, Vector3.zero, nil, false, nil, true) then
+					count(RULES.FighterTime)
+					return
+				end
+			end
+		end
+		Net.send("LetGo") -- gone, or hit in the meantime
+	end
+	cooldown(if fx.how == "Refused" then 0 else RULES.Cooldown)
+	local mine = asking
+	task.delay(if fx.how == "Refused" then 0 else SHOWN, function()
+		if asking == mine and not MovementController.roped() then
+			State.CombatFx:Fire({ k = "GrappleEnd", id = player.UserId, refused = if fx.how == "Refused" then true else nil })
+		end
+	end)
+end
+
 local function throw()
 	local root = rootOf()
 	if not root or not mayAct() or MovementController.roped() or MovementController.stunned() then
+		return
+	end
+	local foe = findFoe(root)
+	local body = foe and foe:FindFirstChild("HumanoidRootPart")
+	if foe and body and body:IsA("BasePart") then
+		throwAt(foe, body)
 		return
 	end
 	local aim = find(root)
@@ -303,9 +424,9 @@ local function update(dt: number)
 	end
 	sinceLook = 0
 	local root = rootOf()
-	local seen = false
+	local seen: boolean | string = false
 	if root and now >= readyAt and mayAct() and not MovementController.roped() then
-		seen = find(root) ~= nil
+		seen = if findFoe(root) then "Fighter" else find(root) ~= nil
 	end
 	if State.get("Hook") ~= seen then
 		State.set("Hook", seen)
@@ -315,14 +436,27 @@ end
 function GrappleController.init()
 	Intents.Grapple:Connect(onGrapple)
 	MovementController.RopeEnded:Connect(function(cut: boolean)
-		cooldown(if cut then RULES.CutCooldown else RULES.Cooldown)
+		cooldown(if cut then RULES.CutCooldown elseif free then 0 else RULES.Cooldown)
+		free = false
 		if not quiet then
 			State.CombatFx:Fire({ k = "GrappleEnd", id = player.UserId })
 			Net.send("LetGo")
 		end
 	end)
 	State.CombatFx:Connect(function(fx: any)
-		if fx.k ~= "GrappleEnd" or fx.id ~= player.UserId then
+		if fx.k == "Hooked" then
+			onHooked(fx)
+			return
+		elseif fx.k == "GrappleReady" and fx.id == player.UserId then
+			-- a fast hit or an elimination
+			if MovementController.roped() then
+				free = free or fx.roped
+			elseif not waitingFor then
+				cooldown(0)
+				AudioController.play("ChargeReady", 0.7, 1.3)
+			end
+			return
+		elseif fx.k ~= "GrappleEnd" or fx.id ~= player.UserId then
 			return
 		end
 		quiet = true
@@ -336,6 +470,7 @@ function GrappleController.init()
 	end)
 	-- a new life begins with the hook ready, as on the server
 	State.on("Fighting", function(on)
+		free, waitingFor = false, nil
 		if on then
 			cooldown(0)
 		end

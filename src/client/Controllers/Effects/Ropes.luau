@@ -18,6 +18,7 @@ type Line = {
 	part: BasePart,
 	at: Vector3,
 	since: number,
+	seconds: number,
 	landed: boolean,
 	hook: BasePart,
 	beam: Beam,
@@ -36,6 +37,10 @@ local function handOf(entry: Roster.Entry): (BasePart, Vector3)
 	return entry.root, Vector3.new(-1.2, 1, 0) -- an avatar without hands
 end
 
+function Ropes.has(id: number): boolean
+	return lines[id] ~= nil
+end
+
 function Ropes.hide(id: number)
 	local line = lines[id]
 	if line then
@@ -45,7 +50,8 @@ function Ropes.hide(id: number)
 	end
 end
 
-function Ropes.show(entry: Roster.Entry, part: BasePart, at: Vector3, color: Color3)
+-- seconds: gone by itself after that
+function Ropes.show(entry: Roster.Entry, part: BasePart, at: Vector3, color: Color3, seconds: number?)
 	Ropes.hide(entry.id)
 	local holder, offset = handOf(entry)
 	local hand = Instance.new("Attachment")
@@ -78,13 +84,23 @@ function Ropes.show(entry: Roster.Entry, part: BasePart, at: Vector3, color: Col
 	beam.Transparency = NumberSequence.new(0)
 	beam.Parent = hook
 	hook.Parent = Pieces.folder()
-	lines[entry.id] = { entry = entry, part = part, at = at, since = os.clock(), landed = false, hook = hook, beam = beam, hand = hand }
+	lines[entry.id] = {
+		entry = entry,
+		part = part,
+		at = at,
+		since = os.clock(),
+		seconds = seconds or LONGEST,
+		landed = false,
+		hook = hook,
+		beam = beam,
+		hand = hand,
+	}
 end
 
 function Ropes.step(now: number)
 	for id, line in lines do
 		local age = now - line.since
-		if age > LONGEST or not line.part:IsDescendantOf(workspace) or not line.hand:IsDescendantOf(workspace) then
+		if age > line.seconds or not line.part:IsDescendantOf(workspace) or not line.hand:IsDescendantOf(workspace) then
 			Ropes.hide(id)
 			continue
 		end

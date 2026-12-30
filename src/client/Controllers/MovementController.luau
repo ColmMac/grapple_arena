@@ -27,6 +27,8 @@ local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
 local Intents = require(script.Parent.Parent.Intents)
 local CameraController = require(script.Parent.CameraController)
+local CombatRules = require(Shared.Util.CombatRules)
+local Types = require(Shared.Types)
 
 local MovementController = {}
 
@@ -46,6 +48,7 @@ local LIFT_OFF = 0.12 -- seconds in which the Humanoid may not decide that it is
 local AIR_POWER = 150 -- studs per second per second with full control
 local AIR_DRAG = 0.22 -- share of that used to slow down when no key is held
 local SLIDE = 120 -- braking of a fighter that is thrown along the ground
+local LANDING_ROOM, LANDING_DEPTH = 3, 12 -- studs: ground wanted beyond the landing after a rope, and how far below to look for it
 local LUNGE_TIME = 0.24
 local TURN_SPEED = 26 -- a second; the body follows the camera this quickly while aiming
 local SPRINT_RAMP, SLOW_RAMP = 45, 260 -- studs per second per second
@@ -101,8 +104,13 @@ type Line = {
 	hangs: boolean,
 	inward: Vector3, -- flat, from the fighter to the hook when it was thrown
 	pushed: boolean, -- the jump at the start has been used
+	chase: boolean, -- tied to another fighter
 }
 local roped: Line? = nil
+local ropeEndedAt = -1e9 -- when the last rope came off; long ago after a blow
+-- The flight of a rope move: exactly this velocity, whatever gravity says, until then. lands: over as soon as there is ground.
+type Rush = { velocity: Vector3, untilTime: number, lands: boolean }
+local rushing: Rush? = nil
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -225,6 +233,28 @@ local function targetOf(line: Line): Vector3
 	return if rise then anchor + Vector3.new(0, rise, 0) - line.inward * OUTSIDE else anchor
 end
 
+-- Over an edge onto something small: slower, if there would be no ground where this speed comes down
+local function overSmall(body: Body, velocity: Vector3, target: Vector3, inward: Vector3): Vector3
+	local along = flat(velocity)
+	local speed, gravity = along.Magnitude, workspace.Gravity
+	if speed <= GRAPPLE.OverFlat then
+		return velocity
+	end
+	local drop = math.max(body.root.Position.Y - target.Y + 1, 0) -- the target is a little above where they will stand
+	local seconds = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * gravity * drop)) / gravity
+	for _, share in { 1, 0.75, 0.5 } do
+		local fast = speed * share
+		local slide = math.max(fast * fast - RULES.Sprint ^ 2, 0) / (2 * SLIDE) -- it takes this long to stop
+		local touch = body.root.Position + along.Unit * fast * seconds
+		local stop = touch + along.Unit * (slide + LANDING_ROOM)
+		local down = Vector3.new(0, -LANDING_DEPTH, 0)
+		if fast > GRAPPLE.OverFlat and workspace:Raycast(touch, down, rays) and workspace:Raycast(stop, down, rays) then
+			return along * share + Vector3.new(0, velocity.Y, 0)
+		end
+	end
+	return inward * GRAPPLE.OverFlat + Vector3.new(0, velocity.Y, 0) -- straight over the edge and no further
+end
+
 -- Takes the rope away and lets the body fly on. how: "hop" and "jump" if the player let go, "cut" if a blow did it.
 local function unrope(body: Body, how: "hop" | "jump" | "cut" | "end")
 	local line = roped
@@ -233,12 +263,21 @@ local function unrope(body: Body, how: "hop" | "jump" | "cut" | "end")
 	end
 	roped = nil
 	local now = os.clock()
+	ropeEndedAt = if how == "cut" then -1e9 else now
 	local velocity = body.root.AssemblyLinearVelocity
 	if how == "hop" or how == "jump" then
 		velocity = Rope.leave(velocity, now - line.since, how == "jump")
 		if velocity.Y > 5 then
 			liftOff(body)
 		end
+		body.root.AssemblyLinearVelocity = velocity
+	elseif line.chase and how == "end" then
+		-- they are there, or have landed their blow: on past them, but not off the other side of the island
+		local on = flat(velocity)
+		if on.Magnitude > GRAPPLE.FighterLeave then
+			on = on.Unit * GRAPPLE.FighterLeave
+		end
+		velocity = on + Vector3.new(0, math.clamp(velocity.Y, 0, GRAPPLE.Hop), 0)
 		body.root.AssemblyLinearVelocity = velocity
 	end
 	if flat(velocity).Magnitude > RULES.Sprint then
@@ -258,10 +297,11 @@ end
 	rise: how far above the hook there is room to stand, if it is in the side of something; nil if there is no such edge.
 	hangs: the hook is over the fighter's way, floating or in the underside of something: always a swing, and nothing to arrive at.
 	normal: of the surface the hook is in.
+	chase: the part is another fighter: straight to them, wherever they go.
 ]]
-function MovementController.rope(part: BasePart, at: Vector3, rise: number?, hangs: boolean?, normal: Vector3?): boolean
+function MovementController.rope(part: BasePart, at: Vector3, rise: number?, hangs: boolean?, normal: Vector3?, chase: boolean?): boolean
 	local body = own
-	if not body or roped or body.humanoid.Health <= 0 or os.clock() < stunnedUntil then
+	if not body or roped or rushing or body.humanoid.Health <= 0 or os.clock() < stunnedUntil then
 		return false
 	end
 	local velocity = body.root.AssemblyLinearVelocity
@@ -279,11 +319,12 @@ function MovementController.rope(part: BasePart, at: Vector3, rise: number?, han
 		at = at,
 		length = 0,
 		since = os.clock(),
-		zip = not hangs and anchor.Y < groundY + GRAPPLE.SwingAbove,
+		zip = chase == true or (not hangs and anchor.Y < groundY + GRAPPLE.SwingAbove),
 		rise = rise,
 		hangs = hangs == true,
 		inward = if inward.Magnitude > 1 then inward.Unit else aimWay(),
 		pushed = false,
+		chase = chase == true,
 	}
 	line.length = Rope.length(math.huge, (targetOf(line) - body.root.Position).Magnitude)
 	roped = line
@@ -299,6 +340,65 @@ end
 
 function MovementController.roped(): boolean
 	return roped ~= nil
+end
+
+-- Seconds since the own fighter was on a rope: 0 while on one, very long after a blow
+function MovementController.sinceRope(): number
+	return if roped then 0 else os.clock() - ropeEndedAt
+end
+
+-- Rope moves --------------------------------------------------------------------------------------
+-- How high above its landing a dive would begin, as the share WeaponConfig wants, and its velocity. Nil: no ground, or too little
+-- height; the second value then says whether there is any ground close below.
+function MovementController.dive(fall: Types.Fall): (number?, Vector3 | boolean)
+	local body = own
+	if not body then
+		return nil, false
+	end
+	local position = body.root.Position
+	local landing, share, velocity = CombatRules.dive(position, (CameraController.aim()), fall, function(from, way)
+		return workspace:Raycast(from, way, rays)
+	end)
+	if landing then
+		return share, velocity
+	end
+	return nil, workspace:Raycast(position, Vector3.new(0, -CombatRules.Feet - fall.least, 0), rays) ~= nil
+end
+
+local function rush(velocity: Vector3, seconds: number, lands: boolean)
+	local body = own
+	if not body or os.clock() < stunnedUntil then
+		return
+	end
+	unrope(body, "end")
+	dashing, lunging, launched = nil, nil, false
+	liftOff(body)
+	rushing = { velocity = velocity, untilTime = os.clock() + seconds, lands = lands }
+	body.root.AssemblyLinearVelocity = velocity
+end
+
+function MovementController.plunge(velocity: Vector3, seconds: number)
+	rush(velocity, seconds + 0.25, true) -- a little longer, so that it ends on the ground and not just above it
+end
+
+-- Shoots off to where the player looks and keeps the speed
+function MovementController.burst(speed: number, seconds: number)
+	local body = own
+	if body then
+		local way = look()
+		if grounded and way.Y < 0 then
+			way = aimWay()
+		end
+		rush(way * math.clamp(body.root.AssemblyLinearVelocity.Magnitude, speed, GRAPPLE.MaxSpeed), seconds, false)
+	end
+end
+
+-- Hangs in the air, drifting on with this share of the speed
+function MovementController.hang(keep: number, seconds: number)
+	local body = own
+	if body then
+		rush(flat(body.root.AssemblyLinearVelocity) * keep, seconds, true)
+	end
 end
 
 -- Is there a dash left before the next landing? Cooldowns and stuns are the business of CombatController.
@@ -332,7 +432,7 @@ end
 
 -- A push along the aim at the start of a swing
 function MovementController.lunge(speed: number)
-	if speed > 0 and own and not dashing and not launched and not roped then
+	if speed > 0 and own and not dashing and not launched and not roped and not rushing then
 		lunging = { way = aimWay(), speed = speed, at = os.clock() }
 	end
 end
@@ -376,7 +476,8 @@ local function launch(velocity: Vector3, stun: number)
 	end
 	local now = os.clock()
 	unrope(body, if stun > 0 then "cut" else "end")
-	dashing, lunging = nil, nil
+	dashing, lunging, rushing = nil, nil, nil
+	ropeEndedAt = if stun > 0 then -1e9 else ropeEndedAt
 	stunnedUntil = math.max(stunnedUntil, now + stun)
 	sprintSwitch, steadySince = nil, nil
 	if body.humanoid.Health <= 0 then
@@ -401,7 +502,7 @@ local function correct(cframe: CFrame)
 		return
 	end
 	unrope(body, "end")
-	dashing, lunging, launched = nil, nil, false
+	dashing, lunging, rushing, launched, ropeEndedAt = nil, nil, nil, false, -1e9
 	body.root.CFrame = cframe
 	body.root.AssemblyLinearVelocity = Vector3.zero
 end
@@ -521,7 +622,7 @@ local function step(body: Body, dt: number)
 	local stunned = now < stunnedUntil
 
 	-- Which way the body faces
-	local turning = (facing or roped ~= nil) and not stunned
+	local turning = (facing or roped ~= nil or rushing ~= nil) and not stunned
 	if not turning and (launched or dashing) then
 		humanoid.AutoRotate = false
 	else
@@ -551,7 +652,29 @@ local function step(body: Body, dt: number)
 		end
 	end
 
-	-- 2. On a rope, until the player lets go of the key or jumps off
+	-- 2. A rope move that takes the body along
+	local move = rushing
+	if move then
+		if stunned or now >= move.untilTime or (move.lands and grounded) then
+			rushing = nil
+			if move.lands then
+				moving = if grounded then Vector3.zero else moving
+				setFlat(body, moving + floor, if grounded then math.min(velocity.Y, 0) else math.max(velocity.Y, -RULES.HardLanding))
+			else
+				launched, launchedAt, soaring = true, now, true
+			end
+		else
+			local going = move.velocity
+			if grounded then
+				going = Vector3.new(going.X, math.max(going.Y, 0), going.Z) -- along the ground, not into it
+			end
+			root.AssemblyLinearVelocity = going + Vector3.new(0, workspace.Gravity * dt, 0)
+			drive(body, flat(going))
+			return
+		end
+	end
+
+	-- 3. On a rope, until the player lets go of the key or jumps off
 	local line = roped
 	if line then
 		local held = now - line.since
@@ -565,8 +688,8 @@ local function step(body: Body, dt: number)
 			unrope(body, "jump")
 		elseif
 			stunned
-			or held >= GRAPPLE.MaxTime
-			or not line.part.CanCollide -- it is falling out of the arena
+			or held >= (if line.chase then GRAPPLE.FighterTime else GRAPPLE.MaxTime)
+			or not (line.part.CanCollide or line.chase) -- it is falling out of the arena
 			or not line.part:IsDescendantOf(workspace)
 		then
 			unrope(body, "end")
@@ -577,10 +700,16 @@ local function step(body: Body, dt: number)
 				velocity = Vector3.new(velocity.X, math.max(velocity.Y, GRAPPLE.StartHop * 0.6), velocity.Z)
 			end
 			local target = targetOf(line)
-			if not line.hangs and (line.zip or line.rise) and Rope.there(root.Position, target) then
+			if line.chase and (target - root.Position).Magnitude <= GRAPPLE.FighterArrive then
+				unrope(body, "end")
+			elseif not line.chase and not line.hangs and (line.zip or line.rise) and Rope.there(root.Position, target) then
 				unrope(body, "end")
 				liftOff(body)
 				velocity = Rope.arrive(velocity, line.inward, line.rise ~= nil)
+				if line.rise then
+					-- and along with it, if it moves
+					velocity = overSmall(body, velocity, target, line.inward) + flat(line.part.AssemblyLinearVelocity)
+				end
 				launched = flat(velocity).Magnitude > RULES.Sprint -- slower than that it is a jump like any other
 				soaring = launched
 				root.AssemblyLinearVelocity = velocity
@@ -600,7 +729,7 @@ local function step(body: Body, dt: number)
 		moving = flat(velocity) - floor
 	end
 
-	-- 3. Flying from a hit or a rope, until the ground has stopped it
+	-- 4. Flying from a hit or a rope, until the ground has stopped it
 	if launched then
 		if grounded and now - launchedAt > 0.08 then
 			local speed = flatSpeed - SLIDE * dt
@@ -626,7 +755,7 @@ local function step(body: Body, dt: number)
 		return
 	end
 
-	-- 4. Walking, running, jumping
+	-- 5. Walking, running, jumping
 	local jumped = tryJump(body, now)
 	local target = (if sprinting then RULES.Sprint else RULES.Walk) * weaponScale(body) * attackScale
 	if now < heavyUntil then
@@ -668,6 +797,7 @@ local function reset()
 	liftOffUntil, statesOff, fallSpeed = 0, false, 0
 	heavyUntil, stunnedUntil = 0, 0
 	launched, soaring, sprinting, dashing, lunging, roped = false, false, false, nil, nil, nil
+	rushing, ropeEndedAt = nil, -1e9
 	sprintSwitch, steadySince, jumpWanted = nil, nil, -1e9
 	pace, attackScale, facing, flatSpeed = RULES.Walk, 1, false, 0
 end
@@ -696,7 +826,7 @@ local function adopt(model: Model)
 	end
 	body.maid:give(body.humanoid.Died:Connect(function()
 		unrope(body, "end")
-		dashing, lunging, launched = nil, nil, false
+		dashing, lunging, rushing, launched = nil, nil, nil, false
 	end))
 	own = body
 end

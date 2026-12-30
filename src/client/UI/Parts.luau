@@ -260,6 +260,14 @@ function Parts.weaponInfo(
 	end
 	Parts.stats(list, def, size, if compact then 17 else 26, { LayoutOrder = 5 })
 	Parts.special(list, def, size, nil, { LayoutOrder = 6 })
+	Kit.text(list, `On the rope, {def.rope.name}: {def.rope.description}`, size, {
+		Name = "RopeMove",
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextWrapped = true,
+		TextColor3 = Color.Cream,
+		LayoutOrder = 6,
+	})
 	if withMastery then
 		local level = Parts.masteryOf(weapon)
 		local rewards = Parts.masteryRewards(weapon)

@@ -78,6 +78,18 @@ local function ground(parent: Instance)
 	for _, place in Layout.outer do
 		octagon(ArenaMotion.vector(place.position), place.apothem, place.thickness, STONE, parent)
 	end
+	for _, place in Layout.perches do
+		octagon(ArenaMotion.vector(place.position), place.apothem, place.thickness, STONE, parent)
+	end
+	for _, place in Layout.arches do
+		local frame = radial(Vector3.new(0, Layout.top, 0), place.angle, place.distance)
+		for _, side in { -1, 1 } do
+			local leg = Vector3.new(place.leg, place.under, place.leg)
+			part("ArchLeg", leg, frame * CFrame.new(0, place.under / 2, side * place.half), LIGHT, parent)
+		end
+		local lintel = Vector3.new(place.leg, place.lintel, place.half * 2 + place.leg)
+		part("ArchLintel", lintel, frame * CFrame.new(0, place.under + place.lintel / 2, 0), LIGHT, parent)
+	end
 	for _, place in Layout.pillars do
 		local at = ArenaMotion.vector(place.position) + Vector3.new(0, place.height / 2, 0)
 		local pillar = part(

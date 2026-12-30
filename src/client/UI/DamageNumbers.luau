@@ -119,6 +119,9 @@ local function onFx(fx: any)
 		if State.setting("DamageNumbers") == false then
 			return
 		end
+		if fx.damage <= 0 then
+			return -- pulled in by a hook
+		end
 		local amount = math.max(1, math.floor(fx.damage + 0.5))
 		if fx.to == Own.id then
 			if not fx.blocked then
@@ -129,7 +132,12 @@ local function onFx(fx: any)
 			if fx.blocked then
 				show(fx.pos, `BLOCK {amount}`, 17 * k, Color.Guard)
 			else
-				show(fx.pos, tostring(amount), size * k * (if fx.attack == "Special" or fx.attack == "Charged" then 1.2 else 1), color)
+				show(
+					fx.pos,
+					tostring(amount),
+					size * k * (if fx.attack ~= "Light" and fx.attack ~= "Heavy" then 1.2 else 1) * (1 + 0.3 * (fx.rush or 0)),
+					color
+				)
 			end
 		end
 	elseif fx.k == "Parry" and fx.by ~= Own.id and fx.against ~= Own.id and near(fx.pos) then

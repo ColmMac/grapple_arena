@@ -14,7 +14,8 @@ The tests start the real server and client scripts on an imitation of the Roblox
 |---|---|
 | `smoke` | Every script compiles |
 | `combat`, `duels` | Weapon numbers and limits, every state of a fighter, specials, prediction against the server at four delays, bots |
-| `grapple` | What the server allows, cheating with a rope; real flights, swings, ten seconds on one rope, edges, gaps and rescues with a delay |
+| `grapple` | What the server allows, cheating with a rope; real flights, swings, ten seconds on one rope, edges, gaps and rescues with a delay; the arches, rocks and outer lane made for the hook |
+| `ropefight` | Speed in a blow, the swing strike, hooking a fighter, the rope moves, parrying a fast attacker; the same through a real client with a delay |
 | `movement` | Swing geometry, animation sums, input rules |
 | `integration` | Whole matches: joining, choosing, scoring, ring-outs, credit, events, leaving, rewards, saving |
 | `security` | Hostile clients: nonsense in every request, floods, wrong phase, speed, teleports, buying without money |

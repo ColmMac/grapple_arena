@@ -713,6 +713,47 @@ do
 	end
 end
 
+-- Places for the grapple hook -------------------------------------------------------------------------------------------
+section("Places for the grapple hook")
+do
+	local range = GameConfig.Grapple.Range
+	local hooks = {}
+	for _, place in Layout.hooks do
+		table.insert(hooks, ArenaMotion.vector(place.position))
+	end
+	local function within(from, reach)
+		local count = 0
+		for _, hook in hooks do
+			local distance = (hook - from).Magnitude
+			count += if distance > 1 and distance <= reach then 1 else 0
+		end
+		return count
+	end
+	local BODY = Vector3.new(0, 3, 0)
+	for _, group in { Layout.spawns, Layout.outer, Layout.elevated, Layout.perches } do
+		for _, place in group do
+			local count = within(ArenaMotion.vector(place.position) + BODY, range)
+			check(`{place.name}: at least two hook points in reach`, count >= 2, count)
+			check(`{place.name} is inside the bounds`, not ArenaMotion.outside(Layout.bounds, ArenaMotion.vector(place.position)))
+		end
+	end
+	for i, hook in hooks do
+		-- somebody who hangs on one is up to SwingLength away from it
+		local count = within(hook, range - 5)
+		check(`{Layout.hooks[i].name} leads on to at least two others`, count >= 2, count)
+		for _, high in Layout.elevated do
+			local off = hook - ArenaMotion.vector(high.position)
+			local clear = math.abs(off.Y) > 8 or Vector3.new(off.X, 0, off.Z).Magnitude > high.apothem * 1.1 + 5
+			check(`{Layout.hooks[i].name} is clear of {high.name}`, clear)
+		end
+	end
+	local low = 0
+	for _, hook in hooks do
+		low += if hook.Y <= Layout.top + 24 and Vector3.new(hook.X, 0, hook.Z).Magnitude < Layout.centre.apothem then 1 else 0
+	end
+	check("low hook points over the middle, to pass at the height of a sword", low >= 8, low)
+end
+
 -- Arena rules --------------------------------------------------------------------------------------------------------------------------
 section("Arena")
 do

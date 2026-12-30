@@ -109,12 +109,13 @@ local function build()
 		Color.Gold,
 		{ Name = "Hook", Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Visible = false }
 	)
-	Kit.stroke(hook, Color.Gold, 2, 0.1)
+	local hookLine = Kit.stroke(hook, Color.Gold, 2, 0.1)
 	maid:give(State.on("Hook", function(there)
+		hookLine.Color = if there == "Fighter" then Color.Bad else Color.Gold
 		if there and not hook.Visible and not Theme.calm() then
 			Kit.pop(hook, 1.3)
 		end
-		hook.Visible = there == true
+		hook.Visible = there == true or there == "Fighter"
 	end))
 
 	-- direction: the whole square turns, the arrow sits at its right side (angle 0 = right)
@@ -223,7 +224,7 @@ local function build()
 		end
 		local held = os.clock() - started
 		local rules = GameConfig.Fighter
-		if held >= rules.ChargeMax then
+		if held >= rules.ChargeMax and not State.get("Strike") then
 			stopCharge()
 		elseif held >= rules.ChargeStart then
 			local share = math.min(1, (held - rules.ChargeStart) / (rules.ChargeFull - rules.ChargeStart))

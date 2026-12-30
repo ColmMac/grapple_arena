@@ -280,6 +280,142 @@
    "position": [35.11, 100, -14.54]
   }
  ],
+ "arches": [
+  {
+   "name": "Arch1",
+   "angle": 45,
+   "distance": 39.5,
+   "half": 11.3,
+   "leg": 3.8,
+   "under": 20,
+   "lintel": 3.2
+  },
+  {
+   "name": "Arch2",
+   "angle": 135,
+   "distance": 39.5,
+   "half": 11.3,
+   "leg": 3.8,
+   "under": 20,
+   "lintel": 3.2
+  },
+  {
+   "name": "Arch3",
+   "angle": 225,
+   "distance": 39.5,
+   "half": 11.3,
+   "leg": 3.8,
+   "under": 20,
+   "lintel": 3.2
+  },
+  {
+   "name": "Arch4",
+   "angle": 315,
+   "distance": 39.5,
+   "half": 11.3,
+   "leg": 3.8,
+   "under": 20,
+   "lintel": 3.2
+  }
+ ],
+ "perches": [
+  {
+   "name": "Perch1",
+   "mesh": "Islet1",
+   "position": [146, 112, 0],
+   "apothem": 9,
+   "thickness": 2.5,
+   "depth": 19
+  },
+  {
+   "name": "Perch2",
+   "mesh": "Islet1",
+   "position": [0, 112, 146],
+   "apothem": 9,
+   "thickness": 2.5,
+   "depth": 19
+  },
+  {
+   "name": "Perch3",
+   "mesh": "Islet1",
+   "position": [-146, 112, 0],
+   "apothem": 9,
+   "thickness": 2.5,
+   "depth": 19
+  },
+  {
+   "name": "Perch4",
+   "mesh": "Islet1",
+   "position": [0, 112, -146],
+   "apothem": 9,
+   "thickness": 2.5,
+   "depth": 19
+  },
+  {
+   "name": "Perch5",
+   "mesh": "Islet3",
+   "position": [108.89, 97, 108.89],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  },
+  {
+   "name": "Perch6",
+   "mesh": "Islet3",
+   "position": [-108.89, 97, 108.89],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  },
+  {
+   "name": "Perch7",
+   "mesh": "Islet3",
+   "position": [-108.89, 97, -108.89],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  },
+  {
+   "name": "Perch8",
+   "mesh": "Islet3",
+   "position": [108.89, 97, -108.89],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  },
+  {
+   "name": "Perch9",
+   "mesh": "Islet2",
+   "position": [103.47, 86, 42.86],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  },
+  {
+   "name": "Perch10",
+   "mesh": "Islet2",
+   "position": [-42.86, 86, 103.47],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  },
+  {
+   "name": "Perch11",
+   "mesh": "Islet2",
+   "position": [-103.47, 86, -42.86],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  },
+  {
+   "name": "Perch12",
+   "mesh": "Islet2",
+   "position": [42.86, 86, -103.47],
+   "apothem": 7,
+   "thickness": 2.5,
+   "depth": 15
+  }
+ ],
  "hooks": [
   {
    "name": "Hook1",
@@ -315,19 +451,91 @@
   },
   {
    "name": "Hook9",
-   "position": [21.21, 136, 21.21]
+   "position": [22, 124, 0]
   },
   {
    "name": "Hook10",
-   "position": [-21.21, 136, 21.21]
+   "position": [0, 124, 22]
   },
   {
    "name": "Hook11",
-   "position": [-21.21, 136, -21.21]
+   "position": [-22, 124, 0]
   },
   {
    "name": "Hook12",
-   "position": [21.21, 136, -21.21]
+   "position": [0, 124, -22]
+  },
+  {
+   "name": "Hook13",
+   "position": [27.93, 118, 27.93],
+   "bare": true
+  },
+  {
+   "name": "Hook14",
+   "position": [-27.93, 118, 27.93],
+   "bare": true
+  },
+  {
+   "name": "Hook15",
+   "position": [-27.93, 118, -27.93],
+   "bare": true
+  },
+  {
+   "name": "Hook16",
+   "position": [27.93, 118, -27.93],
+   "bare": true
+  },
+  {
+   "name": "Hook17",
+   "position": [110.87, 126, 45.92]
+  },
+  {
+   "name": "Hook18",
+   "position": [45.92, 126, 110.87]
+  },
+  {
+   "name": "Hook19",
+   "position": [-45.92, 126, 110.87]
+  },
+  {
+   "name": "Hook20",
+   "position": [-110.87, 126, 45.92]
+  },
+  {
+   "name": "Hook21",
+   "position": [-110.87, 126, -45.92]
+  },
+  {
+   "name": "Hook22",
+   "position": [-45.92, 126, -110.87]
+  },
+  {
+   "name": "Hook23",
+   "position": [45.92, 126, -110.87]
+  },
+  {
+   "name": "Hook24",
+   "position": [110.87, 126, -45.92]
+  },
+  {
+   "name": "Hook25",
+   "position": [84, 150, 0]
+  },
+  {
+   "name": "Hook26",
+   "position": [0, 150, 84]
+  },
+  {
+   "name": "Hook27",
+   "position": [-84, 150, 0]
+  },
+  {
+   "name": "Hook28",
+   "position": [0, 150, -84]
+  },
+  {
+   "name": "Hook29",
+   "position": [0, 152, 0]
   }
  ],
  "lobbyCamera": {

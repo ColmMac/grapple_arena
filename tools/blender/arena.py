@@ -107,6 +107,7 @@ def build():
         A.group(path)
     centre(A, L)
     outer(A, L)
+    rope_places(A, L)
     movable(A, L)
     sky(A, L)
     for s in L["spawns"]:
@@ -268,12 +269,6 @@ def outer(A, L):
         A.put(path, "Mound", f"Arena/{name}Mound", here)
         A.octagon_boxes("Collision", name, pos, ap, thick, hexed(rgb(style["moss"][1])), f"{name}Moss")
         landmark(A, name, path, here, pos, o["angle"], style)
-        # company: small rocks just out of reach, so the outline is not a plain disc
-        for k in range(3):
-            A.mesh(f"Islet{k + 1}", lambda: p.islet((5.2, 3.6, 4.4)[k], (11, 8, 10)[k], 70 + k, (2, 1, 0)[k], k == 2), ao=0.6, reach=3, tint="#6a3a66")
-        rng = random.Random(80 + i)
-        for k, (x, y, z) in enumerate(((36, 24 * (-1) ** i, -5), (41, -20 * (-1) ** i, 5), (17, 36 * (-1) ** i, -13))):
-            A.put(path, f"Islet{k + 1}", f"Arena/Islet{(k + i) % 3 + 1}", here @ shift(x + rng.uniform(-3, 3), y + rng.uniform(-3, 3), z + rng.uniform(-2, 2), rng.uniform(0, 360), rng.uniform(0.85, 1.35)))
     for b in L["bridges"]:
         a = math.radians(b["angle"])
         A.mesh("Post", p.post, ao=0.45, reach=1.2)
@@ -287,6 +282,33 @@ def outer(A, L):
                 m = spot((0, b["top"], 0), b["angle"]) @ shift(d, side * (b["width"] / 2 + 0.35), 0, 30)
                 A.put(path, f"Post{n}", "Arena/Post", m)
                 A.put(path, f"Lamp{n}", "Arena/PostGlow", m, LAMP, "Neon", False, light=dict(color=LAMP, range=12, brightness=0.8) if side > 0 else None)
+
+
+ISLETS = {"Islet1": (5.2, 11, 70, 2), "Islet2": (3.6, 8, 71, 1), "Islet3": (4.4, 10, 72, 1)}  # radius, depth, seed, trees
+
+
+def rope_places(A, L):
+    """What is there for the grapple hook: arches over the mouths of the bridges, and small rocks all round to land on"""
+    A.group("Static/Arches")
+    A.group("Static/Perches")
+    for q in L["arches"]:
+        half, leg, under, lintel = q["half"], q["leg"], q["under"], q["lintel"]
+        A.mesh("Arch", lambda: p.arch(half, leg, under, lintel), ao=0.5, reach=3)
+        A.put("Static/Arches", q["name"], "Arena/Arch", spot((0, L["top"], 0), q["angle"]) @ shift(q["distance"]))
+        a = math.radians(q["angle"])
+        out, side = (math.cos(a), 0, math.sin(a)), (-math.sin(a), 0, math.cos(a))
+
+        def block(tag, across, height, size):
+            c = [out[i] * q["distance"] + side[i] * across for i in range(3)]
+            A.solid("Collision", q["name"] + tag, from_axes((c[0], L["top"] + height, c[2]), out, (0, 1, 0), side), size, "#6d6f9e", stand="Arch")
+        block("LegA", -half, under / 2, (leg, under, leg))
+        block("LegB", half, under / 2, (leg, under, leg))
+        block("Lintel", 0, under + lintel / 2, (leg, lintel, 2 * half + leg))
+    for k, q in enumerate(L["perches"]):
+        r, depth, seed, trees = ISLETS[q["mesh"]]
+        A.mesh(q["mesh"], lambda: p.islet(r, depth, seed, trees, level=True), ao=0.6, reach=3, tint="#6a3a66")
+        A.put("Static/Perches", q["name"], f"Arena/{q['mesh']}", spot(q["position"], 137 * k) @ Matrix.Scale(q["apothem"] / (0.95 * r), 4))
+        A.octagon_boxes("Collision", q["name"], q["position"], q["apothem"], q["thickness"], p.MOSS[1], q["mesh"])
 
 
 def landmark(A, name, path, here, pos, angle, style):
@@ -437,7 +459,7 @@ def sky(A, L):
         A.mesh(f"Cloud{k + 1}", s, ao=0.0, grade=grade, soften=p.soft_cloud)
     n = 0
     # (how many, nearest, farthest, lowest, highest, smallest, largest)
-    for count, near, distant, y0, y1, s0, s1 in ((5, 45, 120, 6, 26, 56, 90), (4, 90, 230, 20, 38, 28, 50), (6, 190, 320, 0, 30, 100, 150), (7, 380, 760, -14, 34, 170, 270)):
+    for count, near, distant, y0, y1, s0, s1 in ((5, 45, 120, 6, 26, 56, 90), (4, 90, 230, 20, 38, 28, 50), (5, 190, 320, 0, 30, 100, 150), (5, 380, 760, -14, 34, 170, 270)):
         for i in range(count):
             a = 360 * (i + rng.uniform(-0.35, 0.35)) / count + near
             d = rng.uniform(near, distant)

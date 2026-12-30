@@ -3,7 +3,7 @@
 local GameConfig = require(script.Parent.Parent.GameConfig)
 local Types = require(script.Parent.Parent.Types)
 
-local FIGHTER, GUARD, NET = GameConfig.Fighter, GameConfig.Guard, GameConfig.Net
+local FIGHTER, GUARD, NET, RUSH, GRAPPLE = GameConfig.Fighter, GameConfig.Guard, GameConfig.Net, GameConfig.Rush, GameConfig.Grapple
 
 local CombatRules = {}
 
@@ -25,6 +25,9 @@ CombatRules.LungeLead = 0.08 -- the step forward begins this long before the bla
 CombatRules.Feet = 3 -- from the middle of the root part down to the soles
 CombatRules.ShockHeight = 4.5 -- jump higher than this over the ground and a shock ring passes underneath
 CombatRules.ShockRim = 0.6 -- strength of a shock ring at its edge
+-- A blow in passing is still a blow at full speed: all of it counts up to the first angle between flight and target, none from the second
+local HEAD_ON, PAST = math.cos(math.rad(45)), math.cos(math.rad(100))
+local PULL_MOST = 130 -- studs per second
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -106,6 +109,61 @@ function CombatRules.momentum(velocity: Vector3, outward: Vector3): number
 	end
 	local towards = flat(velocity):Dot(out.Unit) / GameConfig.Movement.Sprint
 	return 1 + FIGHTER.MomentumBonus * math.clamp(towards, 0, 1)
+end
+
+-- Speed of a rope -----------------------------------------------------------------------------------
+-- How much of the attacker's speed goes into a blow at somebody in that direction, in studs per second
+function CombatRules.closing(velocity: Vector3, outward: Vector3): number
+	local speed = velocity.Magnitude
+	if speed ~= speed or speed < 1 then
+		return 0
+	elseif outward.Magnitude < 1e-3 then
+		return speed
+	end
+	local toward = velocity:Dot(outward.Unit) / speed
+	return speed * math.clamp((toward - PAST) / (HEAD_ON - PAST), 0, 1)
+end
+
+-- 0 to 1: how much of the bonus for speed a blow gets
+function CombatRules.rush(speed: number): number
+	return if speed == speed then math.clamp((speed - RUSH.From) / (RUSH.Full - RUSH.From), 0, 1) else 0
+end
+
+-- The speed that brings a body from one place to another in this time, under gravity
+function CombatRules.pull(from: Vector3, to: Vector3, seconds: number, gravity: number): Vector3
+	local velocity = (to - from) / seconds + Vector3.new(0, gravity * seconds / 2, 0)
+	return if velocity.Magnitude > PULL_MOST then velocity.Unit * PULL_MOST else velocity
+end
+
+-- Seconds a pull over this distance takes
+function CombatRules.pullTime(distance: number): number
+	return math.clamp(distance / GRAPPLE.PullPace, GRAPPLE.PullQuickest, GRAPPLE.PullSlowest)
+end
+
+--[[
+	Where a dive ends: the point on the ground, the share of its greatest height (the `charge` of the attack, from which
+	WeaponConfig works out the rest) and the velocity on the way. Nil if there is no ground, or too little height.
+	The player's device and the server both ask this, each with its own ray.
+]]
+function CombatRules.dive(
+	position: Vector3,
+	yaw: number,
+	fall: Types.Fall,
+	cast: (from: Vector3, way: Vector3) -> RaycastResult?
+): (Vector3?, number, Vector3)
+	local down = Vector3.new(0, -fall.speed, 0)
+	local ahead = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw)) * fall.drift
+	-- forwards if there is ground, else straight down
+	for _, velocity in { down + ahead, down } do
+		local hit = cast(position, velocity * ((fall.height + CombatRules.Feet) / fall.speed))
+		if hit and hit.Normal.Y > 0.7 then
+			local height = position.Y - CombatRules.Feet - hit.Position.Y
+			if height >= fall.least then
+				return hit.Position, math.min(height / fall.height, 1), velocity
+			end
+		end
+	end
+	return nil, 0, Vector3.zero
 end
 
 function CombatRules.missingHealth(health: number): number

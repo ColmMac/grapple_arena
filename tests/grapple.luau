@@ -1,10 +1,10 @@
 --[[
-	lune run tests/grapple <part>      parts: rules, swing
+	lune run tests/grapple <part>      parts: rules, swing, map
 	The grapple hook. rules: what the server allows, asked by a client that does not play fair. swing: the real client on the
-	real arena against the real server, with a delay between them.
+	real arena against the real server, with a delay between them. map: the same client at the places made for the hook.
 ]]
 local process = require("@lune/process")
-local PARTS = { "rules", "swing" }
+local PARTS = { "rules", "swing", "map" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -183,7 +183,7 @@ if part == "rules" then
 	end)
 end
 
-if part == "swing" then
+if part == "swing" or part == "map" then
 	group("swinging with a delay of 80 ms", { "GrappleController", table.unpack(NEEDS) }, function()
 		C.setEnabled(true)
 		local me = H.join("Me", { scripts = true, ping = 0.08, jitter = 0.02 })
@@ -276,6 +276,94 @@ if part == "swing" then
 		end
 		local point = V(68.37, 132, 28.32) -- a floating hook point over the gap
 		local FORWARD = V(0, 0, -1)
+
+		if part == "map" then
+			local Layout = Engine.require(H.Shared.ArenaLayout)
+			local function hookAt(x: number, y: number, z: number): any
+				for _, place in Layout.hooks do
+					local at = V(table.unpack(place.position))
+					if (at - V(x, y, z)).Magnitude < 1 then
+						return at
+					end
+				end
+				error(`no hook point at {x} {y} {z}`)
+			end
+			-- looks level from the throw on, and counts the time at the height of somebody who stands
+			local function strafe(from: any, hook: any, seconds: number): any
+				rested(from)
+				look(hook)
+				keys = FORWARD
+				press(true)
+				local out = { low = 0, roped = false, fastest = 0 }
+				for i = 1, math.floor(seconds * 60) do
+					if i == 10 then
+						me:with(function()
+							local _, pitch = Camera.aim()
+							Camera.turn(0, -pitch)
+						end)
+					end
+					Engine.step()
+					out.roped = out.roped or (Move.roped() and G.isRoped(f))
+					out.fastest = math.max(out.fastest, f.root.AssemblyLinearVelocity.Magnitude)
+					if i > 20 and f.root.Position.Y < H.STAND + 6 then
+						out.low += 1 / 60
+					end
+				end
+				out.at, out.speed = f.root.Position, flat(f.root.AssemblyLinearVelocity)
+				press(false)
+				return out
+			end
+
+			local a = strafe(V(-22, H.STAND, 4), hookAt(22, 124, 0), 1.4)
+			print(string.format("      over the middle: %.2f s low, up to %.0f studs/s, at %s", a.low, a.fastest, tostring(a.at)))
+			check("a low hook point carries people past at the height of a sword", a.roped and a.low > 0.4 and a.fastest > 65, a.low)
+
+			a = strafe(V(66, H.STAND, 66), hookAt(27.93, 118, 27.93), 1)
+			print(string.format("      through the arch: %.0f studs/s, at %s", a.speed, tostring(a.at)))
+			check("in through the arch over a bridge", a.roped and flat(a.at) < 40 and a.fastest > 60, a.at)
+
+			-- from a raised platform to the rock outside it, and to stay there
+			local perch = Layout.perches[1]
+			local rock = V(table.unpack(perch.position))
+			rested(V(94, 127.2, 0))
+			look(rock + V(-perch.apothem, -0.8, 0))
+			keys = Engine.Vector3.zero
+			local out = swing(3, function(_, t)
+				return t > 0.2 and not Move.roped()
+			end)
+			Engine.run(1.2)
+			told("rock", out)
+			local p = f.root.Position
+			check("onto a rock outside, and to stand there", out.roped and p.Y > rock.Y + 2 and flat(p - rock) < perch.apothem + 1, p)
+
+			-- fallen between the islands: a rock below is a last chance
+			local deep = Layout.perches[9]
+			local under = V(table.unpack(deep.position))
+			local fallenAt = under + V(-24, 2, 0)
+			rested(START)
+			look(under, fallenAt)
+			H.place(f, fallenAt, 0)
+			out = swing(2, function(_, t)
+				return t > 0.2 and not Move.roped()
+			end)
+			Engine.run(1)
+			p = f.root.Position
+			told("last rock", out)
+			check("a rock below catches somebody who fell", out.roped and p.Y > under.Y + 2 and flat(p - under) < deep.apothem + 1, p)
+
+			-- round the outside: from the rock to the outer lane and on to the next hook point
+			rested(rock + V(0, 3.2, 0))
+			look(hookAt(110.87, 126, 45.92))
+			keys = FORWARD
+			local b = swing(0.8, function()
+				return false
+			end)
+			told("lane", b)
+			check("there is a way round the outside", b.roped and b.server and b.fastest > 55, b.fastest)
+			check("the server has nothing against any of it", me.inbox.Correct == nil)
+			H.clean("no errors")
+			return
+		end
 
 		-- straight in, past it, and off
 		rested(START)

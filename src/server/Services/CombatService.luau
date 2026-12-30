@@ -10,6 +10,9 @@
 	  blocking cancels a held heavy attack; pressed during a swing it is remembered and the guard comes up afterwards
 	  a stun cancels everything, unless armour shrugs it off
 	  one attack asked for shortly before the last one ends is kept and starts the moment it does
+
+	On a rope, and for a moment after it, a held heavy attack is let go as a swing strike and the special becomes the weapon's rope
+	move. How fast the attacker comes in counts then, as measured by MovementService: a device cannot claim a speed.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,15 +33,20 @@ local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 
 type Fighter = Types.Fighter
 
-local FIGHTER, MOVEMENT = GameConfig.Fighter, GameConfig.Movement
+local FIGHTER, MOVEMENT, RUSH = GameConfig.Fighter, GameConfig.Movement, GameConfig.Rush
 local BUFFER = 0.2 -- seconds before the end of a recovery, dash or stun in which the next attack is kept
 local SLACK = 0.1 -- a request may be this early for its cooldown: the network does not deliver evenly
+local FLY_ON = 1.6 -- seconds the speed of a rope move may last after it
 local LUNGE_TIME = 0.14 -- bots: how long the step forward lasts
 local GROUND_DEPTH = 7 -- a slam needs ground this close under it to send out a ring
+local ROPE_SLACK = 0.25 -- seconds the end of a rope may be known here before the attack that still belongs to it
+local OFF_COURSE, TOO_HIGH = 16, 45 -- studs a diver may be from the landing, sideways and up: the server sees them late
+local DRAG_AIM = math.cos(math.rad(25)) -- how closely the one to be dragged has to be looked at
+local DRAG_BLOW, DRAG_ROOM = 0.6, 9 -- the blow finds whoever was dragged at this point of the swing, this far beyond the blade
 
 -- An attack somebody asked for
 type Request = {
-	what: "Light" | "Charge" | "Heavy" | "Special",
+	what: "Light" | "Charge" | "Heavy" | "Special" | "Strike" | "RopeMove",
 	angle: number,
 	yaw: number,
 	pitch: number,
@@ -59,6 +67,8 @@ type Move = {
 	lunged: boolean,
 	struck: boolean, -- has this blow damaged the bridges yet?
 	ringAt: number?, -- when the shock ring goes out; nil once it has
+	landing: Vector3?, -- of a dive
+	dragged: Fighter?, -- on their way into the blade
 }
 type Combatant = {
 	fighter: Fighter,
@@ -78,11 +88,13 @@ type Combatant = {
 type Blow = { victim: Fighter, hit: DamageService.Hit }
 
 local CombatService = {}
+CombatService.FastHit = Signal.new() -- (fighter): landed a blow at the speed of a rope
 CombatService.Swung = Signal.new() -- (fighter, Types.AttackDef, activeAt): an attack has begun. Bots react to it.
 
 local enabled = false
 local combatants: { [Fighter]: Combatant } = {}
 local arena: any -- ArenaService, fetched in init: it may need this module itself
+local grapple: any -- GrappleService, the same
 
 -- used again every frame
 local touches: { HitboxService.Touch } = {}
@@ -148,10 +160,45 @@ local function dropEverything(c: Combatant, now: number, byItself: boolean?)
 end
 
 -- Starting attacks ----------------------------------------------------------------------------------
-local function begin(c: Combatant, kind: Types.AttackKind, request: Request, charge: number, damageScale: number)
+-- Hooks whoever the attacker looks at and pulls them to where the blow will be. Returns them.
+local function drag(fighter: Fighter, def: Types.SpecialDef, request: Request, flown: number): Fighter?
+	local rule = def.drag
+	if not rule then
+		return nil
+	end
+	local from, look = HitboxService.ahead(fighter), CFrame.fromOrientation(request.pitch, request.yaw, 0).LookVector
+	local best: Fighter?, most = nil, DRAG_AIM
+	for _, other in FighterService.all() do
+		local way = other.root.Position - from
+		local distance = way.Magnitude
+		if other ~= fighter and distance > 1 and distance <= rule.range then
+			local aimed = way:Dot(look) / distance
+			if aimed > most and HitboxService.reaches(from, other.root.Position) then
+				best, most = other, aimed
+			end
+		end
+	end
+	if not best then
+		return nil
+	end
+	-- the attacker hangs in the air meanwhile, drifting on with what is left of their speed
+	local velocity = fighter.root.AssemblyLinearVelocity
+	local drift = Vector3.new(velocity.X, 0, velocity.Z)
+	if drift ~= drift then
+		drift = Vector3.zero
+	elseif drift.Magnitude > flown then
+		drift = if flown > 0 then drift.Unit * flown else Vector3.zero
+	end
+	return if grapple.drag(fighter, best, from + drift * rule.keep * def.windup, def.windup, rule.stun) then best else nil
+end
+
+local function begin(c: Combatant, kind: Types.AttackKind, request: Request, charge: number, damageScale: number, landing: Vector3?)
 	local fighter, weapon = c.fighter, c.fighter.weapon
-	local special: Types.SpecialDef? = if kind == "Special" then WeaponConfig.Weapons[weapon].special else nil
-	local def: Types.AttackDef = special or WeaponConfig.attack(weapon, kind, charge)
+	local def: Types.AttackDef = if kind == "Special"
+		then WeaponConfig.Weapons[weapon].special
+		else WeaponConfig.attack(weapon, kind, charge)
+	local special: Types.SpecialDef? = if kind == "Special" or kind == "RopeMove" then def :: Types.SpecialDef else nil
+	local flown = MovementService.flying(fighter)
 	local angle = if special then CombatRules.specialAngle(special, request.angle) else request.angle
 
 	-- Wind-up that was already played on the attacker's screen counts, but never reaches into the attack before
@@ -175,8 +222,11 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 			placedAt = 0,
 			rewind = HitboxService.rewind(fighter, request.arrived - started),
 			lead = if player then math.min(player:GetNetworkPing() / 2, GameConfig.Net.MaxWindupCredit) else 0,
-			fastest = math.max(MOVEMENT.Sprint + def.lunge, MovementService.flying(fighter)),
-			path = nil,
+			fastest = math.max(MOVEMENT.Sprint + def.lunge, flown),
+			-- whoever dives is where they land: here they arrive a little later
+			path = if landing
+				then { origin = landing + Vector3.new(0, CombatRules.Feet, 0), velocity = Vector3.zero, seconds = 0 }
+				else nil,
 			log = {},
 		},
 		damageScale = damageScale,
@@ -187,7 +237,10 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 		lunged = false,
 		struck = false,
 		ringAt = if special and special.shock then recoverAt + special.shock.delay else nil,
+		landing = landing,
+		dragged = nil,
 	}
+	local move = c.move :: Move
 	c.charging = nil
 	fighter.yaw, fighter.pitch = request.yaw, request.pitch
 	if fighter.protectedUntil > 0 then
@@ -203,6 +256,8 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 	end
 	if dash then
 		MovementService.allow(fighter, dash.speed, dash.duration + 0.1, def.windup)
+	elseif kind == "RopeMove" then
+		MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, def.windup + def.active + FLY_ON)
 	elseif def.lunge > 0 then
 		MovementService.allow(fighter, MOVEMENT.Sprint + def.lunge, LUNGE_TIME, def.windup)
 	end
@@ -222,6 +277,9 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 			combo = c.combo,
 		} :: Types.CombatFx
 	)
+	if special and special.drag then
+		move.dragged = drag(fighter, special, request, flown)
+	end
 	CombatService.Swung:Fire(fighter, def, activeAt)
 end
 
@@ -232,7 +290,11 @@ local function release(c: Combatant, request: Request)
 	end
 	local charge = CombatRules.charge(request.arrived - charging.since)
 	c.combo = 0
-	begin(c, if charge then "Charged" else "Heavy", request, charge or 0, 1)
+	local kind: Types.AttackKind = if not charge
+		then "Heavy"
+		elseif request.what == "Strike" and grapple.sinceRope(c.fighter) <= RUSH.StrikeAfter + ROPE_SLACK then "Strike"
+		else "Charged"
+	begin(c, kind, request, charge or 0, 1)
 end
 
 -- The fighter is free: do what was asked
@@ -246,7 +308,7 @@ local function perform(c: Combatant, request: Request, now: number): boolean
 			scale *= FIGHTER.FlashstepBonus
 		end
 		begin(c, "Light", request, 0, scale)
-	elseif request.what == "Heavy" then -- pressed and let go again while the last attack was still going
+	elseif request.what == "Heavy" or request.what == "Strike" then -- pressed and let go again while the last attack was still going
 		c.combo = 0
 		begin(c, "Heavy", request, 0, 1)
 	elseif request.what == "Charge" then
@@ -259,6 +321,21 @@ local function perform(c: Combatant, request: Request, now: number): boolean
 		DamageService.lowerGuard(fighter)
 		FighterService.setState(fighter, "Windup")
 		tellOthers(fighter, { k = "Charge", id = fighter.id, t0 = now })
+	elseif request.what == "RopeMove" then
+		local rope = WeaponConfig.Weapons[fighter.weapon].rope
+		if now + SLACK < c.specialAt then
+			return false
+		end
+		local landing: Vector3?, height = nil, 1
+		if rope.fall then
+			landing, height = HitboxService.dive(HitboxService.ahead(fighter), request.yaw, rope.fall)
+			if not landing then
+				return false
+			end
+		end
+		c.specialAt = math.max(now, c.specialAt) + rope.cooldown
+		c.combo = 0
+		begin(c, "RopeMove", request, height, 1, landing)
 	else
 		local special = WeaponConfig.Weapons[fighter.weapon].special
 		if now + SLACK < c.specialAt then
@@ -290,12 +367,32 @@ local function ask(fighter: Fighter, request: Request): boolean
 end
 
 -- Hits ----------------------------------------------------------------------------------------------
+-- How fast the attacker is coming at somebody in that direction, if it is a rope that made them fast. 0 otherwise.
+local function speedAt(c: Combatant, move: Move, outward: Vector3): number
+	local fighter, special = c.fighter, move.special
+	if move.landing then
+		return RUSH.From -- the height a dive came from is in its numbers already
+	elseif (special and special.dash) or grapple.sinceRope(fighter) > RUSH.After then
+		return 0
+	end
+	local velocity, flown = fighter.root.AssemblyLinearVelocity, MovementService.flying(fighter)
+	if velocity ~= velocity then
+		return 0
+	elseif velocity.Magnitude > flown then
+		velocity = if flown > 0 then velocity.Unit * flown else Vector3.zero
+	end
+	return CombatRules.closing(velocity, outward)
+end
+
 local function cut(c: Combatant, move: Move, touch: HitboxService.Touch, now: number): Blow
 	local def, victim = move.def, touch.victim
 	local stood = move.blade.place or c.fighter.root.Position
 	local outward = touch.body - stood
 	local velocity = CombatRules.launch(outward, touch.direction, def.knockback, def.lift)
-	velocity = CombatRules.scaled(velocity, CombatRules.momentum(move.run, outward))
+	local speed = speedAt(c, move, outward)
+	local rush = CombatRules.rush(speed)
+	local gain = rush * (def.rush or 1)
+	velocity = CombatRules.scaled(velocity, math.max(CombatRules.momentum(move.run, outward), 1 + RUSH.Knockback * gain))
 	if not touch.last then
 		velocity *= CombatRules.SpinHold
 	end
@@ -303,7 +400,7 @@ local function cut(c: Combatant, move: Move, touch: HitboxService.Touch, now: nu
 		victim = victim,
 		hit = {
 			from = c.fighter,
-			amount = def.damage * move.damageScale,
+			amount = def.damage * move.damageScale * (1 + RUSH.Damage * gain),
 			cause = "Health",
 			attack = move.kind,
 			weapon = c.fighter.weapon,
@@ -312,6 +409,8 @@ local function cut(c: Combatant, move: Move, touch: HitboxService.Touch, now: nu
 			guardDamage = def.guardDamage,
 			point = touch.point,
 			seenAt = now - move.blade.rewind,
+			speed = speed,
+			rush = rush,
 		},
 	}
 end
@@ -320,7 +419,7 @@ end
 local function ring(c: Combatant, move: Move, now: number)
 	local fighter, special = c.fighter, move.special
 	local shock = if special then special.shock else nil
-	local position = fighter.root.Position
+	local position = if move.landing then move.landing + Vector3.new(0, CombatRules.Feet, 0) else fighter.root.Position
 	if not special or not shock or position ~= position then
 		return
 	end
@@ -346,7 +445,7 @@ local function ring(c: Combatant, move: Move, now: number)
 						from = fighter,
 						amount = shock.damage * strength,
 						cause = "Health" :: Types.EliminationCause,
-						attack = "Special" :: Types.AttackKind,
+						attack = move.kind,
 						weapon = fighter.weapon,
 						knockback = CombatRules.launch(body - centre, Vector3.zero, shock.knockback * strength, shock.lift * strength),
 						hitstun = special.hitstun * strength,
@@ -377,6 +476,16 @@ local function advance(c: Combatant, move: Move, now: number)
 		return
 	end
 	if blade.progress < 1 then
+		local landing = move.landing
+		if landing and blade.progress == 0 then
+			local off = fighter.root.Position - landing
+			if not (Vector3.new(off.X, 0, off.Z).Magnitude <= OFF_COURSE and math.abs(off.Y) <= TOO_HIGH) then
+				-- they never came down there
+				dropEverything(c, now)
+				FighterService.setState(fighter, "Idle")
+				return
+			end
+		end
 		if fighter.state == "Windup" then
 			FighterService.setState(fighter, "Active")
 			DamageService.setArmour(fighter, 0)
@@ -395,9 +504,26 @@ local function advance(c: Combatant, move: Move, now: number)
 		for _, touch in touches do
 			table.insert(blows, cut(c, move, touch, now))
 		end
+		-- Whoever was dragged in is where this blow goes, even if the network brings them a little early or late
+		local dragged = move.dragged
+		if dragged and blade.progress >= DRAG_BLOW then
+			move.dragged = nil
+			local body = dragged.root.Position
+			local reach = def.range + def.radius + DRAG_ROOM
+			if
+				dragged.alive
+				and not blade.log[dragged.id]
+				and (body - fighter.root.Position).Magnitude <= reach
+				and HitboxService.reaches(fighter.root.Position, body)
+			then
+				blade.log[dragged.id] = { at = DRAG_BLOW * def.active, count = 1 }
+				local way = Swing.frame(Vector3.zero, blade.yaw, blade.pitch):VectorToWorldSpace(Swing.travel(def, blade.angle, 0.5))
+				table.insert(blows, cut(c, move, { victim = dragged, body = body, point = body, direction = way, last = true }, now))
+			end
+		end
 		if not move.struck and blade.progress >= 0.5 and move.kind ~= "Light" then
 			move.struck = true
-			local middle = Swing.frame(fighter.root.Position, blade.yaw, blade.pitch) * Vector3.new(0, 0, -def.range * 0.6)
+			local middle = Swing.frame(blade.place or fighter.root.Position, blade.yaw, blade.pitch) * Vector3.new(0, 0, -def.range * 0.6)
 			arena.strike(middle, def.range * 0.5, def.damage * Swing.maxHits(def))
 		end
 		if blade.progress >= 1 then
@@ -464,7 +590,8 @@ local function step()
 		end
 		if c.move then
 			advance(c, c.move, now)
-		elseif c.charging and now - c.charging.since >= FIGHTER.ChargeMax then
+		-- on a rope a blow can be held back for as long as it takes to get there
+		elseif c.charging and now - math.max(c.charging.since, now - grapple.sinceRope(fighter)) >= FIGHTER.ChargeMax then
 			release(c, {
 				what = "Heavy",
 				angle = c.charging.angle,
@@ -501,7 +628,11 @@ local function step()
 		local dealt = blows
 		blows = {}
 		for _, blow in dealt do
-			DamageService.apply(blow.victim, blow.hit)
+			local outcome = DamageService.apply(blow.victim, blow.hit)
+			local from = blow.hit.from
+			if from and outcome.dealt > 0 and not outcome.blocked and (blow.hit.speed or 0) >= RUSH.From then
+				CombatService.FastHit:Fire(from)
+			end
 		end
 	end
 end
@@ -509,6 +640,7 @@ end
 -- Interface -----------------------------------------------------------------------------------------
 function CombatService.init()
 	arena = require(script.Parent.ArenaService) :: any
+	grapple = require(script.Parent.GrappleService) :: any
 	FighterService.Added:Connect(function(fighter: Fighter)
 		combatants[fighter] = {
 			fighter = fighter,
@@ -544,6 +676,11 @@ function CombatService.init()
 	Net.on("Special", function(player: Player, angle: number, yaw: number, pitch: number, seq: number)
 		local fighter = FighterService.ofPlayer(player)
 		local ok = fighter ~= nil and CombatService.special(fighter, angle, yaw, pitch, player:GetNetworkPing() / 2)
+		Net.fire(player, "AttackResult", seq, ok)
+	end)
+	Net.on("RopeMove", function(player: Player, angle: number, yaw: number, pitch: number, seq: number)
+		local fighter = FighterService.ofPlayer(player)
+		local ok = fighter ~= nil and CombatService.ropeMove(fighter, angle, yaw, pitch, player:GetNetworkPing() / 2)
 		Net.fire(player, "AttackResult", seq, ok)
 	end)
 	Net.on("Dash", function(player: Player, direction: Vector3, seq: number)
@@ -595,21 +732,25 @@ end
 -- credit: wind-up already played on the attacker's screen, in seconds
 function CombatService.attack(
 	fighter: Types.Fighter,
-	kind: "Light" | "ChargeStart" | "ChargeRelease",
+	kind: "Light" | "ChargeStart" | "ChargeRelease" | "StrikeRelease",
 	angle: number,
 	yaw: number,
 	pitch: number,
 	credit: number?
 ): boolean
 	local request: Request = {
-		what = if kind == "Light" then "Light" elseif kind == "ChargeStart" then "Charge" else "Heavy",
+		what = if kind == "Light"
+			then "Light"
+			elseif kind == "ChargeStart" then "Charge"
+			elseif kind == "StrikeRelease" then "Strike"
+			else "Heavy",
 		angle = angle,
 		yaw = yaw,
 		pitch = pitch,
 		credit = credit or 0,
 		arrived = workspace:GetServerTimeNow(),
 	}
-	if kind ~= "ChargeRelease" then
+	if kind ~= "ChargeRelease" and kind ~= "StrikeRelease" then
 		return ask(fighter, request)
 	end
 	local c = combatants[fighter]
@@ -633,6 +774,16 @@ function CombatService.special(fighter: Types.Fighter, angle: number, yaw: numbe
 		return false
 	end
 	return ask(fighter, { what = "Special", angle = angle, yaw = yaw, pitch = pitch, credit = credit or 0, arrived = now })
+end
+
+-- The special as it is on a rope. Refused without one.
+function CombatService.ropeMove(fighter: Types.Fighter, angle: number, yaw: number, pitch: number, credit: number?): boolean
+	local now = workspace:GetServerTimeNow()
+	local c = combatants[fighter]
+	if not c or now + SLACK < c.specialAt or grapple.sinceRope(fighter) > RUSH.StrikeAfter + ROPE_SLACK then
+		return false
+	end
+	return ask(fighter, { what = "RopeMove", angle = angle, yaw = yaw, pitch = pitch, credit = credit or 0, arrived = now })
 end
 
 function CombatService.block(fighter: Types.Fighter, down: boolean)
