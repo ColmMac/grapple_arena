@@ -74,6 +74,7 @@ Things that are easy to get wrong here:
 - A player's own `Charge`, `Dash` and `Cancel` are not sent back to them. `CombatController` fires them on `State.CombatFx` itself, at once.
 - `MovementController` obeys every `Knockback` message, also one with zero velocity: that is a stun without a push (a broken guard).
 - Launch pads and vents call `KnockbackService.launch(fighter, velocity, 0)`. Without a stun the flight is not checked, because the player may dash out of it.
+- Nothing on screen tells a bot from a person: names come from `src/server/Usernames.luau`, and the interface must not use `isBot` or a negative id to mark anyone.
 - `BotService.createCharacter` can wait up to 8 seconds for Roblox to make the first body. Never call it from `init` or `start`.
 
 ## The grapple hook

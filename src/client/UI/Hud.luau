@@ -255,7 +255,6 @@ local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, mai
 				row.name.Text = placed.row.name
 				row.score.Text = Format.short(placed.row.score)
 				row.place.TextColor3 = MEDALS[placed.place] or (if mine then Color.Text else Color.Muted)
-				row.name.TextColor3 = if placed.row.isBot then Color.Muted else Color.Text
 			end
 		end
 		box.Size = UDim2.fromOffset(zones.board.w, #top * rowHeight + (if compact then 6 else 10))

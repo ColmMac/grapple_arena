@@ -45,7 +45,7 @@ local function describe(match: any): (string, string, number?)
 	local headline = PHASES[match.phase] or "Next match"
 	local detail
 	if match.phase == "Waiting" and GameConfig.Bots.Enabled then
-		detail = if match.inMatch then "Bots take the empty places" else "Press Play to start"
+		detail = if match.inMatch then "Finding fighters" else "Press Play to start"
 	elseif match.phase == "Waiting" then
 		local missing = math.max(0, (match.needed or 0) - (match.joined or 0))
 		detail = if missing > 0 then `{missing} more to start` else "Starting soon"
