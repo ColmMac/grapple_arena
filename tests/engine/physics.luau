@@ -549,7 +549,8 @@ local function cast(e, ox, oy, oz, dx, dy, dz, fat, limit)
 				qy, qz, w = hz * slope, -hy * slope, fat
 			end
 			local speed = qx * vx + qy * vy + qz * vz
-			local gap = w - (qx * lx + qy * ly + qz * lz)
+			-- the edge belongs to the wedge even after rounding: two that touch must not let a ray through between them
+			local gap = w + 1e-4 - (qx * lx + qy * ly + qz * lz)
 			if abs(speed) < 1e-12 then
 				if gap < 0 then
 					return nil

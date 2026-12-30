@@ -752,7 +752,7 @@ function Engine.close()
 	local pending = #Services.closing
 	for _, f in Services.closing do
 		Core.task.spawn(function()
-			f(Data.Enum.CloseReason.ServerShutdown)
+			f(Data.Enum.CloseReason.DeveloperShutdown)
 			pending -= 1
 		end)
 	end
