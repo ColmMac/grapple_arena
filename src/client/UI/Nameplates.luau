@@ -69,7 +69,6 @@ local function add(model: Model)
 		Adornee = root,
 	}, nil) :: BillboardGui
 	maid:give(gui)
-	local isBot = (model:GetAttribute("FighterId") or 0) < 0
 	local line = Kit.frame(gui, { Name = "Line", Position = UDim2.fromScale(0, 0.36), Size = UDim2.fromScale(1, 0.36) })
 	Kit.new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
@@ -84,7 +83,7 @@ local function add(model: Model)
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromScale(0, 1),
 		LayoutOrder = 2,
-		TextColor3 = if isBot then Color.Muted else Color.Text,
+		TextColor3 = Color.Text,
 	})
 	local title = Kit.heading(gui, "", 12 * k, {
 		Size = UDim2.fromScale(1, 0.34),
@@ -124,8 +123,7 @@ local function add(model: Model)
 	plates[model] = plate
 
 	local function showName()
-		local text = Format.clip(tostring(model:GetAttribute("DisplayName") or model.Name), 18)
-		name.Text = if isBot then text .. " (bot)" else text
+		name.Text = Format.clip(tostring(model:GetAttribute("DisplayName") or model.Name), 18)
 	end
 	local function showTitle()
 		local id = model:GetAttribute("Title")

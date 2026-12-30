@@ -17,6 +17,7 @@ local KnockbackService = require(script.Parent.KnockbackService)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local Usernames = require(script.Parent.Parent.Usernames)
 local Layout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
 
 type Fighter = Types.Fighter
@@ -50,40 +51,35 @@ local MAX_HUNTERS = 2 -- bots that may be after the same fighter at a time
 local NEWCOMER = 8 -- seconds after spawning in which only one of them may be after a person
 local DASH = MOVEMENT.DashSpeed * MOVEMENT.DashTime -- studs
 
-local NAMES = {
-	"Rivet",
-	"Sprocket",
-	"Gasket",
-	"Piston",
-	"Ratchet",
-	"Cog",
-	"Widget",
-	"Bolt",
-	"Flange",
-	"Dynamo",
-	"Solder",
-	"Crank",
-	"Girder",
-	"Servo",
-	"Magneto",
-	"Spanner",
-	"Anvil",
-	"Toggle",
-	"Fuse",
-	"Turbine",
+-- Dressed like people who have just made their account: a skin, a shirt and trousers in plain colours
+local SKINS = {
+	Color3.fromRGB(255, 204, 153),
+	Color3.fromRGB(234, 184, 146),
+	Color3.fromRGB(204, 142, 105),
+	Color3.fromRGB(160, 95, 53),
+	Color3.fromRGB(124, 92, 70),
+	Color3.fromRGB(86, 66, 54),
 }
-local COLOURS = {
-	Color3.fromRGB(214, 96, 77),
-	Color3.fromRGB(80, 140, 200),
-	Color3.fromRGB(104, 171, 97),
-	Color3.fromRGB(222, 178, 74),
-	Color3.fromRGB(150, 104, 190),
-	Color3.fromRGB(72, 176, 172),
-	Color3.fromRGB(226, 130, 60),
-	Color3.fromRGB(205, 98, 150),
+local SHIRTS = {
+	Color3.fromRGB(196, 40, 28),
+	Color3.fromRGB(13, 105, 172),
+	Color3.fromRGB(75, 151, 75),
+	Color3.fromRGB(245, 205, 48),
+	Color3.fromRGB(107, 50, 124),
+	Color3.fromRGB(18, 160, 160),
+	Color3.fromRGB(218, 133, 65),
+	Color3.fromRGB(232, 120, 170),
+	Color3.fromRGB(242, 243, 243),
+	Color3.fromRGB(40, 42, 48),
 }
-local METAL = Color3.fromRGB(196, 199, 208)
-local JOINT = Color3.fromRGB(74, 78, 92)
+local TROUSERS = {
+	Color3.fromRGB(27, 42, 53),
+	Color3.fromRGB(44, 66, 112),
+	Color3.fromRGB(99, 95, 98),
+	Color3.fromRGB(105, 64, 40),
+	Color3.fromRGB(40, 90, 48),
+	Color3.fromRGB(20, 20, 24),
+}
 
 type Brain = {
 	fighter: Fighter,
@@ -119,7 +115,6 @@ local brains: { [Fighter]: Brain } = {}
 local arrivedAt: { [Fighter]: number } = {}
 local rng = Random.new()
 local nextId = -1
-local nameOrder: { string } = {}
 local template: Model?
 local templateReady = false
 
@@ -477,16 +472,18 @@ function BotService.createCharacter(participant: Types.Participant): Model?
 	end
 	local model = (template :: Model):Clone()
 	model.Name = participant.name
-	local accent = COLOURS[math.abs(participant.id) % #COLOURS + 1]
+	local looks = Random.new(math.abs(participant.id)) -- the same after every respawn
+	local skin = SKINS[looks:NextInteger(1, #SKINS)]
+	local shirt = SHIRTS[looks:NextInteger(1, #SHIRTS)]
+	local trousers = TROUSERS[looks:NextInteger(1, #TROUSERS)]
+	local longSleeves = looks:NextNumber() < 0.4
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
 			local name = part.Name
-			part.Color = if name == "UpperTorso"
-					or name:find("Hand")
-					or name:find("Foot")
-				then accent
-				elseif name == "LowerTorso" or name:find("UpperLeg") then JOINT
-				else METAL
+			part.Color = if name == "UpperTorso" or (longSleeves and name:find("Arm"))
+				then shirt
+				elseif name == "LowerTorso" or name:find("Leg") or name:find("Foot") then trousers
+				else skin
 		end
 	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -501,15 +498,11 @@ end
 
 -- A bot with a free negative id, a name and a weapon. BotService starts thinking for it when FighterService adds it.
 function BotService.newParticipant(): Types.Participant
-	if #nameOrder == 0 then
-		nameOrder = table.clone(NAMES)
-		rng:Shuffle(nameOrder)
-	end
 	local id = nextId
 	nextId -= 1
 	return {
 		id = id,
-		name = `Bot {table.remove(nameOrder)}`,
+		name = Usernames.new(),
 		player = nil,
 		isBot = true,
 		weapon = WeaponConfig.Order[rng:NextInteger(1, #WeaponConfig.Order)],

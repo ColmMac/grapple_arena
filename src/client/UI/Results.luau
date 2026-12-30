@@ -124,7 +124,6 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 			entry.place.Text = Format.place(item.place)
 			entry.place.TextColor3 = MEDALS[item.place] or (if item.mine then Color.Text else Color.Muted)
 			entry.name.Text = item.row.name
-			entry.name.TextColor3 = if item.row.isBot then Color.Muted else Color.Text
 			local weapon = item.row.weapon or ""
 			if entry.weapon ~= weapon then
 				entry.weapon = weapon
