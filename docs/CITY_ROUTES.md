@@ -59,6 +59,10 @@ Square, first gallery (142), a roof beside it (the hotel at 148 or the Ledger at
 
 Into a street: a lantern is in sight from over nine in ten places on the ground, so you are up again in seconds. Towards the water: look back at the quay and throw. The hook finds the edge by itself, as it does with the rims of the islands. Ledges, ladders and barges are below that.
 
+## Health pads
+
+Five: Industrial Quarter under the gantry crane (153, -45), Construction Site at the foot of a crane (-123, -33), Old Town alley (-93, -147), Docks between the containers (99, 153), and the south side of the first gallery of the clock tower (0, 21, at 142), which only the hook reaches.
+
 ## Objectives
 
 - King of the hill: the square and the four plazas.

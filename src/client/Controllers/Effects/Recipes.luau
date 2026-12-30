@@ -276,6 +276,31 @@ local Recipes: { [string]: Recipe } = {
 			},
 		},
 	},
+	-- sparks that float up round whoever stands on a health pad
+	Heal = {
+		copies = 3,
+		seconds = 1.5,
+		layers = {
+			hoop(RING, 11, 0.45, true),
+			{
+				count = 22,
+				tint = true,
+				props = {
+					Texture = STAR,
+					Size = seq(0.3, 0.8, 0),
+					Transparency = seq(0, 0.1, 1),
+					Lifetime = range(0.7, 1.4),
+					Speed = range(4, 11),
+					SpreadAngle = Vector2.new(28, 28),
+					Drag = 1,
+					Acceleration = Vector3.new(0, 5, 0),
+					RotSpeed = range(-90, 90),
+					LightEmission = 1,
+					Brightness = 2,
+				},
+			},
+		},
+	},
 	Pad = { copies = 3, seconds = 0.7, layers = { hoop(RING, 11, 0.35, true), streaks(12, range(26, 58), 1, 16, range(0.2, 0.42)) } },
 	Steam = { copies = 4, seconds = 1.2, layers = { smoke(3, 0.8, 2.6, range(5, 10), 14, range(0.5, 1), rgb(236, 240, 250), 0.6) } },
 	Eruption = {

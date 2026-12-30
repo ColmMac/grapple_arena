@@ -598,6 +598,14 @@ def Spawn(r):
     return room(mix((rise, 0.7), (chime([587.3, 880, 1174.7], 0.09, 0.6, r, 0.3), 0.45, 0.2)), 0.5, 0.2)
 
 
+@sound
+def Heal(r):
+    # a warm breath in, and three notes going up
+    n = samples(0.5)
+    breath = times(svf(noise(0.5, r), glide([(0, 300), (1, 1900)], n), 1.4, "band"), swell(n, 0.45, 2))
+    return room(mix((breath, 0.45), (chime([523.25, 659.25, 1046.5], 0.07, 0.55, r, 0.25), 0.7, 0.03)), 0.5, 0.2)
+
+
 # the match
 @sound
 def CountdownTick(r):

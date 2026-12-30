@@ -312,6 +312,17 @@ function DamageService.apply(victim: Types.Fighter, hit: Hit): Outcome
 	return { dealt = dealt, blocked = blocked, parried = false, eliminated = health <= 0 }
 end
 
+-- The only way health goes up during a life. Returns how much it was.
+function DamageService.heal(fighter: Types.Fighter, amount: number): number
+	local humanoid = fighter.humanoid
+	if not fighter.alive or humanoid.Health <= 0 then
+		return 0
+	end
+	local before = humanoid.Health
+	humanoid.Health = math.min(before + math.max(amount, 0), humanoid.MaxHealth)
+	return humanoid.Health - before
+end
+
 -- Straight to eliminated: ring-outs, leaving. Credit goes to whoever hit or launched the victim recently.
 function DamageService.eliminate(victim: Types.Fighter, cause: Types.EliminationCause)
 	if cause == "RingOut" and spared and victim.player == spared and rescue then

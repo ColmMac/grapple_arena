@@ -208,6 +208,28 @@
    "height": 13
   }
  ],
+ "healthPads": [
+  {
+   "name": "Health1",
+   "position": [76.37, 100, 64.35],
+   "radius": 3.6
+  },
+  {
+   "name": "Health2",
+   "position": [-76.37, 100, -64.35],
+   "radius": 3.6
+  },
+  {
+   "name": "Health3",
+   "position": [0, 112, 146],
+   "radius": 3.6
+  },
+  {
+   "name": "Health4",
+   "position": [0, 112, -146],
+   "radius": 3.6
+  }
+ ],
  "vents": [
   {
    "name": "Vent1",

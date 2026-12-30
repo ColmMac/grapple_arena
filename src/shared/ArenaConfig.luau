@@ -15,6 +15,15 @@ ArenaConfig.Pad = {
 	Reach = 4.6, -- how far above the pad the middle of a body still counts as standing on it
 }
 
+-- Green circles that heal whoever is hurt and steps on one, and then have to recharge. Where: `healthPads` in the layouts.
+ArenaConfig.HealthPad = {
+	Heal = 25, -- of 100, at once
+	Recharge = 25, -- seconds; each pad has its own
+	Reach = 5, -- how far above it the middle of a body still counts: a low pass on the rope does, a high jump does not
+	BotsBelow = 45, -- health at which a bot goes looking for one
+	BotsWithin = 95, -- studs from which it does
+}
+
 -- Worn things that are taken off in the arena: a sword on the hip or a bag on the back hides which weapon somebody fights
 -- with. Names of Enum.AccessoryType. An empty list leaves every avatar as it is.
 ArenaConfig.HiddenAccessories = { "Back", "Waist", "Shoulder" }

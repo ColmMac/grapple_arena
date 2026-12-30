@@ -22,6 +22,7 @@ local ORDER = {
 	"GrappleController",
 	"EffectsController",
 	"ArenaController",
+	"HealthPadController",
 	"MapController",
 }
 
