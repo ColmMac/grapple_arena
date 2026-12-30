@@ -1,21 +1,362 @@
 --!strict
--- STUB. Owner: Movement and input. The functions below are the agreed interface (docs/ARCHITECTURE.md); replace the bodies, keep the signatures.
+--[[
+	Third-person camera of our own. The aim turns with the mouse at once and without smoothing; only the position is smoothed,
+	so aiming feels exact while running over bumps does not shake the picture.
+
+	Three things it can show: the own fighter, the place of an elimination for a moment, and a slow flight round the arena.
+	CameraType is Scriptable, which makes Roblox's camera scripts step aside; the walking controls keep working, because they
+	only read workspace.CurrentCamera.
+]]
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ArenaLayout = require(Shared.ArenaLayout) :: any
+local GameConfig = require(Shared.GameConfig)
+local Swing = require(Shared.Util.Swing)
+local State = require(script.Parent.Parent.State)
 
 local CameraController = {}
 
-function CameraController.init() end
+local player = Players.LocalPlayer
 
-function CameraController.start() end
+local DISTANCE = 15
+local FOCUS = Vector3.new(0, 2.1, 0) -- above the root part: roughly the head
+local SHOULDER = Vector3.new(1.7, 0.7, 0)
+local PITCH_LOW, PITCH_HIGH = math.rad(-72), math.rad(58)
+local RADIUS = 0.45 -- of the ball that is moved from the head to the camera to find walls
+local FOLLOW_FLAT, FOLLOW_UP = 24, 15 -- a second; higher sticks closer to the fighter
+local MAX_LAG = 3 -- studs the picture may fall behind a launched fighter
+local EASE_OUT = 5 -- how fast the camera moves back out after a wall
+local HIDE_NEAR = 4.5 -- the own body fades when the camera is pushed this close
+
+local MOUSE = math.rad(0.42) -- a pixel
+local TOUCH = math.rad(0.36)
+local STICK = math.rad(210) -- a second at full tilt
+local STICK_DEAD = 0.14
+
+local ORBIT_SPEED = 0.05
+local ELIMINATED_LOOK = 2.3 -- seconds
+local BASE_FOV = 74
+
+local yaw, pitch = 0, math.rad(-14)
+local position: Vector3? = nil -- smoothed root position
+local followSince = 0
+local distance = DISTANCE
+local shoulder = 1 -- share of the shoulder offset that fits next to a wall
+local stick = Vector2.zero
+local trauma = 0
+local kicks: { { degrees: number, seconds: number, at: number } } = {}
+local fov = BASE_FOV
+local fade = 0 -- transparency of the own body, as last written
+local character: Model? = nil
+
+type Look = { at: number, from: CFrame, killer: Model? }
+local look: Look? = nil
+local orbit = 0
+local orbitBlend = 0 -- 0 to 1: how far the picture has moved from where it was into the orbit
+local orbitFrom = CFrame.new()
+local mode = ""
+local calm = false -- Roblox's "reduce motion" setting: no shake, no change of the field of view
+
+local rays = RaycastParams.new()
+rays.FilterType = Enum.RaycastFilterType.Exclude
+rays.RespectCanCollide = true
+
+local function vector(list: { number }): Vector3
+	return Vector3.new(list[1], list[2], list[3])
+end
+local LOBBY_AT, LOBBY_LOOK = vector(ArenaLayout.lobbyCamera.position), vector(ArenaLayout.lobbyCamera.lookAt)
+local ORBIT_RADIUS = Vector3.new(LOBBY_AT.X - LOBBY_LOOK.X, 0, LOBBY_AT.Z - LOBBY_LOOK.Z).Magnitude
+local ORBIT_START = math.atan2(LOBBY_AT.Z - LOBBY_LOOK.Z, LOBBY_AT.X - LOBBY_LOOK.X)
+
+-- Turns the view. Radians; positive x looks right, positive y looks up. Touch and other devices call this too.
+function CameraController.turn(x: number, y: number)
+	if State.setting("InvertY") then
+		y = -y
+	end
+	yaw = (yaw - x + math.pi) % (2 * math.pi) - math.pi
+	pitch = math.clamp(pitch + y, PITCH_LOW, PITCH_HIGH)
+end
+
+-- A finger moved this many pixels
+function CameraController.drag(dx: number, dy: number)
+	local k = TOUCH * State.setting("TouchSensitivity")
+	CameraController.turn(dx * k, -dy * k * 0.8)
+end
 
 -- yaw, pitch
 function CameraController.aim(): (number, number)
-	return 0, 0
+	return yaw, pitch
 end
 
 -- 0 to 1
-function CameraController.shake(strength: number) end
+function CameraController.shake(strength: number)
+	if calm then
+		return
+	end
+	trauma = math.min(trauma + math.clamp(strength, 0, 1), 1)
+end
 
 -- A short change of field of view
-function CameraController.kick(degrees: number, seconds: number) end
+function CameraController.kick(degrees: number, seconds: number)
+	if calm then
+		return
+	end
+	if #kicks >= 6 then
+		table.remove(kicks, 1)
+	end
+	table.insert(kicks, { degrees = degrees, seconds = math.max(seconds, 0.05), at = os.clock() })
+end
+
+-- Is the mouse held in the middle right now?
+function CameraController.locked(): boolean
+	return State.get("Fighting") == true and not State.get("MenuOpen") and State.get("Device") ~= "Touch"
+end
+
+local function setBodyFade(amount: number)
+	amount = math.round(amount * 20) / 20
+	local own = character
+	if amount == fade or not own then
+		return
+	end
+	fade = amount
+	for _, item in own:GetDescendants() do
+		if item:IsA("BasePart") or item:IsA("Decal") then
+			(item :: any).LocalTransparencyModifier = amount
+		end
+	end
+end
+
+local function rootOf(model: Model?): BasePart?
+	return if model then model:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+end
+
+-- How far a ball can travel before it touches something solid
+local function clear(from: Vector3, way: Vector3): number
+	local length = way.Magnitude
+	if length < 0.01 then
+		return length
+	end
+	local hit = workspace:Spherecast(from, RADIUS, way, rays)
+	return if hit then hit.Distance else length
+end
+
+local function noise(seed: number, now: number): number
+	return math.noise(seed, now * 14) * 2
+end
+
+-- Shake and field of view are added at the end and never change the aim
+local function finish(camera: Camera, view: CFrame, dt: number, wideness: number)
+	local now = os.clock()
+	local amount = trauma * trauma * State.setting("CameraShake")
+	trauma = math.max(trauma - dt * 1.9, 0)
+	if amount > 0.001 then
+		view *= CFrame.new(noise(1, now) * amount * 0.45, noise(2, now) * amount * 0.45, 0) * CFrame.Angles(
+			noise(3, now) * amount * 0.045,
+			noise(4, now) * amount * 0.045,
+			noise(5, now) * amount * 0.07
+		)
+	end
+	local base = State.setting("FieldOfView") + wideness
+	fov += (base - fov) * (1 - math.exp(-7 * dt))
+	local extra = 0
+	for i = #kicks, 1, -1 do
+		local kick = kicks[i]
+		local k = (now - kick.at) / kick.seconds
+		if k >= 1 then
+			table.remove(kicks, i)
+		else
+			extra += kick.degrees * (1 - k) * (1 - k)
+		end
+	end
+	camera.FieldOfView = math.clamp(fov + extra, 40, 110)
+	camera.CFrame = view
+	camera.Focus = view * CFrame.new(0, 0, -distance)
+end
+
+local function follow(camera: Camera, root: BasePart, dt: number)
+	local there = root.Position
+	local velocity = root.AssemblyLinearVelocity
+	local at = position
+	if not at or (there - at).Magnitude > 40 then
+		at = there -- spawned or moved by the server: no flight across the arena
+		if os.clock() - followSince < 1.5 then
+			-- the place of a spawn can arrive after the character itself
+			yaw = Swing.yawOf(root.CFrame.LookVector)
+		end
+	else
+		local gap = there - at
+		local flat = 1 - math.exp(-FOLLOW_FLAT * dt)
+		local up = 1 - math.exp(-FOLLOW_UP * dt)
+		at += Vector3.new(gap.X * flat, gap.Y * up, gap.Z * flat)
+		local lag = there - at
+		if lag.Magnitude > MAX_LAG then
+			at = there - lag.Unit * MAX_LAG
+		end
+	end
+	position = at
+
+	-- The ball starts inside the fighter's own room, which is free by definition, and first moves sideways, then back.
+	local turn = CFrame.fromOrientation(pitch, yaw, 0)
+	local head = at + FOCUS
+	local side = turn:VectorToWorldSpace(SHOULDER)
+	local free = clear(head, side) / side.Magnitude
+	shoulder = if free < shoulder then free else shoulder + (free - shoulder) * (1 - math.exp(-EASE_OUT * dt))
+	local pivot = head + side * shoulder
+	local back = turn.LookVector * -DISTANCE
+	local room = clear(pivot, back)
+	distance = if room < distance then room else distance + (room - distance) * (1 - math.exp(-EASE_OUT * dt))
+	setBodyFade(math.clamp((HIDE_NEAR - distance) / (HIDE_NEAR - 2), 0, 1))
+
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	local walk, sprint = GameConfig.Movement.Walk, GameConfig.Movement.Sprint
+	local wide = 5 * math.clamp((speed - walk) / (sprint - walk), 0, 1) + 11 * math.clamp((velocity.Magnitude - 40) / 60, 0, 1)
+	finish(camera, turn + pivot + turn.LookVector * -distance, dt, if calm then 0 else wide)
+end
+
+local function lookAtKiller(camera: Camera, eliminated: Look, dt: number)
+	local k = os.clock() - eliminated.at
+	local killer = rootOf(eliminated.killer)
+	local target = if killer and killer.Parent then killer.Position + FOCUS else LOBBY_LOOK
+	-- back off a little and turn towards whoever did it
+	local from = eliminated.from
+	local away = from.Position + Vector3.new(0, 5 * math.min(k, 1.5), 0)
+	local wanted = CFrame.lookAt(away, target)
+	local turned = camera.CFrame.Rotation:Lerp(wanted.Rotation, 1 - math.exp(-4 * dt))
+	finish(camera, turned + camera.CFrame.Position:Lerp(away, 1 - math.exp(-4 * dt)), dt, -6)
+end
+
+local function circle(camera: Camera, dt: number)
+	orbit += dt * ORBIT_SPEED
+	orbitBlend = math.min(orbitBlend + dt / 1.6, 1)
+	local angle = ORBIT_START + orbit
+	local at = Vector3.new(
+		LOBBY_LOOK.X + math.cos(angle) * ORBIT_RADIUS,
+		LOBBY_AT.Y + math.sin(orbit * 1.7) * 8,
+		LOBBY_LOOK.Z + math.sin(angle) * ORBIT_RADIUS
+	)
+	local view = CFrame.lookAt(at, LOBBY_LOOK)
+	if orbitBlend < 1 then
+		view = orbitFrom:Lerp(view, Swing.ease(orbitBlend))
+	end
+	finish(camera, view, dt, 0)
+end
+
+local function readDevices(dt: number)
+	local lock = CameraController.locked()
+	UserInputService.MouseBehavior = if lock then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = not lock
+	if not lock then
+		return
+	end
+	local delta = UserInputService:GetMouseDelta()
+	if delta.X ~= 0 or delta.Y ~= 0 then
+		local k = MOUSE * State.setting("Sensitivity")
+		CameraController.turn(delta.X * k, -delta.Y * k * 0.85)
+	end
+	local tilt = stick.Magnitude
+	if tilt > STICK_DEAD then
+		-- gentle near the middle, fast at the edge
+		local strength = ((math.min(tilt, 1) - STICK_DEAD) / (1 - STICK_DEAD)) ^ 1.7
+		local way = stick / tilt * strength * STICK * State.setting("Sensitivity") * dt
+		CameraController.turn(way.X, way.Y * 0.7)
+	end
+end
+
+local function update(dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	-- Roblox puts it back to Custom whenever a character is made
+	if camera.CameraType ~= Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	readDevices(dt)
+
+	local root = rootOf(character)
+	local fighting = State.get("Fighting") == true and root ~= nil
+	local eliminated = look
+	if eliminated and (fighting or os.clock() - eliminated.at > ELIMINATED_LOOK) then
+		look, eliminated = nil, nil
+	end
+	local now = if fighting then "Follow" elseif eliminated then "Look" else "Orbit"
+	if now ~= mode then
+		if now == "Follow" and root then
+			-- start behind the fighter, facing where it was put down to face
+			yaw, pitch = Swing.yawOf(root.CFrame.LookVector), math.rad(-14)
+			position, distance, shoulder = nil, DISTANCE * 0.6, 1
+			followSince = os.clock()
+		elseif now == "Orbit" then
+			orbitBlend = if mode == "" then 1 else 0
+			orbitFrom = camera.CFrame
+		end
+		mode = now
+	end
+	if now == "Follow" and root then
+		follow(camera, root, dt)
+	elseif eliminated then
+		lookAtKiller(camera, eliminated, dt)
+	else
+		circle(camera, dt)
+	end
+end
+
+local function setCharacter(model: Model?)
+	character, fade = model, 0
+end
+
+function CameraController.init()
+	player.CharacterAdded:Connect(setCharacter)
+	player.CharacterRemoving:Connect(function(model)
+		if character == model then
+			setCharacter(nil)
+		end
+	end)
+	setCharacter(player.Character)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Thumbstick2 then
+			stick = Vector2.new(input.Position.X, input.Position.Y)
+		end
+	end)
+	UserInputService.GamepadDisconnected:Connect(function()
+		stick = Vector2.zero
+	end)
+
+	State.CombatFx:Connect(function(fx: any)
+		if fx.k ~= "Elim" or fx.victim ~= player.UserId then
+			return
+		end
+		local killer: Model? = nil
+		local fighters = workspace:FindFirstChild("Fighters")
+		if fx.killer and fx.killer ~= fx.victim and fighters then
+			for _, model in fighters:GetChildren() do
+				if model:IsA("Model") and model:GetAttribute("FighterId") == fx.killer then
+					killer = model
+				end
+			end
+		end
+		local camera = workspace.CurrentCamera
+		look = {
+			at = os.clock(),
+			from = if camera then camera.CFrame else CFrame.new(LOBBY_AT),
+			killer = killer,
+		}
+	end)
+end
+
+function CameraController.start()
+	task.spawn(function()
+		-- fighters never block the view, whoever stands behind the player
+		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters") }
+	end)
+	calm = GuiService.ReducedMotionEnabled
+	RunService:BindToRenderStep("ArenaCamera", Enum.RenderPriority.Camera.Value, update)
+end
 
 return CameraController
