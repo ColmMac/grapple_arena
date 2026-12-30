@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The display during a match: clock, place and score on top, a short table, health and guard, special and dash.
+	The display during a match: clock, place and score on top, a short table, health and guard, special, dash and grapple.
 	Built when a match begins, gone when it ends. Everything reacts to changes; the one loop here only moves what is running
 	(clock, cooldowns) and rests otherwise.
 ]]
@@ -392,7 +392,8 @@ local function buildDials(frame: Frame, zone: Layout.Rect, compact: boolean, mai
 	local side = if compact then 42 else 70
 	local special =
 		Kit.dial(box, side, "Special:Greatsword", Color.Gold, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
-	local dash = Kit.dial(box, side, "Dash", Color.Cream, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1) })
+	local dash = Kit.dial(box, side, "Dash", Color.Cream, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1) })
+	local hook = Kit.dial(box, side, "Grapple", Color.Cream, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1) })
 	local function showWeapon()
 		local def = Parts.weapon(Own.weapon)
 		if def then
@@ -422,6 +423,7 @@ local function buildDials(frame: Frame, zone: Layout.Rect, compact: boolean, mai
 		table.clear(running)
 		read(cooldowns, "Special", special)
 		read(cooldowns, "Dash", dash)
+		read(cooldowns, "Grapple", hook)
 	end))
 	return function()
 		if #running == 0 then

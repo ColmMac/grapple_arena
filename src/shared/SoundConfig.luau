@@ -78,6 +78,7 @@ add("Shockwave", "Effects", 1, { vary = 0.04, fallback = BOOM, fallbackSpeed = 0
 
 -- Moving -------------------------------------------------------------------------------------------------------------------
 add("Dash", "Effects", 0.5, { vary = 0.06, fallback = JUMP, fallbackSpeed = 1.3 })
+add("Grapple", "Effects", 0.6, { vary = 0.05, fallback = JUMP, fallbackSpeed = 1.9 })
 add("Jump", "Effects", 0.3, { vary = 0.08, fallback = JUMP, fallbackSpeed = 1 })
 add("Land", "Effects", 0.35, { vary = 0.1, fallback = THUD, fallbackSpeed = 1.1 })
 add("HardLand", "Effects", 0.8, { vary = 0.06, fallback = THUD, fallbackSpeed = 0.55, fallbackVolume = 1.4 })

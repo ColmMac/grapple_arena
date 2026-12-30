@@ -157,6 +157,15 @@ local function everything(i: number)
 	show({ k = "GuardBreak", id = g.id, pos = p })
 	show({ k = "Dash", id = f.id, dir = V(0, 0, 1), t0 = Engine.serverTime() })
 	show({ k = "Dash", id = f.id, dir = V(0, 0, 0), t0 = Engine.serverTime() })
+	show({
+		k = "Grapple",
+		id = f.id,
+		part = Workspace.Arena:FindFirstChildWhichIsA("BasePart", true),
+		at = V(0, 1, 0),
+		t0 = Engine.serverTime(),
+	})
+	show({ k = "Grapple", id = g.id, part = nil, at = V(0, 0, 0), t0 = Engine.serverTime() }) -- this client does not have the part
+	show({ k = "GrappleEnd", id = g.id })
 	show({ k = "Shock", id = f.id, weapon = f.weapon, pos = p - V(0, 3, 0), radius = 19 })
 	show({ k = "Cancel", id = g.id })
 	show({ k = "Spawn", id = f.id, pos = p })
@@ -354,7 +363,7 @@ if part == "limits" then
 			check(`{name}: at most {cap}`, (n or 0) <= cap, n)
 		end
 		check("voices are limited", voices <= 24, voices)
-		Engine.run(4)
+		Engine.run(5) -- a rope whose end nobody reported is taken down after 4.5 seconds
 		local busy = ann:with(function()
 			local n = 0
 			for _, d in localEffects():GetDescendants() do

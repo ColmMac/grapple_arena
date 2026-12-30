@@ -8,6 +8,7 @@ State of 30 December 2026. The game is complete enough to play from the menu to 
 |---|---|
 | Combat | Four weapons with light, heavy, charged and special attacks in any direction. Block, parry, guard break, dash. The server decides every hit; your own swing shows at once |
 | Movement | Keyboard, gamepad and touch, sprint, dash, own camera with shake and wall handling, checks against speed and teleport cheats |
+| Grapple hook | Rope swing for every player on E, LB or a touch button; draws you back up to an edge you fell from. Checked by the server |
 | Animation | Worked out from the weapon numbers in code: wind-ups, swings, flight, hit reactions, tumbling bodies. No uploaded animations |
 | Arena | Central platform with a core that can collapse, four islands, four high platforms, breakable bridges, moving platforms, launch pads, steam vents, five events |
 | Match | Joining, weapon choice, countdown, 5 minutes, results, next match. Late joiners, leaving, bots for empty places |
@@ -15,7 +16,7 @@ State of 30 December 2026. The game is complete enough to play from the menu to 
 | Progression | Shards, weapon mastery, daily challenges, skins, trails, elimination effects, titles, badges. Saving with locks, retries and versions |
 | Selling cosmetics | Prepared and switched off, no ids invented |
 | Interface | Menu, weapon choice with 3D models, HUD, kill feed, scoreboard, results, cosmetics, statistics, settings, touch layout editor |
-| Effects and sound | Trails, sparks, shock rings, dust, eliminations, weather for events. 59 original sounds, not uploaded yet |
+| Effects and sound | Trails, sparks, shock rings, dust, eliminations, weather for events. 60 original sounds, not uploaded yet |
 | Models | Four weapons and the arena, made in Blender by scripts |
 
 ## Where things are
@@ -33,11 +34,12 @@ Folders, commands and controls: [README](../README.md). How the parts work toget
 - 59 frames a second on this computer, 82,000 triangles in view.
 - Weapons and arena from Blender load. The fighting poses were looked at from the side and from behind.
 
-**By automated tests without Studio:** all 56 checks pass on this version. They cover the rules, whole matches, hostile clients, saving, leaks, and every screen at seven sizes. They run on an imitation of the engine, so they prove nothing about how it looks, sounds or feels.
+**By automated tests without Studio:** all 58 checks pass on this version. They cover the rules, whole matches, hostile clients, saving, leaks, and every screen at seven sizes. They run on an imitation of the engine, so they prove nothing about how it looks, sounds or feels.
 
 ## What has not been checked
 
 - The final merged version in Studio. Its parts were seen in earlier builds, the last merge only by automated tests.
+- The grapple hook in Studio: how the swing feels, how the rope and the hanging pose look, whether 6 seconds of cooldown is right.
 - Effects and sounds with your own eyes and ears.
 - Four of the five events in Studio, among them the collapse of the middle.
 - Whether a launch pad always lands a stunned fighter safely. In one simulated case it did not.
@@ -51,6 +53,7 @@ Folders, commands and controls: [README](../README.md). How the parts work toget
 
 - **Original sounds are silent until uploaded.** Sounds that come with Roblox stand in. Both pieces of music, the charge hum and the victory and defeat fanfares have no stand-in.
 - **Models are made when the server starts.** A published game needs "Allow Mesh / Image APIs", or it shows plain shapes.
+- **Bots do not use the grapple hook.** In a match against bots only people can save themselves with it.
 - **One arena.** ADDING_CONTENT.md describes the way to a second.
 - **Emotes and victory poses** are planned in `MonetizationConfig` but do not exist and cannot be sold.
 - **Cheats that aim for the player** cannot be recognised. Speed is limited, not perfectly: a cheater can still be somewhat faster than allowed.
@@ -66,4 +69,4 @@ Folders, commands and controls: [README](../README.md). How the parts work toget
 
 ## Repository
 
-https://github.com/ColmMac/grapple_arena. `main` holds everything. The branches `feature/combat`, `feature/movement`, `feature/assets`, `feature/ui`, `feature/game-systems` and `feature/qa` are merged and kept for their history.
+https://github.com/ColmMac/grapple_arena. `main` holds everything. The branches `feature/combat`, `feature/movement`, `feature/assets`, `feature/ui`, `feature/game-systems`, `feature/qa` and `feature/grapple` are merged and kept for their history.

@@ -101,6 +101,30 @@ GameConfig.Movement = {
 	StrikesBeforeCorrection = 4,
 }
 
+-- The hook every fighter carries: hold to swing on its rope, let go to fly
+GameConfig.Grapple = {
+	Range = 55, -- studs from the fighter to the hook
+	MinRange = 5,
+	MaxTime = 3, -- seconds on one rope
+	Cooldown = 6, -- from the end of the rope. Short enough to be used, too long to be saved by it every time.
+	MinLength = 3.5,
+	Reel = 28, -- studs per second the rope is drawn in for somebody who only dangles
+	ReelSwinging = 8, -- and for somebody who swings
+	ReelSlowFrom = 14, -- speeds between which the one becomes the other
+	ReelSlowTo = 38,
+	SwingAbove = 3, -- the hook must be this far above the last ground to swing on it; lower down the rope draws the fighter up
+	ClimbSpeed = 46,
+	ClimbOver = 14, -- flat speed onto the ledge at the end of that
+	Push = 60, -- studs per second squared the keys add along the swing
+	PushSpeed = 55, -- up to this speed
+	MaxSpeed = 78,
+	Strength = 450, -- studs per second squared the rope can hold
+	StartHop = 34, -- upward speed of somebody who throws the hook while standing
+	Hop = 24, -- upward speed gained by letting go
+	LeastHop = 58, -- and at least this much altogether, enough to get onto the ledge the hook is in
+	HopAfter = 0.5, -- seconds on the rope until letting go gives all of that
+}
+
 GameConfig.Net = {
 	MaxRewind = 0.22, -- seconds a hit may look into the past to match what the attacker saw
 	MaxWindupCredit = 0.1, -- wind-up already served on the attacker's screen

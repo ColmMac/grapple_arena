@@ -734,6 +734,32 @@ function Poses.dash(weapon: string, dir: Vector3, k: number, body: Body)
 	free(body)
 end
 
+-- Hanging on a rope by the left hand. to: towards the hook, length 1; velocity: both in the body's own space
+function Poses.swing(weapon: string, to: Vector3, velocity: Vector3, time: number, body: Body)
+	local style = Poses.style(weapon)
+	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+	local speed = flat.Magnitude
+	local drag = if speed > 1 then flat * (-math.min(speed / 45, 1) / speed) else Vector3.zero
+	body.spin = 0
+	body.rootPos = Vector3.zero
+	-- the body hangs in line with the rope
+	body.rootPitch, body.rootYaw, body.rootRoll = to.Z * 0.65, 0.15, -to.X * 0.65
+	body.waistPitch, body.waistYaw, body.waistRoll = 0.12, 0.2, 0
+	body.neckPitch, body.neckYaw, body.neckRoll = -to.Z * 0.35, -0.3, to.X * 0.3
+	body.main = attach(body, style.run.main)
+	local shoulder = attach(body, CFrame.new(-0.97, 0.6, 0)).Position
+	local hand = inFront(body, shoulder + to * 1.4, 0.35)
+	body.left = 0
+	body.leftHand = hand
+	body.off = handle(hand, (to * 0.3 + AHEAD).Unit, Vector3.yAxis) -- a second weapon stays in the hand that holds the rope
+	-- legs trail behind the swing, one knee drawn up
+	local kick = 0.08 * math.sin(time * 5)
+	body.rightFoot = drag * 1.1 + Vector3.new(0.1, 0.35 + kick, 0.1)
+	body.leftFoot = drag * 0.7 + Vector3.new(-0.1, 0.95 - kick, -0.35)
+	body.rightToe, body.leftToe, body.knees = -0.55, -0.4, 0
+	free(body)
+end
+
 function Poses.stun(weapon: string, time: number, body: Body)
 	local style = Poses.style(weapon)
 	local sway = math.sin(time * 3.1)

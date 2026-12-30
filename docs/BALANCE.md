@@ -72,6 +72,20 @@ What the numbers in `src/shared/WeaponConfig.luau` lead to. The tables are print
 | Battle Axe | Executioner | 38 / 54 / 73 | 35 / 51 / 68 | always | always | under 67 health |
 | Battle Axe | Executioner, ring | 16 / 23 / 31 | 14 / 20 / 28 | always | under 40 health | never |
 
+## The grapple hook
+
+It must be useful without making ring-outs meaningless. What holds it back, all in `GameConfig.Grapple`:
+
+| Number | Value | Change it if |
+|---|---|---|
+| `Cooldown` | 6 s, from the end of the rope | people save themselves every time (raise it) or forget it exists (lower it) |
+| `Range` | 55 studs | strong launches no longer count (lower it) |
+| `MaxTime` | 3 s | people hang about out of reach (lower it) |
+| `ClimbSpeed` | 46 studs/s | being drawn up is too safe (lower it: it takes longer, and somebody can hit you) |
+| `LeastHop` | 58 studs/s | below about 52 a fighter no longer clears the ledge the hook is in |
+
+A stunned fighter cannot throw it, and any stun cuts the rope. In the tests a fall from close by takes 0.3 s to undo, a deep one 1.1 s.
+
 ## How the launches are worked out
 
 - Gravity 130. A sideways swing at somebody straight ahead; slams come down and lose 45% of their own lift; rings at full strength (60% at the rim). No momentum bonus (up to 18% more), no Double Impact event (x1.6).

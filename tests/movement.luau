@@ -258,6 +258,9 @@ do
 			local flat = Vector3.new(math.cos(way), 0, math.sin(way))
 			Poses.dash(weapon, flat, i / 60, body)
 			sound("dash", weapon)
+			local to = Vector3.new(math.cos(way), math.sin(i * 0.3), math.sin(way)).Unit
+			Poses.swing(weapon, to, flat * i, i * 0.1, body)
+			sound("swing", weapon)
 			Poses.stun(weapon, i * 0.1, body)
 			sound("stun", weapon)
 			Poses.launched(flat * i * 2 + Vector3.new(0, 30 - i, 0), i / 60, i * 0.1, body)

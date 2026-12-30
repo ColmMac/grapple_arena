@@ -470,7 +470,12 @@ local function playThrough(size, touch)
 
 	-- busy: many hits, eliminations and notices at once
 	me:SetAttribute("Protected", false)
-	State.set("Cooldowns", { Special = { start = E.env.os.clock(), length = 11 }, Dash = { start = E.env.os.clock(), length = 1.8 } })
+	State.set("Cooldowns", {
+		Special = { start = E.env.os.clock(), length = 11 },
+		Dash = { start = E.env.os.clock(), length = 1.8 },
+		Grapple = { start = E.env.os.clock(), length = 6 },
+	})
+	State.set("Hook", true)
 	local function storm()
 		for i = 1, 40 do
 			local mine = i % 3 == 0
@@ -827,12 +832,12 @@ local function detailed()
 			jumps += 1
 		end)
 		local finger = E.touch(x, y)
-		finger.move(x - 90, y - 10)
+		finger.move(x - 200, y - 30) -- past the button for the hook, where there is room
 		finger.lift()
 		listening:Disconnect()
 		equal(jumps, 0, "a button that is moved does nothing else")
 		check(State.setting("TouchLayout").Jump ~= nil, "its new place is kept")
-		check(math.abs(E.rect(jump).x - (at.x - 90)) < 2, "it stays where it was put")
+		check(math.abs(E.rect(jump).x - (at.x - 200)) < 2, "it stays where it was put")
 		E.press(find("Reset"))
 		equal(next(State.setting("TouchLayout")), nil, "Reset forgets the places")
 		check(math.abs(E.rect(jump).x - at.x) < 1, "and puts the button back")

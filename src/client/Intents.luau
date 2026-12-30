@@ -13,6 +13,7 @@ return {
 	Special = Signal.new(), -- (angle)
 	Block = Signal.new(), -- (down: boolean)
 	Dash = Signal.new(), -- (direction in the world: Vector3, flat, or zero for "forward")
+	Grapple = Signal.new(), -- (down: boolean): throw the hook, let go of the rope
 	Jump = Signal.new(), -- ()
 	Inspect = Signal.new(), -- ()
 	Scoreboard = Signal.new(), -- (show: boolean)

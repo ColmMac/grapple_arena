@@ -230,6 +230,11 @@ local Recipes: { [string]: Recipe } = {
 	},
 	-- moving
 	DashLines = { copies = 5, seconds = 0.4, layers = { streaks(8, range(12, 34), 0.8, 24, range(0.14, 0.26)) } },
+	Hook = {
+		copies = 4,
+		seconds = 0.6,
+		layers = { streaks(7, range(8, 22), 0.5, 70, range(0.12, 0.26)), smoke(3, 0.6, 2, range(2, 5), 60, range(0.25, 0.5), DUST, 0.5) },
+	},
 	Blink = {
 		copies = 3,
 		seconds = 0.5,

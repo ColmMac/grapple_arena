@@ -4,14 +4,14 @@
 	All positions are centres in pixels inside the safe area (no notch, no rounded corners); the caller passes its size.
 
 	The attack button sits in the corner under the thumb. The rest lies on a ring around it, close enough to roll onto,
-	with the special further out where it is not hit by accident.
+	with the special and the grapple hook further out where they are not hit by accident.
 ]]
 local TouchLayout = {}
 
 export type Spot = { x: number, y: number, size: number }
 export type Layout = { width: number, height: number, unit: number, buttons: { [string]: Spot }, stick: Spot, stickArea: number }
 
-TouchLayout.ORDER = { "Attack", "Jump", "Dash", "Heavy", "Block", "Special" }
+TouchLayout.ORDER = { "Attack", "Jump", "Dash", "Heavy", "Block", "Special", "Grapple" }
 
 local MARGIN = 10
 local SMALL = 0.62 -- size of the other buttons, compared with the attack button
@@ -22,8 +22,9 @@ local PLACES: { [string]: { angle: number, distance: number } } = {
 	Heavy = { angle = 117.3, distance = RING },
 	Block = { angle = 82, distance = RING },
 	Special = { angle = 135, distance = FAR },
+	Grapple = { angle = 170.4, distance = FAR },
 }
-local SPREAD = 2.2 -- how many units the whole group takes, both ways
+local WIDE, HIGH = 2.62, 2.2 -- how many units the whole group takes
 
 local function keepInside(spot: Spot, width: number, height: number)
 	local half = spot.size / 2 + 2
@@ -36,7 +37,7 @@ function TouchLayout.compute(width: number, height: number, scale: number, custo
 	-- at the smallest setting the small buttons are still wide enough for a thumb
 	local wanted = math.max(math.clamp(height * 0.25, 72, 126) * math.clamp(scale, 0.6, 1.6), 64)
 	-- never more than the right half of the screen, nor so tall that it reaches the top
-	local unit = math.min(wanted, (width * 0.5 - MARGIN) / SPREAD, (height * 0.92 - MARGIN) / SPREAD)
+	local unit = math.min(wanted, (width * 0.5 - MARGIN) / WIDE, (height * 0.92 - MARGIN) / HIGH)
 	local centreX, centreY = width - MARGIN - unit * 0.56, height - MARGIN - unit * 0.56
 	local buttons: { [string]: Spot } = { Attack = { x = centreX, y = centreY, size = unit } }
 	for name, place in PLACES do
