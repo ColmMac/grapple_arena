@@ -39,9 +39,8 @@ ModeConfig.Flag = {
 	Reach = 7, -- studs at which a flag is taken or brought back
 	Capture = 9, -- and at which one is brought home
 	ReturnAfter = 15, -- seconds on the ground
-	StandOff = 20, -- seconds with both flags away after which one can be brought home without the own flag there
 	Again = 1.5, -- seconds before whoever dropped it can take it again
-	CarrierSpeed = 68, -- studs per second on the rope; compare GameConfig.Grapple.MaxSpeed
+	CarrierSpeed = 78, -- studs per second on the rope; compare GameConfig.Grapple.MaxSpeed
 	CapturePoints = 200,
 	ReturnPoints = 50,
 }

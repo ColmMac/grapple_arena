@@ -152,7 +152,7 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 			if not own or not theirs then
 				return ""
 			elseif theirs.state == "Carried" then
-				return if own.state == "Home" then "Your team has their flag" else "Get your flag back to score"
+				return if own.state == "Carried" then "Both flags are taken" else "Your team has their flag"
 			elseif own.state == "Carried" then
 				return `{own.carrier or "Somebody"} has your flag`
 			elseif own.state == "Dropped" then

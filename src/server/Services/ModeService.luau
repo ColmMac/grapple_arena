@@ -56,8 +56,6 @@ local hillOwner: number? = nil
 local contested = false
 local held = 0 -- seconds towards the next point
 local ring: Part? = nil
-local standOffSince: number? = nil -- both flags are being carried
-local standOff = false -- and have been for long enough
 local hillLabel: TextLabel? = nil
 
 local function now(): number
@@ -243,21 +241,6 @@ function ModeService.carrier(fighter: Types.Fighter): boolean
 	return false
 end
 
--- Both carriers at home, each waiting for their own flag: that could last for ever
-local function stepStandOff(time: number)
-	if flags[1].state ~= "Carried" or flags[2].state ~= "Carried" then
-		standOffSince, standOff = nil, false
-		return
-	end
-	local since = standOffSince or time
-	standOffSince = since
-	if not standOff and time - since >= FLAG.StandOff then
-		standOff = true
-		local notice: Types.Notice = { text = "Stand-off", style = "Event", detail = "Bring the flag home, yours can wait" }
-		announce(1, notice, notice)
-	end
-end
-
 local function stepFlag(flag: Flag, time: number)
 	local carrier = flag.carrier
 	if carrier then
@@ -267,7 +250,7 @@ local function stepFlag(flag: Flag, time: number)
 		end
 		flag.at = carrier.root.Position
 		local own = flags[carrier.team or 0]
-		if own and (own.state == "Home" or standOff) and near(carrier, own.home, FLAG.Capture) then
+		if own and near(carrier, own.home, FLAG.Capture) then
 			local team = own.team
 			sendHome(flag)
 			ScoreService.award(carrier.id, FLAG.CapturePoints)
@@ -385,7 +368,7 @@ function ModeService.goal(fighter: Types.Fighter): (Vector3?, boolean)
 		elseif own.state == "Dropped" and flat(own.at - fighter.root.Position).Magnitude < 70 then
 			return own.at, true
 		elseif own.state == "Carried" then
-			return nil, false -- after whoever has it, see `quarry`: with both flags away nobody can score
+			return nil, false -- after whoever has it, see `quarry`
 		elseif fighter.id % 3 == 0 then
 			return if own.state == "Home" then own.home else nil, false -- one in three stays at home
 		elseif theirs.state ~= "Carried" then
@@ -429,7 +412,6 @@ function ModeService.clear()
 		release(flag)
 	end
 	table.clear(flags)
-	standOffSince, standOff = nil, false
 	ring, hillLabel = nil, nil
 	if folder then
 		folder:Destroy()
@@ -519,9 +501,6 @@ function ModeService.start()
 		local time = now()
 		if mode.id == "KOTH" then
 			stepHill(time, dt)
-		end
-		if mode.id == "CTF" then
-			stepStandOff(time)
 		end
 		for _, flag in flags do
 			stepFlag(flag, time)
