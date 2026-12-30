@@ -3,9 +3,10 @@
 	What this server is for: the big arena ("Main"), duels ("Duel"), or the first game of one new player ("Tutorial", in the big
 	arena). The attribute `Kind` of Workspace says so. It never changes while a server runs, so everything can read the layout and
 	the rules once, at the start. "Pending", for a moment: the server is still finding out.
-	For duels `TeamSize` (1, 2 or 3) says how many fight on each side.
+	For duels `TeamSize` (1, 2 or 3) says how many fight on each side. For the main game `Map` says where (MapConfig).
 ]]
 local Workspace = game:GetService("Workspace")
+local MapConfig = require(script.Parent.MapConfig)
 
 local Place = {}
 
@@ -15,6 +16,13 @@ end
 
 function Place.isTutorial(): boolean
 	return Workspace:GetAttribute("Kind") == "Tutorial"
+end
+
+-- The map of this server. Duels and the tutorial are always at home on the islands.
+function Place.map(): MapConfig.Map
+	local id = Workspace:GetAttribute("Map")
+	local found = if typeof(id) == "string" then MapConfig.Maps[id] else nil
+	return if found and Workspace:GetAttribute("Kind") == "Main" then found else MapConfig.Maps.Islands
 end
 
 function Place.teamSize(): number

@@ -20,6 +20,7 @@ local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
 local Layout = require(Shared.ArenaLayout) :: any
 local Net = require(Shared.Net)
+local Place = require(Shared.Place)
 local Types = require(Shared.Types)
 
 local ArenaFallback = require(script.Parent.Parent.ArenaFallback)
@@ -269,7 +270,7 @@ function ArenaService.startEvent(id: string): boolean
 		return false
 	end
 	for _, def in ArenaConfig.Events.List do
-		if def.id == id and behaviours[id] then
+		if def.id == id and behaviours[id] and not (Place.map().without or {})[id] then
 			local startsAt = now() + def.warning
 			local warn = behaviours[id].warn
 			local direction = if warn then warn(def, startsAt, startsAt + def.duration) else nil
@@ -331,8 +332,9 @@ local function stepEvents(time: number)
 	elseif running and nextEventAt and time >= nextEventAt and ArenaConfig.Events.Enabled then
 		local left = if endsAt then endsAt - time else math.huge
 		local open = {}
+		local without: { [string]: boolean } = Place.map().without or {}
 		for _, each in ArenaConfig.Events.List do
-			if each.id ~= forbidden then
+			if each.id ~= forbidden and not without[each.id] then
 				table.insert(open, each)
 			end
 		end
@@ -702,7 +704,7 @@ function ArenaService.init()
 		byName[place.name] = pieceOf(arena.High[place.name])
 		table.insert(highs, byName[place.name])
 	end
-	for i = 1, 8 do
+	for i = 1, if Layout.centre.core then 8 else 0 do
 		table.insert(core, pieceOf(arena.Core[`Core{i}`]))
 	end
 	for _, source in sources do

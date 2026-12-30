@@ -31,6 +31,11 @@
           "optional": "assets/roblox/DuelArena.rbxm"
         }
       },
+      "CityArena": {
+        "$path": {
+          "optional": "assets/roblox/CityArena.rbxm"
+        }
+      },
       "FlagIslands": {
         "$path": {
           "optional": "assets/roblox/FlagIslands.rbxm"
@@ -78,6 +83,9 @@
         "Attributes": {
           "Kind": {
             "String": "Main"
+          },
+          "Map": {
+            "String": "Random"
           }
         }
       },

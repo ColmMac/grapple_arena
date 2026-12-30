@@ -24,6 +24,7 @@ local HitboxService = require(script.Parent.HitboxService)
 local KnockbackService = require(script.Parent.KnockbackService)
 local ModeService = require(script.Parent.ModeService)
 local TutorialConfig = require(ReplicatedStorage.Shared.TutorialConfig)
+local StreetMap = require(ReplicatedStorage.Shared.Util.StreetMap)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
@@ -244,7 +245,13 @@ local function zoneAt(position: Vector3): Zone?
 end
 
 -- The small rocks round the arena. The way off them is the hook, or a long jump.
+local streets: StreetMap.Map? = if Layout.streets then StreetMap.new(Layout.streets) else nil
+local OVER_STREET = 7 -- studs above the street from which on somebody in a city stands on something
+
 local function marooned(position: Vector3): boolean
+	if streets then
+		return position.Y - CombatRules.Feet > Layout.top + OVER_STREET -- on a roof: the same way off
+	end
 	for _, perch in ArenaPlaces.list("perches") do
 		local offset = position - vector(perch.position)
 		if offset.Y > 0 and offset.Y < 6 and flat(offset).Magnitude < perch.apothem * 1.1 then
@@ -297,6 +304,15 @@ end
 -- The next point to walk to on the way from one place to another. Bridges are the only roads.
 local function waypoint(from: Vector3, to: Vector3): Vector3
 	local here, there = zoneAt(from), zoneAt(to)
+	if streets and not (here and here.kind == "High") then
+		local goal = to
+		for _, pad in if there and there.kind == "High" then pads else {} do
+			if pad.target == (there :: Zone).name then
+				goal = if flat(pad.position - from).Magnitude < flat(goal - from).Magnitude or goal == to then pad.position else goal
+			end
+		end
+		return StreetMap.toward(streets, from, goal) or goal
+	end
 	if here and here == there then
 		return to
 	end
@@ -354,6 +370,14 @@ local function waypoint(from: Vector3, to: Vector3): Vector3
 		return mouth(best, not atOuter, 5)
 	end
 	return nearestZone(from).centre
+end
+
+-- Can one walk to the other over ground they both see? On the islands: they stand on the same one.
+local function together(a: Vector3, b: Vector3): boolean
+	if not streets then
+		return zoneAt(a) == zoneAt(b)
+	end
+	return math.abs(a.Y - b.Y) < OVER_STREET and HitboxService.reaches(a, b) and HitboxService.ground((a + b) / 2, STEP_DOWN) ~= nil
 end
 
 -- Ground that will not stay ---------------------------------------------------------------------------
@@ -868,11 +892,14 @@ local function march(brain: Brain, position: Vector3, goal: Vector3, now: number
 	local there = zoneAt(goal)
 	if not airborne and offset.Magnitude > 30 then
 		local feet = goal + Vector3.new(0, CombatRules.Feet, 0)
-		if BotPilot.travel(brain.mind, feet, position, there == zone, now) or BotPilot.hurry(brain.mind, position, unit(offset), feet) then
+		if
+			BotPilot.travel(brain.mind, feet, position, together(position, goal), now)
+			or BotPilot.hurry(brain.mind, position, unit(offset), feet)
+		then
 			return
 		end
 	end
-	local point = if zone and there == zone then goal else waypoint(position, goal)
+	local point = if zone and there == zone and not streets then goal else waypoint(position, goal)
 	if collapsing() and zone and zone.kind == "Centre" then
 		point = roundCore(position, point)
 	end
@@ -960,7 +987,7 @@ local function think(brain: Brain, now: number)
 			humanoid:Move(Vector3.zero)
 			return
 		end
-		local inwards = unit(flat(-position))
+		local inwards = unit(flat(if streets and target then target.root.Position - position else -position))
 		humanoid:Move(inwards)
 		if HitboxService.ground(position + inwards * 2.5, STEP_DOWN) == nil then
 			jump(fighter)
@@ -1096,7 +1123,7 @@ local function think(brain: Brain, now: number)
 		end
 	end
 	local zone = zoneAt(position)
-	local same = zoneAt(place) == zone
+	local same = together(position, place)
 	local weapon = WeaponConfig.Weapons[fighter.weapon]
 	local toTarget = unit(offset)
 

@@ -183,8 +183,10 @@ local function bestPoint(position: Vector3, velocity: Vector3, goal: Vector3, wi
 	table.sort(found, function(a, b)
 		return a.off < b.off
 	end)
-	for i = 1, math.min(#found, 3) do
-		if world.solid(found[i].place) then
+	for i = 1, math.min(#found, if ArenaLayout.streets then 6 else 3) do
+		-- in a city a house may stand between the hook and where the swing would end
+		local open = not ArenaLayout.streets or HitboxService.reaches(found[i].part.Position - Vector3.new(0, 4, 0), found[i].place)
+		if open and world.solid(found[i].place) then
 			local hook = BotFlight.find(position, found[i].part.Position)
 			if hook and hook.part == found[i].part then
 				return hook, flat(found[i].place - goal).Magnitude

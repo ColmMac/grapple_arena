@@ -81,7 +81,33 @@ local function crown(parent: Instance)
 	end
 end
 
+-- A city: every solid thing is in the list as x, y, z, size x, y, z, yaw and shape
+local GREY = { Color3.fromRGB(72, 78, 86), Color3.fromRGB(88, 92, 98), Color3.fromRGB(62, 70, 80) }
+local function boxes(list: { { number } }, parent: Instance)
+	for i, box in list do
+		local size, shape = Vector3.new(box[4], box[5], box[6]), box[8]
+		local frame = CFrame.new(box[1], box[2], box[3]) * CFrame.Angles(0, math.rad(box[7]), 0)
+		if shape == 2 then
+			frame *= CFrame.Angles(0, 0, math.rad(90))
+		end
+		local made: BasePart = part("Box", size, frame, GREY[i % #GREY + 1], parent)
+		if shape == 1 then
+			local wedge = Instance.new("WedgePart")
+			wedge.Name, wedge.Anchored, wedge.Size, wedge.CFrame, wedge.Color = "Box", true, size, frame, made.Color
+			wedge.Material = made.Material
+			made:Destroy()
+			wedge.Parent = parent
+		elseif shape >= 2 then
+			(made :: Part).Shape = Enum.PartType.Cylinder
+		end
+	end
+end
+
 local function ground(places: any, parent: Instance)
+	if places.boxes then
+		boxes(places.boxes, parent)
+		return
+	end
 	for _, list in { places.outer, places.perches } do
 		for _, place in list do
 			octagon(ArenaMotion.vector(place.position), place.apothem, place.thickness, STONE, parent, place.name)
@@ -148,9 +174,11 @@ local function complete(arena: Instance, places: any)
 		built[what] = (built[what] or 0) + 1
 	end
 
-	folder("Static")
+	for _, name in { "Static", "High", "Core", "Bridges", "Pads", "Vents", "Movers" } do
+		folder(name) -- clients wait for these, also where there is nothing in them
+	end
 	if not folder("Collision"):FindFirstChildWhichIsA("BasePart", true) then
-		if places.centre then
+		if places.centre and places.centre.core then
 			crown(folder("Collision"))
 		end
 		ground(places, folder("Collision"))
@@ -167,7 +195,7 @@ local function complete(arena: Instance, places: any)
 		end
 	end
 	local centre = places.centre
-	for i = 1, if centre then 8 else 0 do
+	for i = 1, if centre and centre.core then 8 else 0 do
 		local model = needsModel(folder("Core"), `Core{i}`)
 		if model then
 			local frame =

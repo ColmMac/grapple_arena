@@ -1,5 +1,10 @@
 --!strict
--- Where everything is in the arena of this server: Layouts/Main.json or Layouts/Duel.json
+-- Where everything is in the arena of this server: Layouts/Main.json, Layouts/Duel.json or Layouts/City.json
 local Place = require(script.Parent.Place)
 
-return (if Place.isDuel() then require(script.Parent.Layouts.Duel) else require(script.Parent.Layouts.Main)) :: any
+return (
+	if Place.isDuel()
+		then require(script.Parent.Layouts.Duel)
+		elseif Place.map().id == "City" then require(script.Parent.Layouts.City)
+		else require(script.Parent.Layouts.Main)
+) :: any

@@ -453,7 +453,7 @@ function ModeService.begin()
 			ring = disk
 			ArenaService.forbid("CentralCollapse") -- it would take the hill away
 		else
-			for team, at in Layout.flagIslands.flags do
+			for team, at in (Layout.flags or Layout.flagIslands.flags) do
 				flags[team] = makeFlag(team, Vector3.new(at[1], at[2], at[3]), made)
 			end
 		end
