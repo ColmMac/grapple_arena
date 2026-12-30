@@ -18,6 +18,9 @@ CombatRules.SpinHold = 0.25 -- push of a spin's hits before its last one, so tha
 CombatRules.ShrugOff = 0.2 -- armour: a flinch shorter than this does not interrupt
 CombatRules.MinRaise = 10 -- guard needed to start blocking
 CombatRules.Interpolation = 0.08 -- how far behind other characters are drawn on a player's screen, on top of the ping
+-- Share of the special's cooldown that is still left at the start of a life. Without it every respawn brought a fresh special
+-- along, and most of the damage in a match came from people who had just come back.
+CombatRules.SpecialAtSpawn = 0.5
 CombatRules.LungeLead = 0.08 -- the step forward begins this long before the blade starts to cut
 CombatRules.Feet = 3 -- from the middle of the root part down to the soles
 CombatRules.ShockHeight = 4.5 -- jump higher than this over the ground and a shock ring passes underneath

@@ -495,7 +495,10 @@ local function follow(model: Model)
 		end
 		if State.get("Fighting") ~= alive then
 			State.set("Fighting", alive)
-			if not alive then
+			if alive then
+				specialAt = os.clock() + WeaponConfig.Weapons[weapon].special.cooldown * CombatRules.SpecialAtSpawn
+				showCooldowns()
+			else
 				reset()
 			end
 		end
