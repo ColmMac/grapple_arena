@@ -31,6 +31,7 @@ local player = Players.LocalPlayer
 
 type Strike = { attack: Poses.Attack, t0: number, yaw: number, pitch: number, length: number }
 type Hold = { attack: Poses.Attack, t0: number }
+type Prediction = { at: number, kind: string, strike: Strike? }
 type Fall = { at: number, dir: Vector3, over: boolean }
 type Puppet = {
 	id: number,
@@ -54,12 +55,11 @@ type Puppet = {
 
 	strike: Strike?,
 	hold: Hold?,
-	predicted: { number }, -- when own swings were played ahead of the server
+	predicted: { Prediction }, -- own swings played ahead of the server, until it reports them too
 	guard: number, -- weights, 0 to 1
 	stun: number,
 	flying: number,
 	dashAt: number,
-	dashTime: number,
 	dashWay: Vector3, -- in the world
 	hitAt: number,
 	thrown: boolean, -- flying from a hit, until it lands
@@ -82,6 +82,8 @@ local layer = Skeleton.body() -- the pose being laid on top, shared by all
 local frame = 0
 local ownAngle = math.pi -- the direction the player is choosing, for the held pose
 local guarding = false -- the own block button
+local guardSince, guardSeen = 0, false -- since when the arms are up, and whether the server has said so too
+local DASH_TIME = GameConfig.Movement.DashTime
 local HOLD_ANGLE = math.pi -- others are drawn back to the right until their direction is known
 
 local rays = RaycastParams.new()
@@ -140,8 +142,9 @@ end
 local function beginHold(puppet: Puppet, t0: number)
 	local weapon = puppet.weapon
 	local def = WeaponConfig.Weapons[weapon :: any]
-	if not def or puppet.hold then
-		return
+	local held = puppet.hold
+	if not def or (held and math.abs(held.t0 - t0) < 0.3) then
+		return -- told twice
 	end
 	freeze(puppet, 0.16)
 	puppet.strike, puppet.inspectAt = nil, nil
@@ -165,28 +168,23 @@ local function flinch(puppet: Puppet, dir: Vector3, strength: number)
 	puppet.flinchRollSpeed -= way.X * strength
 end
 
--- Plays a CombatFx "Swing" at once: used to predict the own swing before the server confirms it.
--- Also takes a "Charge", for the moment the heavy button goes down.
+-- Plays a CombatFx "Swing" at once: used to predict the own swing before the server confirms it
 function AnimationController.swing(fighterId: number, info: any)
 	local puppet = find(fighterId)
 	if not puppet then
 		return
 	end
-	if info.k == "Charge" then
-		beginHold(puppet, info.t0 or workspace:GetServerTimeNow())
-		return
-	end
-	table.insert(puppet.predicted, os.clock())
-	if #puppet.predicted > 6 then
+	begin(puppet, info)
+	table.insert(puppet.predicted, { at = os.clock(), kind = info.attack, strike = puppet.strike })
+	if #puppet.predicted > 8 then
 		table.remove(puppet.predicted, 1)
 	end
-	begin(puppet, info)
 end
 
 function AnimationController.cancel(fighterId: number)
 	local puppet = find(fighterId)
 	if puppet then
-		table.remove(puppet.predicted) -- the server will not send this one
+		-- The prediction stays on the list: after a dash out of a swing the server's report of it may still be on its way
 		stop(puppet, 0.14)
 	end
 end
@@ -198,21 +196,34 @@ function AnimationController.activeHand(fighterId: number): string
 	return if strike then strike.attack.hand else "Right"
 end
 
+-- A tap that was held a little too long is "Heavy" here and "Charged" on the server, or the other way round
+local function sameButton(a: string, b: string): boolean
+	return a == b or ((a == "Heavy" or a == "Charged") and (b == "Heavy" or b == "Charged"))
+end
+
 -- True if this swing of the own fighter is already on screen
 local function alreadyPlayed(puppet: Puppet, fx: any): boolean
-	local now = os.clock()
-	while puppet.predicted[1] and now - puppet.predicted[1] > 1.5 do
-		table.remove(puppet.predicted, 1)
+	local list, now = puppet.predicted, os.clock()
+	while list[1] and now - list[1].at > 2 do
+		table.remove(list, 1)
 	end
-	if not puppet.predicted[1] then
-		return false
+	for i, prediction in list do
+		if sameButton(prediction.kind, fx.attack) then
+			-- reports come in order, so whatever was predicted before this one has been refused
+			for _ = 1, i do
+				table.remove(list, 1)
+			end
+			local strike = puppet.strike
+			if prediction.kind ~= fx.attack and strike and strike == prediction.strike then
+				-- the right attack from here on, but on the clock it was started with, so that nothing jumps back
+				local corrected = table.clone(fx)
+				corrected.t0 = strike.t0
+				begin(puppet, corrected)
+			end
+			return true
+		end
 	end
-	table.remove(puppet.predicted, 1)
-	local strike = puppet.strike
-	if strike and #puppet.predicted == 0 and strike.attack.kind ~= fx.attack then
-		return false -- the server measured the hold differently: heavy became charged, or the other way round
-	end
-	return true
+	return false
 end
 
 local HANDLERS: { [string]: (fx: any) -> () } = {
@@ -224,7 +235,7 @@ local HANDLERS: { [string]: (fx: any) -> () } = {
 	end,
 	Charge = function(fx)
 		local puppet = find(fx.id)
-		if puppet and not (puppet.own and puppet.strike) then
+		if puppet then
 			beginHold(puppet, fx.t0)
 		end
 	end,
@@ -262,12 +273,15 @@ local HANDLERS: { [string]: (fx: any) -> () } = {
 		if puppet then
 			stop(puppet, 0.08)
 			flinch(puppet, -puppet.root.CFrame.LookVector, 18)
+			if puppet.own then
+				guarding = false -- the button has to be pressed again, CombatController sees it the same way
+			end
 		end
 	end,
 	Dash = function(fx)
 		local puppet = find(fx.id)
-		if puppet and not puppet.own then
-			puppet.dashAt, puppet.dashTime, puppet.dashWay = os.clock(), GameConfig.Movement.DashTime, fx.dir
+		if puppet then
+			puppet.dashAt, puppet.dashWay = os.clock(), fx.dir
 		end
 	end,
 	Elim = function(fx)
@@ -375,6 +389,21 @@ local function aimFrame(puppet: Puppet, yaw: number, pitch: number): CFrame
 	return puppet.root.CFrame.Rotation:Inverse() * CFrame.fromOrientation(pitch * Swing.PITCH_SHARE, yaw, 0)
 end
 
+-- Are the own arms up? At once when the button goes down, and down again when the server does not agree: the guard is spent,
+-- or the match has not begun.
+local function ownGuard(state: any, busy: boolean, clock: number): boolean
+	if not guarding or busy then
+		guardSince, guardSeen = clock, false
+		return false
+	end
+	if state == "Blocking" then
+		guardSeen = true
+	elseif guardSeen or clock - guardSince > 0.7 then
+		guarding = false
+	end
+	return guarding
+end
+
 local function compose(puppet: Puppet, dt: number, drop: number)
 	local body, motion, weapon = puppet.body, puppet.motion, puppet.weapon
 	local clock, serverNow = os.clock(), workspace:GetServerTimeNow()
@@ -394,12 +423,14 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 
 	-- weights
 	local strike, hold = puppet.strike, puppet.hold
-	local stunned = state == "Stunned"
-	if stunned and (strike or hold) and clock - puppet.hitAt < 0.5 then
+	-- The own fighter is ahead of its attributes: they still say "Stunned" or "Blocking" when its next swing has already begun.
+	-- MovementController knows about its stuns, and CombatController cancels its attacks.
+	local stunned = if puppet.own then MovementController.stunned() else state == "Stunned"
+	if stunned and not puppet.own and (strike or hold) and clock - puppet.hitAt < 0.5 then
 		stop(puppet, 0.08)
 		strike, hold = nil, nil
 	end
-	local blocking = if puppet.own then guarding and not stunned else state == "Blocking"
+	local blocking = if puppet.own then ownGuard(state, stunned or strike ~= nil or hold ~= nil, clock) else state == "Blocking"
 	puppet.guard = approach(puppet.guard, if blocking and not strike and not hold then 1 else 0, if blocking then 30 else 16, dt)
 
 	local thrown = puppet.thrown
@@ -436,10 +467,10 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 		Skeleton.mix(body, layer, puppet.guard, puppet.guard * (1 - math.clamp(motion.speed / 5, 0, 1)) * (1 - motion.air))
 	end
 	local dashAge = clock - puppet.dashAt
-	if dashAge < puppet.dashTime + 0.14 then
+	if dashAge < DASH_TIME + 0.14 then
 		local way = puppet.root.CFrame:VectorToObjectSpace(puppet.dashWay)
-		local weight = if dashAge < puppet.dashTime then Swing.ease(dashAge / 0.05) else 1 - Swing.ease((dashAge - puppet.dashTime) / 0.14)
-		Poses.dash(weapon, Vector3.new(way.X, 0, way.Z), dashAge / puppet.dashTime, layer)
+		local weight = if dashAge < DASH_TIME then Swing.ease(dashAge / 0.05) else 1 - Swing.ease((dashAge - DASH_TIME) / 0.14)
+		Poses.dash(weapon, Vector3.new(way.X, 0, way.Z), dashAge / DASH_TIME, layer)
 		Skeleton.mix(body, layer, weight)
 	end
 	if puppet.stun > 0 then
@@ -454,7 +485,7 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 
 	if hold then
 		local held = serverNow - hold.t0
-		if held > GameConfig.Fighter.ChargeMax + 0.6 or state == "Blocking" or state == "Dead" then
+		if held > GameConfig.Fighter.ChargeMax + 0.6 or (not puppet.own and state == "Blocking") then
 			stop(puppet, 0.15) -- the message that ends it must have been lost
 		else
 			if puppet.own and math.abs(wrap(ownAngle - hold.attack.angle)) > 0.35 then
@@ -619,7 +650,6 @@ local function add(model: Instance)
 		stun = 0,
 		flying = 0,
 		dashAt = -1e9,
-		dashTime = GameConfig.Movement.DashTime,
 		dashWay = Vector3.zAxis,
 		hitAt = -1e9,
 		thrown = false,
@@ -675,12 +705,6 @@ function AnimationController.init()
 		if puppet and not puppet.strike and not puppet.hold and not puppet.fall then
 			freeze(puppet, 0.15)
 			puppet.inspectAt = os.clock()
-		end
-	end)
-	MovementController.Dashed:Connect(function(way: Vector3, seconds: number)
-		local puppet = find(player.UserId)
-		if puppet then
-			puppet.dashAt, puppet.dashTime, puppet.dashWay = os.clock(), seconds, way
 		end
 	end)
 end

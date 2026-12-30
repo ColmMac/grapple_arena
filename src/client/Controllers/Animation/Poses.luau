@@ -1,4 +1,5 @@
 --!strict
+--!native
 --[[
 	What a fighter's body does, moment by moment: standing, running, blocking, swinging, being hit. Pure functions that fill a
 	Skeleton.Body from numbers; no instances, no services beyond finding the shared modules, so the tests can pose a rig without Roblox.

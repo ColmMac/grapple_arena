@@ -20,6 +20,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Net = require(Shared.Net)
+local Swing = require(Shared.Util.Swing)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.WeaponConfig)
 local FighterService = require(script.Parent.FighterService)
@@ -191,7 +192,7 @@ local function check(fighter: Fighter, record: Record, now: number)
 			putBack(fighter, record)
 		end
 	elseif hit and record.strikes < 1 then
-		record.safe = CFrame.new(position) * CFrame.fromOrientation(0, math.rad(root.Orientation.Y), 0)
+		record.safe = CFrame.new(position) * CFrame.Angles(0, Swing.yawOf(root.CFrame.LookVector), 0)
 	end
 end
 

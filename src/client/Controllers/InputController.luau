@@ -3,10 +3,10 @@
 	Keyboard, mouse and gamepad. Turns them into Intents and works out which way a swing goes (Animation/SwingInput).
 	Fingers are the business of TouchController, which uses the public functions at the end.
 
-	Also owns two State keys: "Device", from what Roblox says the player prefers, and "Fighting", from the own character.
+	Also owns the State key "Device", from what Roblox says the player prefers. "Fighting" is only read here: CombatController
+	writes it.
 ]]
 local GuiService = game:GetService("GuiService")
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -18,10 +18,9 @@ local MovementController = require(script.Parent.MovementController)
 
 local InputController = {}
 
-local player = Players.LocalPlayer
 local Key, Kind = Enum.KeyCode, Enum.UserInputType
 
-local DASH_BUFFER = 0.16 -- a dash pressed this long before it is possible still happens
+local DASH_BUFFER = 0.16 -- a second dash in the air waits this long for the landing
 local STICK_MEMORY = 0.25 -- a flick of the right stick counts for this long
 local AIM_STEP = 0.05 -- radians the direction must change before the indicator is told
 local DOWN = -math.pi / 2 -- specials without a clear direction come down from above
@@ -118,7 +117,8 @@ local function showScoreboard(show: boolean)
 	end
 end
 
--- Dashes in the walking direction, or forward. Kept for a moment if it is not possible yet.
+-- Dashes in the walking direction, or forward. CombatController keeps one that comes too early for its cooldown or a stun; the
+-- one thing it turns down for good is a second dash in the air, so that one is kept here until the feet touch the ground.
 function InputController.dash()
 	dashUntil = os.clock() + DASH_BUFFER
 end
@@ -272,19 +272,9 @@ local function readDevice()
 	)
 end
 
-local function isFighting(): boolean
-	local character = player.Character
-	if not character or not character.Parent or character:GetAttribute("FighterId") == nil then
-		return false
-	end
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	return humanoid ~= nil and humanoid.Health > 0 and character:GetAttribute("State") ~= "Dead"
-end
-
 local wasActive = false
 local function update()
 	local now = os.clock()
-	State.set("Fighting", isFighting())
 	local isActive = active()
 	if wasActive and not isActive then
 		letGo()
@@ -314,7 +304,6 @@ end
 function InputController.init()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(readDevice)
 	readDevice()
-	State.set("Fighting", false)
 
 	UserInputService.InputBegan:Connect(began)
 	UserInputService.InputEnded:Connect(ended)

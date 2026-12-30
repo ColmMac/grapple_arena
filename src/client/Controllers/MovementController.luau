@@ -20,7 +20,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
-local Signal = require(Shared.Util.Signal)
 local Swing = require(Shared.Util.Swing)
 local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
@@ -28,7 +27,6 @@ local Intents = require(script.Parent.Parent.Intents)
 local CameraController = require(script.Parent.CameraController)
 
 local MovementController = {}
-MovementController.Dashed = Signal.new() -- (direction, seconds): the own character set off, for its animation
 
 local RULES = GameConfig.Movement
 local player = Players.LocalPlayer
@@ -66,6 +64,7 @@ local lastWay = Vector3.zero
 
 -- what the body is doing
 local grounded, groundedAt = true, 0
+local justLanded = false -- this very step
 local airDashes = 0
 local liftOffUntil = 0
 local statesOff = false
@@ -193,9 +192,9 @@ local function floorVelocity(body: Body): Vector3
 end
 
 -- Actions -----------------------------------------------------------------------------------------
--- May the fighter dash now, as far as movement goes? Cooldowns are the business of CombatController.
+-- Is there a dash left before the next landing? Cooldowns and stuns are the business of CombatController.
 function MovementController.canDash(): boolean
-	return own ~= nil and not dashing and os.clock() >= stunnedUntil and (grounded or airDashes < RULES.AirDashes)
+	return own ~= nil and (grounded or airDashes < RULES.AirDashes)
 end
 
 -- Moves the own character. CombatController decides whether a dash is allowed.
@@ -219,7 +218,6 @@ function MovementController.dash(direction: Vector3, speed: number, seconds: num
 	dashing = { way = way, speed = speed, left = speed * seconds, untilTime = os.clock() + seconds + 0.06, from = body.root.Position }
 	local up = body.root.AssemblyLinearVelocity.Y
 	setFlat(body, way * speed, if grounded then up else math.clamp(up, -FALL_IN_DASH, 0))
-	MovementController.Dashed:Fire(way, seconds)
 end
 
 -- A push along the aim at the start of a swing
@@ -239,11 +237,28 @@ function MovementController.faceAim(on: boolean)
 	facing = on
 end
 
+-- Held by a blow, a parry or a broken guard. Known here a little before the server's State attribute says so.
+function MovementController.stunned(): boolean
+	return os.clock() < stunnedUntil
+end
+
 function MovementController.state(): { grounded: boolean, sprinting: boolean, launched: boolean, speed: number }
 	return { grounded = grounded, sprinting = sprinting, launched = launched, speed = flatSpeed }
 end
 
--- Sets the own character flying. Called by the server's Knockback message.
+-- A stun without a push: a guard that breaks. Stops the feet, but not a fall or a flight that was already under way.
+local function hold(body: Body)
+	local velocity = body.root.AssemblyLinearVelocity
+	local moving = flat(velocity)
+	if grounded then
+		moving = floorVelocity(body)
+	elseif not launched and moving.Magnitude > RULES.Walk then
+		moving = moving.Unit * RULES.Walk -- caught in the middle of a dash
+	end
+	setFlat(body, moving, velocity.Y)
+end
+
+-- Sets the own character flying. Called by the server's Knockback message, which also brings every stun.
 local function launch(velocity: Vector3, stun: number)
 	local body = own
 	if not body then
@@ -251,9 +266,17 @@ local function launch(velocity: Vector3, stun: number)
 	end
 	local now = os.clock()
 	dashing, lunging = nil, nil
-	launched, launchedAt = true, now
 	stunnedUntil = math.max(stunnedUntil, now + stun)
 	sprintSwitch, steadySince = nil, nil
+	if body.humanoid.Health <= 0 then
+		-- the last blow: a dead Humanoid has let go of the body, so the speed is all it needs
+		body.root.AssemblyLinearVelocity = velocity
+		return
+	elseif velocity.Magnitude < 1 then
+		hold(body)
+		return
+	end
+	launched, launchedAt = true, now
 	if velocity.Y > 5 then
 		liftOff(body)
 	end
@@ -278,6 +301,7 @@ local function updateGround(body: Body, now: number)
 	end
 	local was = grounded
 	grounded = not statesOff and body.humanoid.FloorMaterial ~= Enum.Material.Air
+	justLanded = grounded and not was
 	if grounded then
 		groundedAt = now
 		airDashes = 0
@@ -332,7 +356,9 @@ local function tryJump(body: Body, now: number): boolean
 	if jumpHeld and grounded then
 		jumpWanted = now
 	end
-	if now - jumpWanted > BUFFER or now - groundedAt > COYOTE or statesOff then
+	-- The step of the landing itself is left alone. A jump in it would leave the ground again before anybody else could see
+	-- `grounded`, and CombatController would never give the dash in the air back to a player who holds the jump key.
+	if now - jumpWanted > BUFFER or now - groundedAt > COYOTE or statesOff or justLanded then
 		return false
 	end
 	jumpWanted, groundedAt = -1e9, -1e9
@@ -477,7 +503,7 @@ local OFF = {
 }
 
 local function reset()
-	grounded, groundedAt, airDashes = true, 0, 0
+	grounded, groundedAt, airDashes, justLanded = true, 0, 0, false
 	liftOffUntil, statesOff, fallSpeed = 0, false, 0
 	heavyUntil, stunnedUntil = 0, 0
 	launched, sprinting, dashing, lunging = false, false, nil, nil

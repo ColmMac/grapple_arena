@@ -1,4 +1,5 @@
 --!strict
+--!native
 --[[
 	Two-bone inverse kinematics with a closed formula: where the upper and lower part of an arm or leg must be so that its
 	end sits on a target. Pure maths, so the tests run it as it is.

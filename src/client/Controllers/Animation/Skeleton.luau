@@ -1,4 +1,5 @@
 --!strict
+--!native
 --[[
 	Turns a pose into joint transforms. Pure maths: Rig.luau reads the measurements from a real character, the tests make them up.
 

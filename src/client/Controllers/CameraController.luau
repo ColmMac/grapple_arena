@@ -44,6 +44,7 @@ local BASE_FOV = 74
 
 local yaw, pitch = 0, math.rad(-14)
 local position: Vector3? = nil -- smoothed root position
+local followSince = 0
 local distance = DISTANCE
 local shoulder = 1 -- share of the shoulder offset that fits next to a wall
 local stick = Vector2.zero
@@ -183,6 +184,10 @@ local function follow(camera: Camera, root: BasePart, dt: number)
 	local at = position
 	if not at or (there - at).Magnitude > 40 then
 		at = there -- spawned or moved by the server: no flight across the arena
+		if os.clock() - followSince < 1.5 then
+			-- the place of a spawn can arrive after the character itself
+			yaw = Swing.yawOf(root.CFrame.LookVector)
+		end
 	else
 		local gap = there - at
 		local flat = 1 - math.exp(-FOLLOW_FLAT * dt)
@@ -285,6 +290,7 @@ local function update(dt: number)
 			-- start behind the fighter, facing where it was put down to face
 			yaw, pitch = Swing.yawOf(root.CFrame.LookVector), math.rad(-14)
 			position, distance, shoulder = nil, DISTANCE * 0.6, 1
+			followSince = os.clock()
 		elseif now == "Orbit" then
 			orbitBlend = if mode == "" then 1 else 0
 			orbitFrom = camera.CFrame
