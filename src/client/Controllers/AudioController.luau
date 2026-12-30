@@ -201,6 +201,15 @@ function AudioController.hold(key: string, name: string, fighterId: number?, vol
 	end
 end
 
+-- Speed of a sound that is being held; 1 is as it is
+function AudioController.tune(key: string, speed: number)
+	local loop = loops[key]
+	if loop then
+		local config = SoundConfig[loop.voice.name]
+		loop.voice.sound.PlaybackSpeed = speed * (if config.id > 0 then 1 else config.fallbackSpeed or 1)
+	end
+end
+
 function AudioController.release(key: string)
 	local loop = loops[key]
 	if loop then
@@ -351,6 +360,20 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 		local position = where(fx.id)
 		if position then
 			AudioController.playAt("Dash", position)
+		end
+	end,
+	Slide = function(fx)
+		local key = `Slide{fx.id}`
+		if fx.on then
+			AudioController.hold(key, "SlideLoop", fx.id, if fx.id == me then 1 else 0.6)
+		else
+			AudioController.release(key)
+		end
+	end,
+	AirJump = function(fx)
+		local position = where(fx.id)
+		if position then
+			AudioController.playAt("AirJump", position, if fx.id == me then 1 else 0.6)
 		end
 	end,
 	Grapple = function(fx)

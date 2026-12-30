@@ -1,10 +1,11 @@
 --[[
-	lune run tests/grapple <part>      parts: rules, swing, map
+	lune run tests/grapple <part>      parts: rules, swing, map, slide
 	The grapple hook. rules: what the server allows, asked by a client that does not play fair. swing: the real client on the
-	real arena against the real server, with a delay between them. map: the same client at the places made for the hook.
+	real arena against the real server, with a delay between them. map: the same client at the places made for the hook. slide: what a slide does
+	with the speed of a rope, and the second jump in the air.
 ]]
 local process = require("@lune/process")
-local PARTS = { "rules", "swing", "map" }
+local PARTS = { "rules", "swing", "map", "slide" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -183,7 +184,7 @@ if part == "rules" then
 	end)
 end
 
-if part == "swing" or part == "map" then
+if part ~= "rules" then
 	group("swinging with a delay of 80 ms", { "GrappleController", table.unpack(NEEDS) }, function()
 		C.setEnabled(true)
 		local me = H.join("Me", { scripts = true, ping = 0.08, jitter = 0.02 })
@@ -276,6 +277,196 @@ if part == "swing" or part == "map" then
 		end
 		local point = V(68.37, 132, 28.32) -- a floating hook point over the gap
 		local FORWARD = V(0, 0, -1)
+
+		if part == "slide" then
+			local MOVE = H.Game.Movement
+			local SLIDE = MOVE.Slide
+			local function slide(down: boolean)
+				me:with(function()
+					Intents.Slide:Fire(down)
+				end)
+			end
+			local function jump()
+				me:with(function()
+					Intents.Jump:Fire()
+				end)
+			end
+			local function aimEast()
+				me:with(function()
+					local yaw, pitch = Camera.aim()
+					Camera.turn((yaw + math.pi / 2 + math.pi) % (2 * math.pi) - math.pi, -pitch)
+				end)
+			end
+			local function speed(): number
+				return flat(f.root.AssemblyLinearVelocity)
+			end
+			-- off a rope at 70 studs/s, low over the middle
+			local function touchDown(held: boolean): number
+				slide(false)
+				rested(V(-44, H.STAND, 8))
+				look(V(-22, 124, 0))
+				keys = FORWARD
+				press(true)
+				Engine.run(0.3)
+				check("on the rope", Move.roped())
+				aimEast()
+				f.root.AssemblyLinearVelocity = V(70, -40, 0)
+				slide(held)
+				press(false)
+				check(
+					"lands",
+					Engine.untilTrue(1, function()
+						return Move.state().grounded
+					end)
+				)
+				return speed()
+			end
+
+			local came = touchDown(false)
+			Engine.run(0.5)
+			local plain = speed()
+			came = touchDown(true)
+			Engine.run(0.1)
+			check("held through the landing, it slides at once", Move.state().sliding)
+			check("others are told", #H.fx(ear, "Slide") == 1 and H.fx(ear, "Slide")[1].on == true, #H.fx(ear, "Slide"))
+			Engine.run(0.4)
+			local slid = speed()
+			print(string.format("      landing with %.0f studs/s, 0.5 s later %.0f in a slide and %.0f without", came, slid, plain))
+			check("a slide keeps the speed of a rope", slid > came - 0.5 * SLIDE.Brake - 5 and slid > plain + 6, { came, slid, plain })
+			jump()
+			Engine.run(0.1)
+			check("a jump out of it takes nearly all of it along", not Move.state().sliding and speed() > slid * SLIDE.Hop - 4, speed())
+			check("and leaves the ground", f.root.AssemblyLinearVelocity.Y > 15, f.root.AssemblyLinearVelocity.Y)
+			check("the server has nothing against it", me.inbox.Correct == nil)
+
+			-- letting go ends it, and the speed is braked as before
+			touchDown(true)
+			Engine.run(0.1)
+			slide(false)
+			Engine.run(0.1)
+			check("letting go ends it", not Move.state().sliding)
+			local ends = H.fx(ear, "Slide")
+			check("others hear of the end", ends[#ends] and ends[#ends].on == false)
+
+			-- hop after hop round the middle, longer than the rope itself was ever good for
+			touchDown(true)
+			local slowest, hops = math.huge, 0
+			for i = 1, 60 * 6 do
+				-- in a circle, so that nobody leaves the island
+				me:with(function()
+					local p = f.root.Position
+					local out = V(p.X, 0, p.Z)
+					local way = V(-p.Z, 0, p.X).Unit - out * ((out.Magnitude - 18) / 18 / math.max(out.Magnitude, 1))
+					local yaw = Camera.aim()
+					Camera.turn((yaw - math.atan2(-way.X, -way.Z) + math.pi) % (2 * math.pi) - math.pi, 0)
+				end)
+				if Move.state().sliding and i % 20 == 0 then
+					jump()
+					hops += 1
+				end
+				Engine.step()
+				if i < 120 then
+					slowest = math.min(slowest, speed())
+				end
+			end
+			print(string.format("      %d hops, never below %.0f studs/s in the first two seconds, %.0f after six", hops, slowest, speed()))
+			check("hops carry the speed on", hops >= 4 and slowest > 40, { hops, slowest })
+			check("and nobody is put back for it", me.inbox.Correct == nil, me.inbox.Correct and #me.inbox.Correct)
+			slide(false)
+
+			-- without a rope: a push, that runs out, and does not start by itself again
+			rested(V(-30, H.STAND, 0))
+			aimEast()
+			look(V(200, H.STAND, 0))
+			keys = FORWARD
+			Engine.run(0.6)
+			slide(true)
+			Engine.run(0.05)
+			check("a run becomes a slide with a push", Move.state().sliding and math.abs(speed() - SLIDE.Push) < 4, speed())
+			keys = Engine.Vector3.zero
+			Engine.run(2.2)
+			check("which runs out", not Move.state().sliding, speed())
+			keys = FORWARD
+			Engine.run(0.7)
+			check("and does not begin again while the key is only held", not Move.state().sliding)
+			slide(false)
+			rested(START)
+			slide(true)
+			Engine.run(0.2)
+			check("nobody slides from standing still", not Move.state().sliding)
+			slide(false)
+			check("still no complaint", me.inbox.Correct == nil)
+
+			-- a blow ends it
+			rested(V(-30, H.STAND, 0))
+			look(V(200, H.STAND, 0))
+			keys = FORWARD
+			Engine.run(0.5)
+			slide(true)
+			Engine.run(0.1)
+			check("sliding again", Move.state().sliding)
+			blow(f, V(0, 20, 0))
+			Engine.run(0.2)
+			check("a blow ends a slide", not Move.state().sliding)
+			slide(false)
+
+			-- the second jump
+			local function highest(press2: number?, press3: number?): number
+				rested(START)
+				jump()
+				local top = 0
+				for i = 1, 110 do
+					if i == press2 or i == press3 then
+						jump()
+					end
+					Engine.step()
+					top = math.max(top, f.root.Position.Y - H.STAND)
+				end
+				return top
+			end
+			local one, two = highest(), highest(20)
+			local told2 = #H.fx(ear, "AirJump")
+			local three = highest(20, 40)
+			print(string.format("      one jump %.1f studs, two %.1f, a third press %.1f", one, two, three))
+			check("a second jump goes higher", two > one + MOVE.AirJumpHeight - 1.5, { one, two })
+			check("but there is only one", math.abs(three - two) < 0.6, { two, three })
+			check("others see it", told2 == 1, told2)
+			local early = highest(5)
+			check("however early, never higher than the server allows", early < 19, early)
+			check("and the server allows it", me.inbox.Correct == nil)
+
+			-- pressed just before the ground it is an ordinary jump, and the one in the air is kept
+			rested(START)
+			H.place(f, START + V(0, 6, 0), 0)
+			Engine.untilTrue(1, function()
+				return f.root.Position.Y < H.STAND + 1.6
+			end)
+			me:forget()
+			ear:forget()
+			jump()
+			Engine.run(0.2)
+			check(
+				"a press just before landing waits for the ground",
+				#H.fx(ear, "AirJump") == 0 and f.root.Position.Y > H.STAND + 1,
+				f.root.Position.Y
+			)
+
+			-- it turns whoever is slow, and leaves the speed of somebody fast alone
+			rested(V(0, H.STAND, 0))
+			look(V(200, H.STAND, 0))
+			keys = FORWARD
+			Engine.run(0.3)
+			jump()
+			Engine.run(0.3)
+			keys = V(0, 0, 1)
+			Engine.step()
+			jump()
+			Engine.run(0.05)
+			check("it turns round", f.root.AssemblyLinearVelocity.X < -10, f.root.AssemblyLinearVelocity.X)
+
+			H.clean("no errors")
+			return
+		end
 
 		if part == "map" then
 			local Layout = Engine.require(H.Shared.ArenaLayout)

@@ -34,6 +34,8 @@ local Requests: { [string]: Request } = {
 	Dash = { rate = 4, burst = 3, checks = { Guard.vector3(1.05), SEQ } },
 	Grapple = { rate = 6, burst = 6, checks = { Guard.part, Guard.vector3(1000) } }, -- the part the hook is in, where on it (its own space)
 	HookFighter = { rate = 6, burst = 6, checks = { Guard.integer(-2 ^ 53, 2 ^ 53) } }, -- fighter id
+	Slide = { rate = 8, burst = 12, checks = { Guard.boolean } }, -- begins, ends
+	AirJump = { rate = 4, burst = 4, checks = {} },
 	LetGo = { rate = 6, burst = 6, checks = {} }, -- of the rope
 	Aim = { rate = 24, burst = 16, checks = { YAW, PITCH }, unreliable = true },
 	-- match

@@ -87,7 +87,16 @@ Numbers: `GameConfig.Grapple`. The rope's effect on a body: `Util/Rope.luau`, pu
 5. `Net.Grapple(part, point)`. `GrappleService` checks fighter, cooldown, part, point and distance. A refusal comes back as `CombatFx {k="GrappleEnd", refused=true}` and costs nothing.
 6. Letting go, a jump, a dash, a blow, arriving or `MaxTime` ends it: `MovementController.RopeEnded`, then `Net.LetGo`. The ground does not. The server also cuts it by itself: on a stun (`cut = true`, longer cooldown), after `MaxTime`, when the part stops being solid, or when the fighter is further away than the rope reaches.
 
-The speed outlives the rope. In the air nothing brakes it, on the ground keys held along the way brake it only by `Glide` and bend it, letting go of them stops it, a jump keeps `Bounce` of it, and a dash that way goes on with it.
+The speed outlives the rope. In the air nothing brakes it, on the ground keys held along the way brake it only by `Glide` and bend it, letting go of them stops it, a jump keeps `Bounce` of it, and a dash that way goes on with it. A slide keeps far more of it.
+
+### Slide and double jump
+
+Numbers: `GameConfig.Movement.Slide` and `AirJump...`. Both happen on the player's own device, in `MovementController`.
+
+- **Slide.** Held on the ground it replaces walking and gliding: little braking (`Brake`), faster downhill, bent by the keys. It needs `From` studs/s to start; a slow start gets a push, at most every `PushEvery` seconds. Held through a landing it starts at once. After it has run out it takes a new press, a landing or a dash. Somebody thrown by a blow has to stop first.
+- **Double jump** (`airJump`). One, given back by the ground or a new rope. A press just before the ground waits and becomes an ordinary jump.
+- **What others see.** `Net.Slide(on)` and `Net.AirJump()` go to `MovementService`, which passes them on as `CombatFx {k="Slide"}` and `{k="AirJump"}`; the own device fires the same messages itself. `Poses.slide`, `Poses.tuck` with `Body.flip`, the dust, the rings and the sounds follow from them.
+- **What the server allows.** `MovementService` remembers how much of a rope's speed may be left (`carry`): it fades by `Slide.Fade` a second in a slide or in the air, by `Glide` on the feet. Saying "I am sliding" without a rope before it gives nothing. The height limit counts both jumps.
 
 `MovementService.rope` raises the speed limit while there is a rope and for a moment after an honest end. A rope that snapped because its fighter was somewhere else gives nothing. `MovementService.flying` is the speed the server has measured itself; `CombatService` uses it to help the blades of fast attackers, so a device cannot claim a speed to reach further. Bots do not use the hook.
 

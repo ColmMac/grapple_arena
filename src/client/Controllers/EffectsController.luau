@@ -35,6 +35,8 @@ local BROKEN = Color3.fromRGB(255, 120, 96)
 local STEAM = Color3.fromRGB(255, 214, 150)
 local FAST_LEAVE = 42 -- studs per second: whoever lets go of a rope this fast draws a ribbon behind
 local FEET = Vector3.new(0, 2.8, 0)
+local SLIDE_EVERY = 0.045 -- seconds between two puffs of dust in a slide
+local SLIDE_HOT = 38 -- studs per second from which it throws sparks and draws a ribbon: more than a push from standing gives
 local STRENGTH = { Light = 0, Heavy = 0.6, Charged = 0.85, Special = 1, Strike = 0.95, RopeMove = 1 }
 
 local me = 0
@@ -44,6 +46,8 @@ local predicted: { { attack: string, t0: number } } = {}
 -- Fighters that leave afterimages for a while: Flashstep and dashes
 type Wake = { entry: Roster.Entry, from: number, till: number, every: number, due: number, color: Color3 }
 local wakes: { Wake } = {}
+-- Whoever is sliding, and when the next puff of dust is due
+local slides: { [number]: { entry: Roster.Entry, due: number } } = {}
 -- Bodies on their way to invisible
 type Vanishing = { model: Model, parts: { any }, from: number, seconds: number }
 local vanishing: { Vanishing } = {}
@@ -262,6 +266,57 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 		wake(entry, os.clock(), GameConfig.Movement.DashTime, 0.09, color)
 	end,
 
+	Slide = function(fx)
+		local entry = Roster.get(fx.id)
+		if not fx.on or not entry then
+			slides[fx.id] = nil
+			return
+		end
+		slides[fx.id] = { entry = entry, due = 0 }
+		local velocity = entry.root.AssemblyLinearVelocity
+		if near(entry.root.Position) and velocity.Magnitude > 1 then
+			local back = -velocity.Unit
+			Pieces.burst("Dust", entry.root.Position - FEET, nil, back + Vector3.new(0, 0.6, 0))
+			Pieces.burst("DashLines", entry.root.Position - FEET * 0.5, colorOf(entry.model:GetAttribute("Weapon")), back)
+		end
+	end,
+
+	AirJump = function(fx)
+		local entry = Roster.get(fx.id)
+		if not entry then
+			return
+		end
+		Flight.thrown(entry, os.clock()) -- its sound is not that of a jump from the ground
+		if not near(entry.root.Position) then
+			return
+		end
+		local color = colorOf(entry.model:GetAttribute("Weapon"))
+		local feet = entry.root.Position - FEET
+		Pieces.burst("AirJump", feet, color, -Vector3.yAxis)
+		Pieces.ring({
+			at = CFrame.new(feet),
+			from = 0.8,
+			to = 5,
+			life = 0.36,
+			width = 0.9,
+			color = WHITE:Lerp(color, 0.35),
+			drift = Vector3.new(0, -1.2, 0),
+		})
+		if not reduced then
+			-- a second, smaller one further down: air that is pushed away
+			Pieces.ring({
+				at = CFrame.new(feet),
+				from = 0.4,
+				to = 2.8,
+				life = 0.44,
+				width = 0.6,
+				color = color,
+				drift = Vector3.new(0, -3.6, 0),
+			})
+		end
+		wake(entry, os.clock(), 0.2, 0.09, color)
+	end,
+
 	Grapple = function(fx)
 		local entry = Roster.get(fx.id)
 		if entry and typeof(fx.part) == "Instance" then -- a part this client does not have arrives as nil
@@ -428,6 +483,38 @@ local function stepWakes(now: number)
 	end
 end
 
+local function stepSlides(now: number)
+	for id, slide in slides do
+		local root = slide.entry.root
+		if slide.entry.model.Parent == nil or root.Parent == nil or slide.entry.humanoid.Health <= 0 then
+			slides[id] = nil
+			AudioController.release(`Slide{id}`)
+			continue
+		end
+		local velocity = root.AssemblyLinearVelocity
+		local speed = velocity.Magnitude
+		if now < slide.due or speed < 6 then
+			continue
+		end
+		slide.due = now + SLIDE_EVERY * (if reduced then 2 else 1)
+		-- faster sounds higher
+		AudioController.tune(`Slide{id}`, 0.8 + math.min(speed, 100) / 160)
+		if not near(root.Position) then
+			continue
+		end
+		local back = -velocity / speed
+		local heel = root.Position - FEET - back * 1.2
+		Pieces.burst("SlideDust", heel, nil, back + Vector3.new(0, 0.45, 0), math.clamp(speed / 40, 0.5, 2))
+		if speed > SLIDE_HOT then
+			local color = colorOf(slide.entry.model:GetAttribute("Weapon"))
+			Flight.ribbon(slide.entry, color, now)
+			if not reduced then
+				Pieces.burst("SlideSparks", heel, color, back + Vector3.new(0, 0.3, 0))
+			end
+		end
+	end
+end
+
 local function stepVanishing(now: number)
 	for i = #vanishing, 1, -1 do
 		local v = vanishing[i]
@@ -467,6 +554,7 @@ local function step(dt: number)
 	end
 	Ropes.step(now)
 	stepWakes(now)
+	stepSlides(now)
 	stepVanishing(now)
 	Weather.step(dt, reduced)
 	Pieces.step(dt)

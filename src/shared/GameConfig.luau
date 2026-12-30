@@ -88,6 +88,10 @@ GameConfig.Movement = {
 	Sprint = 25,
 	SprintAfter = 0.7, -- seconds of steady running before sprinting starts by itself
 	JumpHeight = 8.5,
+	AirJumps = 1, -- before landing again or hanging on a rope
+	AirJumpHeight = 6.5, -- from a standstill in the air
+	AirJumpKeep = 0.5, -- share of the speed upwards that is added to it
+	AirJumpTurn = 0.6, -- how far the keys bend a fast flight
 	AirControl = 0.55, -- share of steering kept in the air
 	LaunchedControl = 0.3, -- and while flying from a hit
 	DashSpeed = 68,
@@ -96,6 +100,19 @@ GameConfig.Movement = {
 	AirDashes = 1, -- before landing again
 	HardLanding = 55, -- falling speed that makes a landing heavy
 	HardLandingSlow = 0.18,
+	-- Held on the ground: carries the speed of a rope on. Without any it is a short push.
+	Slide = {
+		From = 15, -- studs per second it takes to start one
+		Push = 34, -- a slower start is brought up to this
+		PushEvery = 2, -- seconds between two such pushes
+		Brake = 13, -- compare Grapple.Glide
+		Against = 60, -- the same with the keys held against it
+		Turn = 2.4, -- how quickly the keys bend it
+		Slope = 0.9, -- share of gravity that speeds it up downhill, and slows it uphill
+		Ends = 14, -- slower than this it is over; nobody is to be slower than walking for long
+		Hop = 0.93, -- share of the speed a jump out of it keeps
+		Fade = 4, -- studs per second the server expects the speed of a rope to lose each second, at the very least
+	},
 	-- server checks
 	SpeedTolerance = 1.35,
 	StrikesBeforeCorrection = 4,

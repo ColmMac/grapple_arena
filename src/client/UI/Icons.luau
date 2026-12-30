@@ -195,6 +195,12 @@ local SHAPES: { [string]: { Shape } } = {
 		{ x = 15.4, y = 6.8, w = 3, h = 11, rot = -45, r = 1 },
 		{ x = 12, y = 21.4, w = 15, h = 2.6, r = 1, dark = 0.3 },
 	},
+	Slide = { -- somebody on their hip, one leg ahead
+		{ x = 6.4, y = 5.4, w = 5.8, h = 5.8, r = 99 },
+		{ x = 7.6, y = 12.4, w = 3.6, h = 9.4, rot = -18, r = 1.4 },
+		{ x = 15, y = 16.2, w = 12.4, h = 3.4, rot = 6, r = 1.4 },
+		{ x = 12, y = 21.4, w = 20, h = 2.4, r = 1, dark = 0.3 },
+	},
 	Aim = { -- where a held attack goes
 		{ x = 7, y = 12, w = 13, h = 3, r = 1 },
 		{ x = 17, y = 8.6, w = 3, h = 11, rot = -45, r = 1 },

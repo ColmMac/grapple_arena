@@ -29,6 +29,7 @@ local SHOULDER = Vector3.new(1.7, 0.7, 0)
 local PITCH_LOW, PITCH_HIGH = math.rad(-72), math.rad(58)
 local RADIUS = 0.45 -- of the ball that is moved from the head to the camera to find walls
 local FOLLOW_FLAT, FOLLOW_UP = 24, 15 -- a second; higher sticks closer to the fighter
+local LOW, LOW_SPEED = 1.3, 11 -- studs the view sinks in a slide, and how quickly
 local MAX_LAG = 3 -- studs the picture may fall behind a launched fighter
 local EASE_OUT = 5 -- how fast the camera moves back out after a wall
 local HIDE_NEAR = 4.5 -- the own body fades when the camera is pushed this close
@@ -48,6 +49,7 @@ local followSince = 0
 local distance = DISTANCE
 local shoulder = 1 -- share of the shoulder offset that fits next to a wall
 local stick = Vector2.zero
+local crouched, sunk = false, 0 -- in a slide; how much of it the view has done, 0 to 1
 local trauma = 0
 local kicks: { { degrees: number, seconds: number, at: number } } = {}
 local fov = BASE_FOV
@@ -110,6 +112,11 @@ function CameraController.kick(degrees: number, seconds: number)
 		table.remove(kicks, 1)
 	end
 	table.insert(kicks, { degrees = degrees, seconds = math.max(seconds, 0.05), at = os.clock() })
+end
+
+-- Down close to the ground, and up again
+function CameraController.crouch(on: boolean)
+	crouched = on
 end
 
 -- Is the mouse held in the middle right now?
@@ -202,7 +209,8 @@ local function follow(camera: Camera, root: BasePart, dt: number)
 
 	-- The ball starts inside the fighter's own room, which is free by definition, and first moves sideways, then back.
 	local turn = CFrame.fromOrientation(pitch, yaw, 0)
-	local head = at + FOCUS
+	sunk += ((if crouched then 1 else 0) - sunk) * (1 - math.exp(-LOW_SPEED * dt))
+	local head = at + FOCUS - Vector3.new(0, LOW * sunk, 0)
 	local side = turn:VectorToWorldSpace(SHOULDER)
 	local free = clear(head, side) / side.Magnitude
 	shoulder = if free < shoulder then free else shoulder + (free - shoulder) * (1 - math.exp(-EASE_OUT * dt))

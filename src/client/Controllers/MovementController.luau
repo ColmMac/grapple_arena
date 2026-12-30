@@ -37,11 +37,13 @@ MovementController.RopeEnded = Signal.new()
 
 local RULES = GameConfig.Movement
 local GRAPPLE = GameConfig.Grapple
+local SLIDING = RULES.Slide
 local player = Players.LocalPlayer
 
 -- The strength of a jump is worked out for normal gravity and kept, so jumps really go further when an event lowers it.
 local NORMAL_GRAVITY = 130
 local JUMP_SPEED = math.sqrt(2 * NORMAL_GRAVITY * RULES.JumpHeight)
+local AIR_JUMP_SPEED = math.sqrt(2 * NORMAL_GRAVITY * RULES.AirJumpHeight)
 local COYOTE = 0.1 -- seconds after running off an edge in which a jump still counts
 local BUFFER = 0.13 -- a jump pressed this long before landing is kept
 local LIFT_OFF = 0.12 -- seconds in which the Humanoid may not decide that it is standing again
@@ -71,15 +73,20 @@ local jumpWanted = -1e9 -- when a jump was last asked for
 local jumpHeld = false
 local sprintSwitch: boolean? = nil -- what Ctrl chose, until the fighter stops
 local steadySince: number? = nil
+local slideHeld = false
+local slideArmed = false -- holding on after a slide has run out does not start the next one; a landing or a new press does
 local lastWay = Vector3.zero
 
 -- what the body is doing
 local grounded, groundedAt = true, 0
 local justLanded = false -- this very step
-local airDashes = 0
+local airDashes, airJumps = 0, 0
 local liftOffUntil = 0
 local statesOff = false
 local fallSpeed = 0
+local groundTilt = Vector3.yAxis -- which way the ground faces
+local sliding = false
+local pushAt = -1e9 -- when the next slide may be given a push
 local groundY = 0 -- height of the ground last stood on
 local heavyUntil = 0
 local stunnedUntil = 0
@@ -222,8 +229,19 @@ local function floorVelocity(body: Body): Vector3
 	if not hit then
 		return Vector3.zero
 	end
-	groundY = hit.Position.Y
+	groundY, groundTilt = hit.Position.Y, hit.Normal
 	return flat(hit.Instance.AssemblyLinearVelocity)
+end
+
+-- Tells everybody: the pose, the dust and the sound of it follow from this
+local function setSliding(on: boolean)
+	if sliding == on then
+		return
+	end
+	sliding = on
+	CameraController.crouch(on)
+	State.CombatFx:Fire({ k = "Slide", id = player.UserId, on = on })
+	Net.send("Slide", on)
 end
 
 -- Actions -----------------------------------------------------------------------------------------
@@ -307,6 +325,8 @@ function MovementController.rope(part: BasePart, at: Vector3, rise: number?, han
 	if not body or roped or rushing or body.humanoid.Health <= 0 or os.clock() < stunnedUntil then
 		return false
 	end
+	setSliding(false)
+	airJumps = 0
 	local velocity = body.root.AssemblyLinearVelocity
 	if grounded then
 		liftOff(body)
@@ -374,6 +394,7 @@ local function rush(velocity: Vector3, seconds: number, lands: boolean)
 		return
 	end
 	unrope(body, "end")
+	setSliding(false)
 	dashing, lunging, launched = nil, nil, false
 	liftOff(body)
 	rushing = { velocity = velocity, untilTime = os.clock() + seconds, lands = lands }
@@ -426,7 +447,8 @@ function MovementController.dash(direction: Vector3, speed: number, seconds: num
 	local way = flat(direction)
 	way = if way.Magnitude > 0.05 then way.Unit else aimWay()
 	unrope(body, "end")
-	local keep = if launched and soaring and not special then flat(body.root.AssemblyLinearVelocity):Dot(way) else 0
+	local keep = if (sliding or (launched and soaring)) and not special then flat(body.root.AssemblyLinearVelocity):Dot(way) else 0
+	setSliding(false)
 	launched = false -- a dash catches a fighter that was thrown
 	lunging = nil
 	dashing = {
@@ -443,7 +465,7 @@ end
 
 -- A push along the aim at the start of a swing
 function MovementController.lunge(speed: number)
-	if speed > 0 and own and not dashing and not launched and not roped and not rushing then
+	if speed > 0 and own and not dashing and not launched and not roped and not rushing and not sliding then
 		lunging = { way = aimWay(), speed = speed, at = os.clock() }
 	end
 end
@@ -463,8 +485,8 @@ function MovementController.stunned(): boolean
 	return os.clock() < stunnedUntil
 end
 
-function MovementController.state(): { grounded: boolean, sprinting: boolean, launched: boolean, speed: number }
-	return { grounded = grounded, sprinting = sprinting, launched = launched and not soaring, speed = flatSpeed }
+function MovementController.state(): { grounded: boolean, sprinting: boolean, launched: boolean, sliding: boolean, speed: number }
+	return { grounded = grounded, sprinting = sprinting, launched = launched and not soaring, sliding = sliding, speed = flatSpeed }
 end
 
 -- A stun without a push: a guard that breaks. Stops the feet, but not a fall or a flight that was already under way.
@@ -487,6 +509,7 @@ local function launch(velocity: Vector3, stun: number)
 	end
 	local now = os.clock()
 	unrope(body, if stun > 0 then "cut" else "end")
+	setSliding(false)
 	dashing, lunging, rushing = nil, nil, nil
 	ropeEndedAt = if stun > 0 then -1e9 else ropeEndedAt
 	stunnedUntil = math.max(stunnedUntil, now + stun)
@@ -513,6 +536,7 @@ local function correct(cframe: CFrame)
 		return
 	end
 	unrope(body, "end")
+	setSliding(false)
 	dashing, lunging, rushing, launched, ropeEndedAt = nil, nil, nil, false, -1e9
 	body.root.CFrame = cframe
 	body.root.AssemblyLinearVelocity = Vector3.zero
@@ -528,7 +552,10 @@ local function updateGround(body: Body, now: number)
 	justLanded = grounded and not was
 	if grounded then
 		groundedAt = now
-		airDashes = 0
+		airDashes, airJumps = 0, 0
+		if justLanded and slideHeld and (soaring or not launched) then
+			slideArmed = true
+		end
 		if not was and fallSpeed > RULES.HardLanding then
 			heavyUntil = now + RULES.HardLandingSlow
 		end
@@ -592,6 +619,38 @@ local function tryJump(body: Body, now: number): boolean
 	return true
 end
 
+--[[
+	The second jump, in the air. It lifts from whatever speed there is, up or down, and lets the keys choose a new way: any way at
+	all for somebody slow, a bend for somebody who flies fast, none for somebody who was thrown.
+]]
+local function airJump(body: Body, way: Vector3, now: number): boolean
+	local left = BUFFER - (now - jumpWanted)
+	if left < 0 or grounded or airJumps >= RULES.AirJumps then
+		return false
+	end
+	local velocity = body.root.AssemblyLinearVelocity
+	local feet = body.humanoid.HipHeight + body.root.Size.Y / 2
+	if velocity.Y < 0 and workspace:Raycast(body.root.Position, Vector3.new(0, velocity.Y * left - feet, 0), rays) then
+		return false -- down in a moment: this press is a jump from the ground
+	end
+	jumpWanted = -1e9
+	airJumps += 1
+	local moving = flat(velocity)
+	local speed = moving.Magnitude
+	if way.Magnitude > 0.1 and not (launched and not soaring) then
+		if speed <= RULES.Sprint then
+			moving = way.Unit * math.max(speed, RULES.Walk * attackScale)
+		elseif moving:Dot(way) > 0 then
+			moving = (moving / speed + way * RULES.AirJumpTurn).Unit * speed
+		end
+	end
+	setFlat(body, moving, math.max(velocity.Y, math.max(velocity.Y, 0) * RULES.AirJumpKeep + AIR_JUMP_SPEED))
+	CameraController.kick(4, 0.25)
+	State.CombatFx:Fire({ k = "AirJump", id = player.UserId })
+	Net.send("AirJump")
+	return true
+end
+
 -- Steers a body in the air. control: share of full control.
 local function steer(velocity: Vector3, wanted: Vector3, control: number, dt: number): Vector3
 	local power = AIR_POWER * control * dt
@@ -625,6 +684,19 @@ local function glide(moving: Vector3, wanted: Vector3, dt: number): (Vector3, nu
 		moving = (moving / speed + wanted * GRAPPLE.GlideTurn * dt).Unit * speed
 	end
 	return moving, SLIDE + (GRAPPLE.Glide - SLIDE) * along
+end
+
+-- Going on in a slide: hardly any braking, downhill none at all, and the keys bend it
+local function slideOn(moving: Vector3, wanted: Vector3, dt: number): Vector3
+	local speed = moving.Magnitude
+	local way = moving / speed
+	local along = way:Dot(wanted)
+	local brake = SLIDING.Brake + (SLIDING.Against - SLIDING.Brake) * math.clamp(-along, 0, 1)
+	if along > -0.5 then
+		way = (way + wanted * SLIDING.Turn * dt).Unit
+	end
+	speed += (flat(groundTilt):Dot(way) * workspace.Gravity * SLIDING.Slope - brake) * dt
+	return way * math.clamp(speed, 0, GRAPPLE.MaxSpeed)
 end
 
 local function step(body: Body, dt: number)
@@ -664,6 +736,7 @@ local function step(body: Body, dt: number)
 		local left = dash.left - done
 		if left <= 0.05 or now >= dash.untilTime then
 			dashing = nil
+			slideArmed = slideHeld
 			-- go on at walking speed if a key is held, else stop on the spot
 			moving = if stunned then Vector3.zero else way * RULES.Walk
 			if not stunned and dash.keep > RULES.Sprint then
@@ -757,7 +830,46 @@ local function step(body: Body, dt: number)
 		moving = flat(velocity) - floor
 	end
 
-	-- 4. Flying from a hit or a rope, until the ground has stopped it
+	-- 4. Sliding, for as long as the key is held and there is speed
+	if
+		slideHeld
+		and slideArmed
+		and not sliding
+		and grounded
+		and not stunned
+		and moving.Magnitude >= SLIDING.From
+		and (soaring or not launched) -- whoever was thrown has to stop first
+	then
+		slideArmed, launched, lunging, heavyUntil = false, false, nil, 0
+		if now >= pushAt and moving.Magnitude < SLIDING.Push then
+			moving = moving.Unit * SLIDING.Push
+			pushAt = now + SLIDING.PushEvery
+		end
+		setSliding(true)
+	end
+	if sliding then
+		if slideHeld and not stunned and now - groundedAt <= COYOTE and moving.Magnitude > SLIDING.Ends then
+			if tryJump(body, now) then
+				local up = root.AssemblyLinearVelocity
+				moving = flat(up) * SLIDING.Hop
+				setFlat(body, moving, up.Y)
+				setSliding(false)
+				launched, launchedAt, soaring = moving.Magnitude > RULES.Sprint, now, true
+			else
+				moving = slideOn(moving, way, dt)
+				-- downhill along the ground instead of off it
+				local down = if grounded then math.min(-moving:Dot(groundTilt) / math.max(groundTilt.Y, 0.3), 0) else 0
+				setFlat(body, moving + floor, if down < -0.5 then math.min(velocity.Y, down) else velocity.Y)
+			end
+			drive(body, moving)
+			return
+		end
+		setSliding(false)
+		-- what is left goes on, over an edge or on the feet
+		launched, launchedAt, soaring = moving.Magnitude > RULES.Sprint, now - 1, true
+	end
+
+	-- 5. Flying from a hit or a rope, until the ground has stopped it
 	if launched then
 		if grounded and now - launchedAt > 0.08 then
 			local brake = SLIDE
@@ -786,6 +898,10 @@ local function step(body: Body, dt: number)
 				return
 			end
 		else
+			-- somebody who has just slid over an edge still has the first jump
+			if not stunned and not (soaring and tryJump(body, now)) and airJump(body, way, now) then
+				moving = flat(root.AssemblyLinearVelocity)
+			end
 			drive(body, if stunned then moving else steerLaunched(moving, way * RULES.Walk, dt))
 			return
 		end
@@ -800,8 +916,11 @@ local function step(body: Body, dt: number)
 		return
 	end
 
-	-- 5. Walking, running, jumping
+	-- 6. Walking, running, jumping
 	local jumped = tryJump(body, now)
+	if not jumped and airJump(body, way, now) then
+		moving = flat(root.AssemblyLinearVelocity)
+	end
 	local target = (if sprinting then RULES.Sprint else RULES.Walk) * weaponScale(body) * attackScale
 	if now < heavyUntil then
 		target *= HEAVY_STEP
@@ -838,12 +957,13 @@ local OFF = {
 }
 
 local function reset()
-	grounded, groundedAt, airDashes, justLanded = true, 0, 0, false
+	setSliding(false)
+	grounded, groundedAt, airDashes, airJumps, justLanded = true, 0, 0, 0, false
 	liftOffUntil, statesOff, fallSpeed = 0, false, 0
 	heavyUntil, stunnedUntil = 0, 0
 	launched, soaring, sprinting, dashing, lunging, roped = false, false, false, nil, nil, nil
 	rushing, ropeEndedAt = nil, -1e9
-	sprintSwitch, steadySince, jumpWanted = nil, nil, -1e9
+	sprintSwitch, steadySince, jumpWanted, pushAt = nil, nil, -1e9, -1e9
 	pace, attackScale, facing, flatSpeed = RULES.Walk, 1, false, 0
 end
 
@@ -871,6 +991,7 @@ local function adopt(model: Model)
 	end
 	body.maid:give(body.humanoid.Died:Connect(function()
 		unrope(body, "end")
+		setSliding(false)
 		dashing, lunging, rushing, launched = nil, nil, nil, false
 	end))
 	own = body
@@ -894,6 +1015,9 @@ end
 function MovementController.init()
 	Intents.Jump:Connect(function()
 		jumpWanted = os.clock()
+	end)
+	Intents.Slide:Connect(function(down: boolean)
+		slideHeld, slideArmed = down, down
 	end)
 	Net.on("Knockback", launch)
 	Net.on("Correct", correct)

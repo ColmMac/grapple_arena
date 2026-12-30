@@ -88,6 +88,9 @@ It is meant to be a large part of the game: used all the time, for getting about
 | `MaxSpeed` | 100 studs/s | people lose control or fly out of the arena (lower it) |
 | `Hop`, `JumpHop`, `JumpFlat` | 14, 34, 12% | letting go or jumping off gives too little or too much |
 | `Glide`, `Bounce` | 30 studs/s², 85% | the speed of a rope is gone too soon after landing (lower `Glide`, raise `Bounce`) or carries people off the islands (the other way) |
+| `Movement.Slide.Brake`, `Hop` | 13 studs/s², 93% | the same, for somebody who slides |
+| `Movement.Slide.Push` | 34 studs/s, every 2 s | sliding from a run gets people about too fast, or is not worth pressing. More than about 34 needs an allowance in `MovementService` |
+| `Movement.AirJumpHeight` | 6.5 studs | people save themselves from ring-outs with it too often (lower it) |
 
 What keeps ring-outs worth something: a stunned fighter cannot throw it, a stun cuts the rope, and then it takes 6 seconds to come back, longer than a fall. Measured in the tests with 80 ms of delay: 45 studs to a floating hook point in 0.8 s at up to 91 studs/s, onto a raised platform in 0.6 s, back from a fall close by in 0.3 s and from a deep one in 0.9 s.
 
@@ -124,7 +127,7 @@ The hook comes back at once after a hit at 35 studs/s or more that was not block
 - Push grows by up to 65% as health drops, lift by half of that. If both grew alike, distance would nearly triple instead of doubling.
 - "Leaning against it" is somebody who steers straight back for the whole flight, at 24 studs/s² (30% of an assumed 80 for full control). `MovementController` decides what it really is.
 - The main platform is 48 studs from the middle to a side. The outer ones are 22 and the high ones 13, so there a heavy hit of the Greatsword or the Battle Axe is a ring-out from anywhere.
-- An air dash is worth about 13 studs. Somebody thrown out by less than that, whose stun ends in time, can still save themselves.
+- An air dash is worth about 13 studs. Somebody thrown out by less than that, whose stun ends in time, can still save themselves. Since the double jump they have about half a second more in the air to do it, or to throw the hook. The tables above do not count that.
 
 ## Bots against each other
 

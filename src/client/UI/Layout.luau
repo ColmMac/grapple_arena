@@ -49,7 +49,7 @@ local function rect(x: number, y: number, w: number, h: number): Rect
 	return { x = x, y = y, w = w, h = h }
 end
 
-local WIDE, HIGH = 2.62, 2.2 -- units the touch buttons take: the hook reaches furthest to the left, the special furthest up
+local WIDE, HIGH = 2.94, 2.2 -- units the touch buttons take: the slide reaches furthest to the left, the special furthest up
 --[[
 	The corners a player's thumbs own on a touch screen: the stick on the left, the action buttons on the right.
 	Nothing of ours goes there. The sizes follow Controllers/Animation/TouchLayout, which works in pixels because fingers do

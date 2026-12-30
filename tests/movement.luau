@@ -263,6 +263,12 @@ do
 			sound("swing", weapon)
 			Poses.stun(weapon, i * 0.1, body)
 			sound("stun", weapon)
+			Poses.slide(weapon, flat, i * 2, i * 0.1, body)
+			sound("slide", weapon)
+			Poses.tuck(weapon, body)
+			body.flip = -i / 60 * 2 * math.pi
+			sound("flip", weapon)
+			body.flip = 0
 			Poses.launched(flat * i * 2 + Vector3.new(0, 30 - i, 0), i / 60, i * 0.1, body)
 			sound("launched", weapon)
 			Poses.fallen(flat, i / 50, 2.4, body)
@@ -308,6 +314,32 @@ do
 			-- deep in the knees after a fall there is less room: it may scrape the ground for a moment
 			check(lowest > FLOOR - 0.05 - 0.2 * motion.squash, `{weapon} is {FLOOR - lowest} studs in the ground at speed {motion.speed}`)
 		end
+		-- a slide is close to the ground, but not in it
+		for i = 0, 47 do
+			local way = i * math.pi / 12
+			Poses.slide(weapon, Vector3.new(math.sin(way), 0, -math.cos(way)), 20 + i * 1.6, i * 0.13, body)
+			Skeleton.solve(held, body, dual, transforms)
+			local placed = build(held, transforms)
+			local where = `{weapon} sliding towards {i % 24 * 15}`
+			local tip, butt = placed.Weapon * Vector3.new(0, lengths[1], 0), placed.Weapon * Vector3.new(0, -lengths[2], 0)
+			check(math.min(tip.Y, butt.Y) > FLOOR - 0.05, `{where}: the weapon is in the ground`)
+			for _, name in { "RightFoot", "LeftFoot", "LowerTorso", "LeftHand", "RightHand", "RightLowerLeg", "LeftLowerLeg" } do
+				check(placed[name].Position.Y > FLOOR + 0.1, `{where}: {name} is in the ground, at {placed[name].Position.Y}`)
+			end
+			check(placed.LowerTorso.Position.Y < -1.9, `{where}: the hips are too high`)
+			local ahead = Vector3.new(math.sin(way), 0, -math.cos(way))
+			local first = math.max(placed.RightFoot.Position:Dot(ahead), placed.LeftFoot.Position:Dot(ahead))
+			check(first > placed.Head.Position:Dot(ahead) + 0.8, `{where}: the feet do not lead`)
+		end
+		-- a flip begins and ends upright, and is upside down half way
+		Poses.tuck(weapon, body)
+		for k, up in { [0] = 1, [0.5] = -1, [1] = 1 } do
+			body.flip = -2 * math.pi * k
+			body.rootPitch = 0
+			Skeleton.solve(held, body, dual, transforms)
+			check(build(held, transforms).LowerTorso.UpVector.Y * up > 0.95, `{weapon}: a flip at {k}`)
+		end
+		body.flip = 0
 		for _, kind in { "Light", "Heavy", "Charged", "Special" } do
 			local def = WeaponConfig.attack(weapon, kind, 1)
 			for turn = 0, 15 do

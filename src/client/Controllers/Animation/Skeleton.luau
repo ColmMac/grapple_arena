@@ -19,6 +19,7 @@ local IK = require(script.Parent.IK)
 local Skeleton = {}
 
 local CHEST = Vector3.new(0, 0.6, 0) -- Swing.CHEST_HEIGHT
+local MIDDLE = CFrame.new(0, -0.7, 0) -- what a flip turns round: the middle of somebody curled up
 
 -- c0: place of the joint in the parent part, c1: in the child part. child = parent * c0 * transform * c1:Inverse()
 export type Joint = { c0: CFrame, c1: CFrame, inverse: CFrame }
@@ -46,6 +47,7 @@ export type Spec = {
 -- A pose. Angles in radians. Pitch: positive leans back. Yaw: positive turns left. Roll: positive tips left.
 export type Body = {
 	spin: number, -- turns the whole figure, feet included
+	flip: number, -- head over heels, negative is forward; set after all mixing, or half a mix would be half a turn
 	rootPos: Vector3, -- shift of the hips from where they rest
 	rootPitch: number,
 	rootYaw: number,
@@ -166,6 +168,7 @@ local UPPER_NUMBERS = {
 function Skeleton.body(): Body
 	return {
 		spin = 0,
+		flip = 0,
 		rootPos = Vector3.zero,
 		rootPitch = 0,
 		rootYaw = 0,
@@ -420,6 +423,9 @@ end
 function Skeleton.solve(spec: Spec, body: Body, dual: boolean, out: Transforms)
 	local joints = spec.joints
 	local figure = CFrame.Angles(0, body.spin, 0)
+	if body.flip ~= 0 then
+		figure *= MIDDLE * CFrame.Angles(body.flip, 0, 0) * MIDDLE:Inverse()
+	end
 	local lower = figure * CFrame.new(spec.hips + body.rootPos) * CFrame.fromOrientation(body.rootPitch, body.rootYaw, body.rootRoll)
 	out.Root = joints.Root.inverse * lower * joints.Root.c1
 	out.Waist = pivot(joints.Waist, CFrame.fromOrientation(body.waistPitch, body.waistYaw, body.waistRoll))

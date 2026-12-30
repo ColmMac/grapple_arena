@@ -31,6 +31,7 @@ local stickAngle: number?, stickAt = nil, -1e9
 local heavyAngle: number? = nil -- set while the heavy attack is held
 local blocking = false
 local hooking = false
+local sliding = false
 local scoreboard = false
 local dashUntil = -1e9
 local shownAngle, shownHolding = 1e9, false
@@ -118,6 +119,13 @@ function InputController.grapple(down: boolean)
 	end
 end
 
+function InputController.slide(down: boolean)
+	if sliding ~= down then
+		sliding = down
+		Intents.Slide:Fire(down)
+	end
+end
+
 local function showScoreboard(show: boolean)
 	if scoreboard ~= show then
 		scoreboard = show
@@ -150,6 +158,7 @@ local function letGo()
 	heavyUp()
 	block(false)
 	InputController.grapple(false)
+	InputController.slide(false)
 	MovementController.holdJump(false)
 	chooser.pressed = nil
 	dashUntil = -1e9
@@ -193,6 +202,14 @@ local GRAPPLE: Binding = {
 		InputController.grapple(false)
 	end,
 }
+local SLIDE: Binding = {
+	down = function()
+		InputController.slide(true)
+	end,
+	up = function()
+		InputController.slide(false)
+	end,
+}
 local INSPECT: Binding = {
 	down = function()
 		Intents.Inspect:Fire()
@@ -207,6 +224,7 @@ local KEYS: { [Enum.KeyCode]: Binding } = {
 	[Key.E] = GRAPPLE,
 	[Key.LeftShift] = DASH,
 	[Key.Space] = JUMP,
+	[Key.C] = SLIDE,
 	[Key.F] = INSPECT,
 	[Key.LeftControl] = SPRINT,
 	-- gamepad
@@ -218,6 +236,7 @@ local KEYS: { [Enum.KeyCode]: Binding } = {
 	[Key.ButtonA] = JUMP,
 	[Key.ButtonY] = SPECIAL,
 	[Key.ButtonL3] = SPRINT,
+	[Key.ButtonR3] = SLIDE, -- held by the thumb that looks around
 	[Key.DPadUp] = INSPECT,
 }
 local MOUSE: { [Enum.UserInputType]: Binding } = {
