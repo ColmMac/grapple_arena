@@ -51,7 +51,7 @@ local function tiles(stats: { [string]: number }): { { text: string, value: stri
 			if known.key == "wins" and matches and matches > 0 then
 				table.insert(out, { text = "Win rate", value = Format.percent(wins / matches) })
 			elseif known.key == "deaths" and eliminations then
-				table.insert(out, { text = "Eliminations per loss", value = string.format("%.1f", eliminations / math.max(deaths, 1)) })
+				table.insert(out, { text = "Elims per loss", value = string.format("%.1f", eliminations / math.max(deaths, 1)) })
 			end
 		end
 	end

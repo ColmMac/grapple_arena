@@ -164,7 +164,7 @@ function Kit.diamond(parent: Instance?, size: number, color: Color3, props: Prop
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Rotation = 45,
 	})
-	diamond:SetAttribute("Turned", true) -- see hideAtEdges
+	diamond:SetAttribute("Turned", "Self") -- see hideAtEdges
 	Kit.round(diamond, math.max(1, size * 0.12))
 	return Kit.set(diamond, props)
 end
@@ -740,11 +740,31 @@ end
 -- A scrolling area that grows with what is in it. Leaves room for its bar on the right.
 --[[
 	Roblox does not promise to clip frames that are turned, and icons are full of them: they could stick out above and below a
-	list. So whatever carries the attribute "Turned" is hidden as soon as it is not completely inside the list.
+	list. So they are hidden as soon as they are not completely inside it. The attribute "Turned" marks them: "Inside" is a frame
+	that holds turned ones (its children are hidden), "Self" is turned itself. What is measured always stays visible, because
+	hidden things are left out of layouts and their position cannot be trusted.
 ]]
 local function hideAtEdges(scroll: ScrollingFrame)
-	local turned: { GuiObject } = {}
+	local marked: { { measure: GuiObject, hide: { GuiObject } } } = {}
 	local stale, waiting = true, false
+	local function collect(from: Instance)
+		for _, item in from:GetChildren() do
+			local kind = item:GetAttribute("Turned")
+			if kind == "Self" then
+				table.insert(marked, { measure = from :: GuiObject, hide = { item :: GuiObject } })
+			elseif kind == "Inside" then
+				local parts = {}
+				for _, part in item:GetChildren() do
+					if part:IsA("GuiObject") then
+						table.insert(parts, part)
+					end
+				end
+				table.insert(marked, { measure = item :: GuiObject, hide = parts })
+			else
+				collect(item)
+			end
+		end
+	end
 	local function look()
 		waiting = false
 		if not scroll:IsDescendantOf(game) then
@@ -752,18 +772,17 @@ local function hideAtEdges(scroll: ScrollingFrame)
 		end
 		if stale then
 			stale = false
-			turned = {}
-			for _, item in scroll:GetDescendants() do
-				if item:IsA("GuiObject") and item:GetAttribute("Turned") then
-					table.insert(turned, item)
-				end
-			end
+			marked = {}
+			collect(scroll)
 		end
 		local top = scroll.AbsolutePosition.Y - 2
 		local bottom = top + scroll.AbsoluteWindowSize.Y + 4
-		for _, item in turned do
-			local y = item.AbsolutePosition.Y
-			item.Visible = y >= top and y + item.AbsoluteSize.Y <= bottom
+		for _, entry in marked do
+			local y = entry.measure.AbsolutePosition.Y
+			local fits = y >= top and y + entry.measure.AbsoluteSize.Y <= bottom
+			for _, part in entry.hide do
+				part.Visible = fits
+			end
 		end
 	end
 	local function soon()
@@ -825,7 +844,8 @@ function Kit.tabs(
 		Selectable = false,
 	}, nil) :: ScrollingFrame
 	Kit.set(row, options.props)
-	Kit.pad(row, 3, 3, 3, 3)
+	row.Size += UDim2.fromOffset(0, 6) -- the ring around a selected tab needs room, or the row would cut it off
+	Kit.pad(row, 3)
 	Kit.list(row, "X", 6, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	local shown: { [string]: () -> () } = {}
 	local current = selected
@@ -837,10 +857,11 @@ function Kit.tabs(
 			Text = "",
 			AutoButtonColor = false,
 			BackgroundColor3 = Color.Raised,
-			Size = UDim2.fromScale(0, 1),
+			Size = UDim2.fromOffset(0, options.height),
 			AutomaticSize = Enum.AutomaticSize.X,
 			LayoutOrder = i,
 		}, row) :: TextButton
+		Kit.frame(tab, { Name = "Least", Size = UDim2.fromOffset(options.height, 1) }) -- short words must be tapped as well
 		first = first or tab
 		Kit.blade(tab, 10)
 		local label = Kit.heading(tab, item.text, options.textSize, {
@@ -1050,7 +1071,12 @@ function Kit.choice(
 	onChange: (string) -> (),
 	props: Props?
 ): (TextButton?, (string) -> ())
-	local tabs = Kit.tabs(parent, items, value, onChange, { height = 44, textSize = 17, props = props })
+	local size = if props then props.Size else nil
+	local tabs = Kit.tabs(parent, items, value, onChange, {
+		height = if size then size.Y.Offset else 44,
+		textSize = 17,
+		props = props,
+	})
 	-- lines up with the other controls, which all end at the right
 	local list = tabs.root:FindFirstChildOfClass("UIListLayout")
 	if list then

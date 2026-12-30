@@ -77,7 +77,7 @@ end
 
 -- A small drawing of the item, for its card
 local function sample(parent: Instance, item: Cosmetic, size: number)
-	parent:SetAttribute("Turned", true) -- see hideAtEdges in Kit
+	parent:SetAttribute("Turned", "Inside") -- see hideAtEdges in Kit
 	local colors = colorsOf(item)
 	local middle = { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }
 	if item.kind == "Trail" then
@@ -238,7 +238,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 
 	-- weapon filter: press one to see only its things, again to see all
 	local weaponButtons: { [string]: Kit.Button } = {}
-	local side = if compact then canvas.target else 52
+	local side = if compact then canvas.target else math.max(canvas.target, 52)
 	local rebuild: () -> ()
 	if compact then
 		-- no room for four buttons beside the title: one steps through them
@@ -297,14 +297,14 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		end
 	end
 	local tabHeight = if compact then canvas.target else math.max(canvas.target, 48)
-	Kit.tabs(body, tabs, kindFilter, function(id)
-		kindFilter = id
-		rebuild()
-	end, { height = tabHeight, textSize = if compact then 15 else 20 })
-
 	local detailWidth = if compact then math.min(250, canvas.width * 0.36) else 400
 	local gap = if compact then 8 else 24
 	local gridWidth = canvas.width - 2 * (if compact then 14 else 48) - detailWidth - gap
+	Kit.tabs(body, tabs, kindFilter, function(id)
+		kindFilter = id
+		rebuild()
+	end, { height = tabHeight, textSize = if compact then 15 else 20, props = { Size = UDim2.fromOffset(gridWidth, tabHeight) } })
+
 	local list = Kit.scroll(body, -1, {
 		Name = "Grid",
 		Position = UDim2.fromOffset(0, tabHeight + 8),

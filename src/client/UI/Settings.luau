@@ -361,7 +361,10 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 			State.set("Settings", new)
 			show()
 		end,
-		props = { Name = "Reset", Size = UDim2.fromOffset(if compact then 100 else 150, if compact then canvas.target else 52) },
+		props = {
+			Name = "Reset",
+			Size = UDim2.fromOffset(if compact then 100 else 150, if compact then canvas.target else math.max(canvas.target, 52)),
+		},
 	})
 	-- changed somewhere else, for example by the server's copy arriving
 	maid:give(State.on("Settings", function(settings)
