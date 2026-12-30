@@ -52,6 +52,7 @@ type Move = {
 	special: Types.SpecialDef?,
 	blade: HitboxService.Blade,
 	damageScale: number,
+	run: Vector3, -- how the attacker was moving before the swing; the step forward that belongs to it earns no bonus
 	activeAt: number,
 	recoverAt: number,
 	endsAt: number,
@@ -179,6 +180,7 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 			log = {},
 		},
 		damageScale = damageScale,
+		run = fighter.root.AssemblyLinearVelocity,
 		activeAt = activeAt,
 		recoverAt = recoverAt,
 		endsAt = recoverAt + def.recovery,
@@ -293,7 +295,7 @@ local function cut(c: Combatant, move: Move, touch: HitboxService.Touch, now: nu
 	local stood = move.blade.place or c.fighter.root.Position
 	local outward = touch.body - stood
 	local velocity = CombatRules.launch(outward, touch.direction, def.knockback, def.lift)
-	velocity = CombatRules.scaled(velocity, CombatRules.momentum(c.fighter.root.AssemblyLinearVelocity, outward))
+	velocity = CombatRules.scaled(velocity, CombatRules.momentum(move.run, outward))
 	if not touch.last then
 		velocity *= CombatRules.SpinHold
 	end
