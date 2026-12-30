@@ -193,8 +193,10 @@ if part == "states" then
 		Engine.run(0.1)
 		check("and is let go", C.attack(a, "ChargeRelease", 1, 0, 0))
 		check("a tap is a heavy attack", last("Swing").attack == "Heavy")
-		Engine.run(2)
+		Engine.run(G.heavy.windup + G.heavy.active + 0.1) -- longer, and the launch carries the victim out of the arena
 		check("heavy damage", near(health(b), 100 - G.heavy.damage), health(b))
+		put(b, 0, -7)
+		Engine.run(1.2)
 		b.humanoid.Health = 100
 		put(b, 0, -7)
 		C.attack(a, "ChargeStart", 0, 0, 0)
@@ -258,8 +260,16 @@ if part == "specials" then
 			strikes += 1
 			return real(position, radius, damage)
 		end
+		-- a life starts with half the cooldown still to go
+		local atSpawn = Engine.require(H.Shared.Util.CombatRules).SpecialAtSpawn
+		local function charge(special: any)
+			Engine.run(special.cooldown * atSpawn + 0.1)
+		end
 		local slam = W.Greatsword.special
 		local a, b, side, far = H.bare(-1, 0, 0), H.bare(-2, 0, -5), H.bare(-3, 12, 0), H.bare(-4, 30, 0)
+		Engine.run(slam.cooldown * atSpawn - 0.3)
+		check("no special right after a respawn", C.special(a, 1, 0, 0) == false)
+		Engine.run(0.4)
 		check("Groundbreaker starts", C.special(a, 1, 0, 0))
 		check("its cooldown refuses the next", C.special(a, 1, 0, 0) == false)
 		Engine.run(1.4)
@@ -272,6 +282,7 @@ if part == "specials" then
 
 		local cyclone = W.Spear.special
 		a, b = H.bare(-1, 0, 0, "Spear"), H.bare(-2, 0, -6)
+		charge(cyclone)
 		C.special(a, 0, 0, 0)
 		Engine.run(1.6)
 		local hits = #fx("Hit")
@@ -281,6 +292,7 @@ if part == "specials" then
 
 		local flash = W.DualDaggers.special
 		a, b = H.bare(-1, 0, 20, "DualDaggers"), H.bare(-2, 0, 8)
+		charge(flash)
 		C.special(a, 0, 0, 0)
 		check("Flashstep cannot be hit at first", a.invulnerableUntil > Engine.serverTime() + flash.invulnerable * 0.8)
 		Engine.run(0.45)
@@ -302,6 +314,7 @@ if part == "specials" then
 
 		local axe = W.BattleAxe.special
 		a, b = H.bare(-1, 0, 0, "BattleAxe"), H.bare(-2, 0, -5, "DualDaggers", BACK)
+		charge(axe)
 		C.special(a, 0, 0, 0)
 		Engine.run(0.2)
 		C.attack(b, "Light", 0, BACK, 0)
