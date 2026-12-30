@@ -22,6 +22,7 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 | Tutorial on its own server: the way there and back | Published place, a new account |
 | Blackwater, the city: is it bright enough to see people, is there too much or too little rain, do the routes feel good | `lune run tools/map_place City`, open `build/GrappleCity.rbxl`; routes in [CITY_ROUTES.md](CITY_ROUTES.md) |
 | Blackwater on a phone: frame rate, and how long the shapes take to appear | Private publish; `MeshSeconds` on workspace |
+| Vote for the map: long enough, clear enough? Does the city behind the menu look the same after a match on the islands? | Play in `build/GrappleArena.rbxl`; `skip` to get there faster |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |
@@ -34,7 +35,7 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 - Duels (1v1, 2v2, 3v3): a small symmetrical arena, rounds without respawn, first to 3; queue across servers with teleport, parties, rematch, rating
 - Uploading the sounds (by hand, `tools/audio/upload.md`)
 - Emotes, victory poses
-- A vote for the next map, or a change of map between matches: a server keeps its map for now
+- A third map for the free slot of the vote ([ADDING_CONTENT.md](ADDING_CONTENT.md#change-the-city-or-add-another-map))
 - A sound of rain for the city
 
 ## Known bugs

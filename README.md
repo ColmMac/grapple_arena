@@ -20,7 +20,7 @@ You need [Roblox Studio](https://create.roblox.com) and [Rojo](https://rojo.spac
 rojo build -o build/GrappleArena.rbxl
 ```
 
-Open `build/GrappleArena.rbxl` in Studio and press Play. Each start picks one of the two maps; `lune run tools/map_place City` makes a `build/GrappleCity.rbxl` that always has the city. Weapons and arena are packed in the project; nothing has to be imported or uploaded.
+Open `build/GrappleArena.rbxl` in Studio and press Play. Before every match people vote for the map; `lune run tools/map_place City` makes a `build/GrappleCity.rbxl` that always has the city. Weapons and arena are packed in the project; nothing has to be imported or uploaded.
 
 | | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|

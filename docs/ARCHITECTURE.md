@@ -124,7 +124,7 @@ The floating hook points come from `ArenaLayout.hooks` and are made by `HookPoin
 
 ## Match
 
-`Waiting -> Intermission -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> Intermission ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing. Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
+`Waiting -> MapVote -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> MapVote ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing. Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
 
 `MatchService` calls `CombatService.setEnabled(true)` when Active begins and `setEnabled(false)` when it ends; outside it every attack is refused. A player who leaves is eliminated with cause `Left`, so whoever hit them last still gets the point. Somebody who joins a running match is told `WeaponSelect` with a clock of their own until they have chosen. During a match `MatchService.participants()` is only those taking part.
 
@@ -183,7 +183,12 @@ Capture the flag is played on a bigger map: `flagIslands` in `Main.json` adds an
 
 ### Maps, and the city
 
-The main game has two maps, listed in `src/shared/MapConfig.luau`. The attribute `Map` of `workspace` says which one a server has: `Islands`, `City`, or `Random` (as built) to pick one when it starts. Duels have their own arena, and the tutorial is always on the islands. `src/server/MapSetup.luau` decides this before anything reads a layout, moves the model from `ServerStorage` to `workspace.Arena` and sets the light. A map stays for as long as the server runs: all code reads its layout once.
+The main game has two maps, listed in `src/shared/MapConfig.luau`. Before each match the people who signed up vote for one (phase `MapVote`, message `VoteMap`, `MatchInfo.vote`, screen `UI/MapVote`). The most votes win, a tie or no vote at all is left to chance, bots do not vote. `MapConfig.Slots` cards are shown; those without a map say "coming soon". Duels have their own arena, and the tutorial is always on the islands.
+
+- The map in use is `workspace.Arena`; the others wait in `ReplicatedStorage.Maps`, so clients have them already when the vote ends. The attribute `Map` of `workspace` names the one in use, `MapVote` says that there is a vote.
+- `ArenaService.change` swaps them, only between matches: `MapSetup.swap` moves the models, then `ArenaLayout` reads the other file. So **never keep a copy of a layout's numbers**. Work them out inside `ArenaPlaces.watch`, and use `ArenaPlaces.arena` for parts of the model; both run again after every change.
+- A place file with the name of a map in `Map` instead of `Vote` stays on that map and has an intermission instead of the vote (`tools/map_place`).
+- Behind the menus there is always the city (`MapConfig.Menu`). `SceneController` decides what a screen looks at: the arena during a match, otherwise the city, and if that is not in place, a copy 20,000 studs away that exists on this client only. Light and sky are set there, on the client, because menu and match may be on different maps.
 
 `Layouts/City.json` has the same form as `Main.json`, without what a city has no use for, and with these besides:
 

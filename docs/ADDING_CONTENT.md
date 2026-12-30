@@ -33,7 +33,7 @@ The islands that only capture the flag has are in the same file under `flagIslan
 
 Without `assets/roblox/Arena.rbxm` the server builds the same layout from plain parts (`src/server/ArenaFallback.luau`), so a new layout can be played before anything is modelled.
 
-A server has one arena for as long as it runs: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. The maps of the main game are apart from that, see below. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2.
+What a server is for never changes: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. The maps of the main game are apart from that, see below. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2.
 
 ## Change the city, or add another map
 
@@ -45,7 +45,13 @@ The city is planned in [`tools/blender/city_plan.py`](../tools/blender/city_plan
 
 `lune run tools/map_place City` turns the build into `build/GrappleCity.rbxl`, whose server always has the city; `Islands` does the same for the islands.
 
-Another map: a layout in `src/shared/Layouts`, a line for it in `ArenaLayout.luau`, its model under `ServerStorage` in `default.project.json`, a build step in `build_all.py` and `bake.luau`, and an entry in `MapConfig.Maps` and `MapConfig.Order` with its light.
+Another map, for example the third one in the vote:
+
+1. A layout in `src/shared/Layouts`, and a line for it in `LAYOUTS` in `ArenaLayout.luau`. It needs a `lobbyCamera`.
+2. Its model under `ServerStorage` in `default.project.json`, and a build step in `build_all.py` and `bake.luau`. Without a model the server builds it from plain parts.
+3. An entry in `MapConfig.Maps` with name, a line about it and its light, and its id at the end of `MapConfig.Order`. It takes the slot that says "coming soon".
+4. A picture for its card in `src/client/UI/MapArt.luau`. Without one the card shows a hook point.
+5. `lune run tests/maps`, which plays a match on one map after the other.
 
 ## Add an arena event
 
