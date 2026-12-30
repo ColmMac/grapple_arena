@@ -313,6 +313,25 @@ for _, q in layout.movers do
 		check((m.PrimaryPart.Size - Vector3.new(table.unpack(q.size))).Magnitude < 0.01, `{q.name}: size`)
 	end
 end
+for _, q in layout.perches do
+	local floor = {}
+	for k = 1, 4 do
+		local part = find(collision, `{q.name}{k}`)
+		if check(part, `Collision.{q.name}{k} exists`) then
+			check(near(topOf(part), q.position[2]), `{q.name}{k}: top at {topOf(part)}`)
+			table.insert(floor, part)
+		end
+	end
+	checkOctagon(q.name, q.position, q.apothem, floor)
+end
+for _, q in layout.arches do
+	local legA, legB, lintel = find(collision, `{q.name}LegA`), find(collision, `{q.name}LegB`), find(collision, `{q.name}Lintel`)
+	if check(legA and legB and lintel, `{q.name} has two legs and a lintel`) then
+		check(near(topOf(legA), layout.top + q.under) and near(topOf(legB), layout.top + q.under), `{q.name}: the legs reach the lintel`)
+		check(near(topOf(lintel), layout.top + q.under + q.lintel), `{q.name}: height`)
+		check(near((legA.CFrame.Position - legB.CFrame.Position).Magnitude, 2 * q.half), `{q.name}: width`)
+	end
+end
 for _, q in layout.pillars do
 	local part = find(collision, q.name)
 	if check(part, `Collision.{q.name} exists`) then

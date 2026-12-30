@@ -478,6 +478,23 @@ def gate_glow():
     return join(out)
 
 
+def arch(half, leg, under, lintel, seed=6):
+    """Spans the mouth of a bridge: wide enough to swing through, and its lintel is something to hook"""
+    rng = random.Random(seed)
+    out = []
+    for side in (-1, 1):
+        out.append(box((leg + 0.3, leg + 0.3, 1.5), S5, 0.26, 1.25).at(0, side * half, 0.7))
+        out.append(box((leg, leg, 0.5), BRASS, 0.14, 1.15).at(0, side * half, 1.7))
+        out.append(courses(rng, leg * 0.88, leg * 0.88, under - 3.6, 5, S3, 0.12, 0.9).at(0, side * half, 1.95))
+        out.append(box((leg, leg + 0.6, 1.65), S4, 0.26, 1.25, taper=(1.05, 1.12)).at(0, side * half, under - 0.83))
+    long = 2 * half + leg
+    out.append(box((leg, long, lintel - 0.7), S3, 0.28, 1.25).at(0, 0, under + (lintel - 0.7) / 2))
+    out.append(box((leg + 0.5, long + 1.4, 0.7), S5, 0.2, 1.25).at(0, 0, under + lintel - 0.35))
+    for x in (-1, 1):
+        out.append(box((0.24, long - 2.0, 0.4), BRASS, 0.06, 1.15).at(x * (leg / 2 + 0.02), 0, under + 0.7))
+    return join(out)
+
+
 def both_x(s):
     return s
 
@@ -810,8 +827,9 @@ def pillar_glow(broken=False):
 
 
 # Far away ------------------------------------------------------------------------------------------------------------------
-def islet(r, depth, seed, trees=0, ruin=False, moss=MOSS, edge=0.0):
-    """A small floating rock with a green cap. Used close by as company for the big islands and, larger, on the horizon."""
+def islet(r, depth, seed, trees=0, ruin=False, moss=MOSS, edge=0.0, level=False):
+    """A small floating rock with a green cap. Larger, on the horizon; level: one to stand on, trees along the rim."""
+    rise = 0.15 if level else 1.0
     rng = random.Random(seed)
     rock = cliff(r, depth, seed, ((0.55, 5, 0.50, 0.45, 0.8), (0.0, 1, 0.62, 1.0, 1.0)), -0.3, edge=edge)
     n = 16
@@ -819,10 +837,10 @@ def islet(r, depth, seed, trees=0, ruin=False, moss=MOSS, edge=0.0):
     V, F, C = [], [], []
     light, main, dark = (rgb(c) for c in moss)
     rings = []
-    for s, z in ((0.55, 0.10 * r), (0.9, 0.03 * r), (1.04, -0.05 * r), (1.0, None)):
+    for s, z in ((0.55, 0.10 * r * rise), (0.9, 0.03 * r * rise), (1.04, -0.05 * r), (1.0, None)):
         rings.append(len(V))
         V += [(x * s, y * s, -r * rng.uniform(0.12, 0.36) if z is None else z) for x, y in pts]
-    V.append((0, 0, 0.13 * r))
+    V.append((0, 0, 0.13 * r * rise))
     for i in range(n):
         F.append((rings[0] + i, rings[0] + (i + 1) % n, len(V) - 1)); C.append(main)
     for a, b, c in zip(rings, rings[1:], (main * 1.04, light, main * 0.8)):
@@ -831,9 +849,9 @@ def islet(r, depth, seed, trees=0, ruin=False, moss=MOSS, edge=0.0):
             F.append((a + i, b + i, b + j, a + j)); C.append(c)
     s = rock + Shape(V, F, np.clip(C, 0, 1), 40)
     for k in range(trees):
-        a, q = rng.uniform(0, TAU), r * rng.uniform(0.15, 0.62)
+        a, q = rng.uniform(0, TAU), r * (rng.uniform(0.78, 0.86) if level else rng.uniform(0.15, 0.62))
         h = r * rng.uniform(0.55, 1.0)
-        s += pine(h, h * 0.30, seed=k, tiers=3).at(q * math.cos(a), q * math.sin(a), 0.07 * r)
+        s += pine(h, h * 0.30, seed=k, tiers=3).at(q * math.cos(a), q * math.sin(a), 0.07 * r * rise)
     if ruin:
         for side in (-1, 1):
             s += box((r * 0.16, r * 0.16, r * 0.8), S3, r * 0.02, 1.25).at(0, side * r * 0.32, r * 0.45)

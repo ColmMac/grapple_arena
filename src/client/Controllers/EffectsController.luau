@@ -22,6 +22,7 @@ local Weather = require(script.Parent.Effects.Weather)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
+local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.WeaponConfig)
 
 local EffectsController = {}
@@ -34,7 +35,7 @@ local BROKEN = Color3.fromRGB(255, 120, 96)
 local STEAM = Color3.fromRGB(255, 214, 150)
 local FAST_LEAVE = 42 -- studs per second: whoever lets go of a rope this fast draws a ribbon behind
 local FEET = Vector3.new(0, 2.8, 0)
-local STRENGTH = { Light = 0, Heavy = 0.6, Charged = 0.85, Special = 1 }
+local STRENGTH = { Light = 0, Heavy = 0.6, Charged = 0.85, Special = 1, Strike = 0.95, RopeMove = 1 }
 
 local me = 0
 local reduced = false
@@ -80,19 +81,31 @@ local function showSwing(id: number, info: any)
 	if not entry then
 		return
 	end
-	local def = WeaponConfig.attack(info.weapon, info.attack, info.charge)
+	local def = if info.attack == "Special"
+		then WeaponConfig.Weapons[info.weapon :: any].special
+		else WeaponConfig.attack(info.weapon, info.attack, info.charge)
 	local now = os.clock()
 	local start = clock(info.t0)
 	local cut = start + def.windup
 	-- a hair early and late: the ribbon needs a frame to begin, and the last piece of the arc should not be missing
 	Blades.stop(entry)
 	Blades.cut(entry, cut - 0.03, cut + def.active + 0.02, STRENGTH[info.attack :: "Light"] or 0, reduced)
-	if info.attack ~= "Special" then
+	local color = colorOf(info.weapon)
+	if info.attack == "Strike" then
+		wake(entry, math.max(now, start), def.windup + def.active, 0.07, color)
+		return
+	elseif info.attack ~= "Special" and info.attack ~= "RopeMove" then
 		return
 	end
-	local special = WeaponConfig.Weapons[info.weapon :: any].special
-	local color = colorOf(info.weapon)
-	if special.dash then
+	local special = def :: Types.SpecialDef
+	if info.attack == "RopeMove" and not special.drag then
+		-- Skyfall, Slipstream, Lance: a pop where it began and afterimages all the way
+		Pieces.burst("Blink", entry.root.Position, color)
+		wake(entry, math.max(now, start), def.windup + def.active, 0.055, color)
+		if special.fall then
+			Blades.heat(entry, start, cut, cut + def.active)
+		end
+	elseif special.dash then
 		-- Flashstep: a pop where it started, afterimages along the way
 		Pieces.burst("Blink", entry.root.Position, color)
 		wake(entry, math.max(now, start), def.windup + special.dash.duration, 0.055, color)
@@ -174,7 +187,8 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 				entry,
 				start + GameConfig.Fighter.ChargeStart,
 				start + GameConfig.Fighter.ChargeFull,
-				start + GameConfig.Fighter.ChargeMax + 0.3
+				-- on a rope a blow can be held for as long as the rope lasts
+				start + (if Ropes.has(fx.id) then GameConfig.Grapple.MaxTime else GameConfig.Fighter.ChargeMax + 0.3)
 			)
 		end
 	end,
@@ -251,7 +265,13 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 	Grapple = function(fx)
 		local entry = Roster.get(fx.id)
 		if entry and typeof(fx.part) == "Instance" then -- a part this client does not have arrives as nil
-			Ropes.show(entry, fx.part, fx.at, colorOf(entry.model:GetAttribute("Weapon")))
+			Ropes.show(entry, fx.part, fx.at, colorOf(entry.model:GetAttribute("Weapon")), fx.seconds)
+		end
+	end,
+
+	Hooked = function(fx)
+		if fx.how == "Blocked" and near(fx.pos) then
+			Pieces.burst("Blocked", fx.pos, GUARD)
 		end
 	end,
 

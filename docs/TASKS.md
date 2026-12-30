@@ -12,6 +12,8 @@ Combat, balance, bots, movement, camera, input, grapple hook, animation, weapons
 |---|---|
 | Final version in Studio: look, sound, feel of all four weapons | Play; `Dev` commands in [TESTING.md](TESTING.md) |
 | Grapple hook: speed, steering, cooldown, look of the hook points | Hold E at a floating crystal and look past it; hook the side of a raised platform; jump off and hook the edge |
+| The map for the hook: are there too many or too few hook points, do the arches get in the way, are the rocks outside worth going to | Swing round the outside once; fly in through an arch over a bridge; land on a rock; dive from the hook point high over the middle |
+| Fighting from the rope: is the speed bonus felt, are the strike and the four rope moves easy to land, is being hooked fair | Hold Heavy on the rope and let go as you pass; Q on the rope with each weapon; hook a standing, a blocking and a flying fighter |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |

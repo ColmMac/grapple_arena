@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local AnimationController = require(script.Parent.AnimationController)
+local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local EffectsController = require(script.Parent.EffectsController)
 local MovementController = require(script.Parent.MovementController)
@@ -26,7 +27,7 @@ local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.WeaponConfig)
 
-local FIGHTER, GUARD, MOVEMENT = GameConfig.Fighter, GameConfig.Guard, GameConfig.Movement
+local FIGHTER, GUARD, MOVEMENT, RUSH = GameConfig.Fighter, GameConfig.Guard, GameConfig.Movement, GameConfig.Rush
 local BUFFER = 0.25 -- seconds a button may be pressed too early
 local AUTO_RELEASE = FIGHTER.ChargeMax - 0.12 -- let go just before the server would, so that both do the same
 local FACE_AFTER = 0.35 -- keep looking along the aim for a moment after a swing, so that a combo does not turn the body back and forth
@@ -63,6 +64,7 @@ local waiting: Waiting?
 local heavyHeld: number? -- the angle, while the heavy button is down
 local combo, comboUntil = 0, 0
 local specialAt, dashAt = 0, 0 -- when they are ready again
+local specialLength = 0 -- of the cooldown that runs: the rope move has its own
 local dashUntil, airDashes = 0, 0
 local stunnedUntil = 0
 local holding, guarding, guardSeen = false, false, false -- block button; arms are up; the server agreed
@@ -98,6 +100,11 @@ local function mayAct(): boolean
 	return State.get("Fighting") == true and not State.get("MenuOpen") and fightIsOn()
 end
 
+-- On the rope or just off it: a held blow becomes a swing strike and the special the rope move
+local function onRope(): boolean
+	return MovementController.sinceRope() <= RUSH.StrikeAfter
+end
+
 local function nextSeq(what: "Swing" | "Charge" | "Dash", readyAt: number?): number
 	seq = (seq + 1) % 2 ^ 30
 	sent[seq] = { what = what, readyAt = readyAt }
@@ -106,7 +113,7 @@ end
 
 local function showCooldowns()
 	local def = WeaponConfig.Weapons[weapon]
-	local special, dash = def.special.cooldown, def.dashCooldown
+	local special, dash = if specialLength > 0 then specialLength else def.special.cooldown, def.dashCooldown
 	-- by position and by name, whichever the reader prefers
 	State.set("Cooldowns", {
 		Special = { specialAt - special, special, start = specialAt - special, length = special },
@@ -174,6 +181,7 @@ local function reset()
 	table.clear(sent)
 	heavyHeld = nil
 	comboUntil, specialAt, dashAt, dashUntil, airDashes, stunnedUntil = 0, 0, 0, 0, 0, 0
+	specialLength = 0
 	holding, guarding, guardSeen = false, false, false
 	stopUntil = 0
 	showCooldowns()
@@ -183,8 +191,10 @@ end
 -- Attacks -------------------------------------------------------------------------------------------
 local function swing(kind: Types.AttackKind, wanted: number, charge: number, id: number, now: number): (number, number, number)
 	local yaw, pitch = aim()
-	local special = if kind == "Special" then WeaponConfig.Weapons[weapon].special else nil
-	local def: Types.AttackDef = special or WeaponConfig.attack(weapon, kind, charge)
+	local def: Types.AttackDef = if kind == "Special"
+		then WeaponConfig.Weapons[weapon].special
+		else WeaponConfig.attack(weapon, kind, charge)
+	local special = if kind == "Special" or kind == "RopeMove" then def :: Types.SpecialDef else nil
 	local asked = wrap(wanted)
 	local angle = if special then CombatRules.specialAngle(special, asked) else asked
 	local info = {
@@ -235,8 +245,43 @@ local function release(angle: number, now: number)
 	local charge = CombatRules.charge(held)
 	combo = 0
 	local id = nextSeq("Swing")
-	local asked, yaw, pitch = swing(if charge then "Charged" else "Heavy", angle, charge or 0, id, now)
-	Net.send("Attack", "ChargeRelease", asked, yaw, pitch, id)
+	local strike = charge ~= nil and onRope()
+	local asked, yaw, pitch = swing(if strike then "Strike" elseif charge then "Charged" else "Heavy", angle, charge or 0, id, now)
+	Net.send("Attack", if strike then "StrikeRelease" else "ChargeRelease", asked, yaw, pitch, id)
+end
+
+-- The special on a rope. False if this is no place for it and the ordinary one should be used.
+local function ropeMove(angle: number, now: number): boolean
+	local rope = WeaponConfig.Weapons[weapon].rope
+	local share, velocity = 1, Vector3.zero
+	if rope.fall then
+		local height, way = MovementController.dive(rope.fall)
+		if not height then
+			if way then
+				return false -- so low that the ordinary slam reaches the ground
+			end
+			AudioController.play("UIError") -- nothing below to land on
+			return true
+		end
+		share, velocity = height, way :: Vector3
+	end
+	combo = 0
+	local id = nextSeq("Swing", specialAt)
+	specialAt = now + rope.cooldown
+	specialLength = rope.cooldown
+	-- the server has to hear of it before it hears that the rope is gone
+	local asked, yaw, pitch = swing("RopeMove", angle, share, id, now)
+	Net.send("RopeMove", asked, yaw, pitch, id)
+	local def = WeaponConfig.attack(weapon, "RopeMove", share)
+	if rope.fall then
+		MovementController.plunge(velocity, def.windup)
+	elseif rope.burst then
+		MovementController.burst(rope.burst.speed, def.windup + def.active)
+	elseif rope.drag then
+		MovementController.hang(rope.drag.keep, def.windup + def.active * 0.5)
+	end
+	showCooldowns()
+	return true
 end
 
 local function perform(request: Waiting, now: number)
@@ -251,8 +296,12 @@ local function perform(request: Waiting, now: number)
 		startCharge(request.angle, now)
 		release(request.angle, now)
 	elseif request.what == "Special" and now >= specialAt then
+		if onRope() and ropeMove(request.angle, now) then
+			return
+		end
 		combo = 0
 		local id = nextSeq("Swing", specialAt)
+		specialLength = WeaponConfig.Weapons[weapon].special.cooldown
 		specialAt = now + WeaponConfig.Weapons[weapon].special.cooldown
 		local asked, yaw, pitch = swing("Special", request.angle, 0, id, now)
 		Net.send("Special", asked, yaw, pitch, id)
@@ -285,7 +334,7 @@ end
 local function dashIn(now: number): number
 	local wait = math.max(dashAt - now, dashUntil - now, stunnedUntil - now, 0)
 	if move then
-		local shock = if move.kind == "Special" then WeaponConfig.Weapons[weapon].special.shock else nil
+		local shock = if move.kind == "Special" or move.kind == "RopeMove" then (move.def :: Types.SpecialDef).shock else nil
 		wait = math.max(wait, move.recoverAt + (if shock then shock.delay + 0.03 else 0) - now)
 	end
 	return wait
@@ -391,6 +440,9 @@ local function onResult(id: number, accepted: boolean)
 	stance(os.clock())
 end
 
+-- Attacks of the same button, told apart by how long it was held and whether there was a rope
+local RELEASED = { Heavy = true, Charged = true, Strike = true }
+
 -- The server's version of the own swing. Usually the same; if not, its timing is the one that counts for the next request.
 local function onOwnSwing(fx: any)
 	if not move then
@@ -403,7 +455,7 @@ local function onOwnSwing(fx: any)
 			move.recoverAt += late
 			move.endsAt += late
 		end
-	elseif (fx.attack == "Heavy" or fx.attack == "Charged") and (move.kind == "Heavy" or move.kind == "Charged") then
+	elseif RELEASED[fx.attack] and RELEASED[move.kind] then
 		-- let go right at the border between a tap and a hold
 		local def = WeaponConfig.attack(fx.weapon, fx.attack, fx.charge)
 		local since = now - (workspace:GetServerTimeNow() - fx.t0)
@@ -433,8 +485,9 @@ local function onFx(fx: Types.CombatFx)
 			-- the blade bites: a jolt, and the feet stop for a few hundredths. The swing itself keeps its timing, because
 			-- the server is still counting along with it.
 			local power = strength(fx) * (if fx.blocked then 0.5 else 1)
-			CameraController.shake(power * 0.55)
-			CameraController.kick(-1 - power * 4, 0.1 + power * 0.08)
+			local rush = fx.rush or 0 -- the faster, the harder it lands
+			CameraController.shake(power * (0.55 + 0.45 * rush))
+			CameraController.kick(-1 - power * 4 - rush * 3, 0.1 + power * 0.08)
 			stopUntil = os.clock() + 0.03 + power * 0.06
 		end
 	elseif fx.k == "Parry" then
@@ -496,6 +549,7 @@ local function follow(model: Model)
 		end
 		if State.get("Fighting") ~= alive then
 			State.set("Fighting", alive)
+			State.set("Strike", false)
 			if alive then
 				specialAt = os.clock() + WeaponConfig.Weapons[weapon].special.cooldown * CombatRules.SpecialAtSpawn
 				showCooldowns()
@@ -549,7 +603,9 @@ local function update()
 			charging.full = true
 			CameraController.kick(-3, 0.15) -- felt, not only seen: it will not get any stronger
 		end
-		if held >= AUTO_RELEASE then
+		-- on a rope it can be held for as long as it takes to get there
+		local rested = MovementController.sinceRope()
+		if math.min(held, rested) >= AUTO_RELEASE then
 			release(heavyHeld or 0, now)
 			heavyHeld = nil
 		end
@@ -586,6 +642,7 @@ local function update()
 			Net.send("Aim", yaw, pitch)
 		end
 	end
+	State.set("Strike", onRope())
 	stance(now)
 end
 

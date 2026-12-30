@@ -266,7 +266,8 @@ end
 -- The rush of air of a swing. EffectsController calls this once per swing, predicted or not, so it is never heard twice.
 function AudioController.swing(id: number, info: any)
 	local weapon, attack = info.weapon, info.attack
-	local name = `{weapon}_{if attack == "Charged" then "Heavy" else attack}`
+	local name =
+		`{weapon}_{if attack == "Charged" or attack == "Strike" then "Heavy" elseif attack == "RopeMove" then "Special" else attack}`
 	if not known(name) then
 		return
 	end
@@ -294,6 +295,9 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 	Hit = function(fx)
 		if fx.stun > 0 then
 			AudioController.silence(fx.to)
+		end
+		if fx.damage <= 0 then
+			return -- pulled in by a hook, which has a sound of its own
 		end
 		if fx.blocked then
 			AudioController.playAt("Block", fx.pos)
@@ -353,6 +357,11 @@ local COMBAT: { [string]: (fx: any) -> () } = {
 		local position = where(fx.id)
 		if position then
 			AudioController.playAt("Grapple", position, if fx.id == me then 1 else 0.7)
+		end
+	end,
+	Hooked = function(fx)
+		if fx.how == "Blocked" then
+			AudioController.playAt("Block", fx.pos)
 		end
 	end,
 	Shock = function(fx)

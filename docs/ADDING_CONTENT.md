@@ -12,7 +12,7 @@ lune run tests/combat balance    # prints time to eliminate, launch distances an
 ## Add a weapon
 
 1. `src/shared/Types.luau`: add its id to `WeaponId`.
-2. `src/shared/WeaponConfig.luau`: copy the nearest existing weapon, give it numbers, and add the id to `Order`. `motion` is `Arc`, `Thrust` or `Spin`; `grip` is `TwoHanded` or `Dual`.
+2. `src/shared/WeaponConfig.luau`: copy the nearest existing weapon, give it numbers, and add the id to `Order`. `motion` is `Arc`, `Thrust` or `Spin`; `grip` is `TwoHanded` or `Dual`. `strike` and `rope` are its two attacks from the grapple rope; `fall`, `burst` and `drag` are the understood kinds of rope move.
 3. `tools/blender/weapons.py`: write a function that returns its parts (Blade, Edge, Guard, Grip, Gem), hand at the origin and blade up, and add it to `WEAPONS`. Run `tools/build_assets.sh`. Make the model as long as `range` says, or hits will look wrong.
 4. `src/shared/WeaponModels.luau`: its angle in the hand in `GripTilt`.
 5. `src/client/Controllers/Animation/Poses.luau`: how it is held. Swings need nothing: they are worked out from `WeaponConfig` through `Util/Swing`.
@@ -25,7 +25,9 @@ Skins, titles and trails for it go in `ProgressionConfig.luau`. Mastery is creat
 
 ## Change or add an arena
 
-[`src/shared/ArenaLayout.json`](../src/shared/ArenaLayout.json) says where everything is: platforms, bridges, moving platforms, pads, vents, pillars, spawns and the borders. Blender, the server, the clients and the bots all read it. After a change run `tools/build_assets.sh`, or the models will no longer match the ground.
+[`src/shared/ArenaLayout.json`](../src/shared/ArenaLayout.json) says where everything is: platforms, bridges, moving platforms, pads, vents, pillars, arches, perches, hook points, spawns and the borders. Blender, the server, the clients and the bots all read it. After a change run `tools/build_assets.sh`, or the models will no longer match the ground.
+
+Hook points: every place people stand on needs at least two within 75 studs, and every hook point two others within 70 (`tests/systems` checks both). About 24 studs above a floor gives long passes at the height of a sword; from 32 on people mostly fly over heads. Hook points alone need no `tools/build_assets.sh`.
 
 Without `assets/roblox/Arena.rbxm` the server builds the same layout from plain parts (`src/server/ArenaFallback.luau`), so a new layout can be played before anything is modelled.
 

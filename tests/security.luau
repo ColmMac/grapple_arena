@@ -77,6 +77,12 @@ local GOOD: { [string]: () -> { any } } = {
 	Grapple = function()
 		return { Engine.service("Workspace").Arena:FindFirstChildWhichIsA("BasePart", true), V(0, 0, 0) }
 	end,
+	RopeMove = function()
+		return { 0, 0, 0, 1 }
+	end,
+	HookFighter = function()
+		return { -1 }
+	end,
 	LetGo = function()
 		return {}
 	end,
@@ -228,7 +234,7 @@ if part == "requests" then
 		local real = os.clock()
 		for frame = 1, 60 do
 			for _ = 1, 100 do
-				for _, name in { "Attack", "Special", "Dash", "Block", "Grapple", "LetGo", "Aim" } do
+				for _, name in { "Attack", "Special", "Dash", "Block", "Grapple", "HookFighter", "RopeMove", "LetGo", "Aim" } do
 					fire(eve, name, GOOD[name](), #GOOD[name]())
 				end
 			end

@@ -150,6 +150,31 @@ GameConfig.Grapple = {
 	JumpFlat = 0.12, -- and that share of the flat speed
 	LeaveUp = 72, -- those two never make it more than this
 	HopAfter = 0.35, -- seconds on the rope until letting go gives all of that
+
+	-- hooking a fighter: somebody who stands is flown to, somebody who is stunned or in the air is pulled in
+	FighterRange = 50,
+	FighterTime = 2, -- seconds the flight to them may take
+	FighterArrive = 6, -- studs from them where the rope lets go
+	FighterLeave = 40, -- flat speed that is left then, at most
+	PullPace = 75, -- studs per second somebody is pulled at
+	PullQuickest = 0.25, -- seconds a pull takes, at least and at most
+	PullSlowest = 0.6,
+	PullShort = 5, -- studs in front of the puller where it ends
+	PullStun = 0.3,
+}
+
+-- Fighting at the speed of a rope. Counts while on the rope and for a moment after it; running, dashing and lunging never do.
+GameConfig.Rush = {
+	From = 35, -- studs per second towards the target at which a blow starts to gain
+	Full = 90, -- and at which it has gained everything
+	Damage = 0.5, -- that is this much more damage
+	Knockback = 0.6, -- and this much further
+	After = 1.5, -- seconds after the rope in which speed still counts
+	StrikeAfter = 0.7, -- and in which the swing strike and the rope moves can still be used
+	StrikeLeast = 0.7, -- share of a swing strike that was hardly held; all of it when held as long as a full charge
+	-- a parry turns the speed against its owner: this share of it is added to how they are thrown back
+	ParriedPush = 0.7,
+	ParriedLift = 0.15,
 }
 
 GameConfig.Net = {

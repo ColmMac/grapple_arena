@@ -3,7 +3,8 @@
 local Types = {}
 
 export type WeaponId = "Greatsword" | "DualDaggers" | "Spear" | "BattleAxe"
-export type AttackKind = "Light" | "Heavy" | "Charged" | "Special"
+-- Strike: a heavy attack held on the rope and let go. RopeMove: the special, used on the rope.
+export type AttackKind = "Light" | "Heavy" | "Charged" | "Special" | "Strike" | "RopeMove"
 export type Motion = "Arc" | "Thrust" | "Spin"
 export type EliminationCause = "Health" | "RingOut" | "Hazard" | "Left"
 
@@ -26,6 +27,8 @@ export type AttackDef = {
 	moveScale: number, -- walking speed while attacking
 	shake: number, -- camera feedback, 0 to 1
 	rehit: number?, -- seconds before the same target can be hit again (nil: once per swing)
+	fast: boolean?, -- made for the speed of a rope: checked more closely, and helped in height as well
+	rush: number?, -- how much more than others it gains from speed (nil: 1), see GameConfig.Rush
 }
 
 export type SpecialDef = AttackDef & {
@@ -36,6 +39,19 @@ export type SpecialDef = AttackDef & {
 	dash: { speed: number, duration: number }?,
 	invulnerable: number?, -- seconds without taking hits from the start
 	armour: number?, -- 0 to 1: share of hitstun and knockback ignored during the wind-up
+	-- rope moves only
+	fall: Fall?,
+	burst: { speed: number }?, -- shoots off to where the player looks, at least this fast
+	drag: { range: number, keep: number, stun: number }?, -- pulls somebody into the blow; keep: share of the own speed that is left
+}
+-- A dive to the ground. The blow comes with the landing, so its wind-up lasts as long as the fall.
+export type Fall = {
+	speed: number, -- downwards
+	drift: number, -- forwards
+	least: number, -- studs of height it needs
+	height: number, -- and the most it can come down from
+	full: number, -- height from which the shock ring has its whole strength
+	weakest: number, -- share of that strength from the least height
 }
 
 export type WeaponDef = {
@@ -54,6 +70,8 @@ export type WeaponDef = {
 	heavy: AttackDef,
 	charged: AttackDef, -- at full charge; weaker charges fall between heavy and this
 	special: SpecialDef,
+	strike: AttackDef,
+	rope: SpecialDef, -- takes the place of the special on the rope and shares its cooldown
 }
 
 -- Anyone who can fight: a player or a bot. Owned by FighterService; other systems read it and change it through services.
@@ -145,6 +163,9 @@ export type ProfileView = {
 	saving: boolean, -- false when data could not be loaded, so nothing will be saved
 }
 
+-- Fly: the thrower flies to them. Pull: they are pulled in. Blocked: knocked away by a guard. Miss: dodged. Refused: never thrown.
+export type HookResult = "Fly" | "Pull" | "Blocked" | "Miss" | "Refused"
+
 -- Something every client shows. `id` is a fighter id. t0 is a server time (workspace:GetServerTimeNow()).
 export type CombatFx =
 	{
@@ -172,12 +193,15 @@ export type CombatFx =
 		weapon: WeaponId?,
 		blocked: boolean,
 		stun: number,
+		rush: number?, -- 0 to 1: how much speed was in it
 	}
 	| { k: "Parry", by: number, against: number, pos: Vector3 }
 	| { k: "GuardBreak", id: number, pos: Vector3 }
 	| { k: "Dash", id: number, dir: Vector3, t0: number }
-	| { k: "Grapple", id: number, part: BasePart, at: Vector3, t0: number } -- at: in the part's own space
+	| { k: "Grapple", id: number, part: BasePart, at: Vector3, t0: number, seconds: number? } -- at: in the part's own space. seconds: gone by itself after that
 	| { k: "GrappleEnd", id: number, refused: boolean?, cut: boolean? } -- refused: there never was a rope as far as the server is concerned. cut: by a blow
+	| { k: "GrappleReady", id: number, roped: boolean } -- a fast hit or an elimination: no cooldown. roped: for the rope still in use
+	| { k: "Hooked", id: number, victim: number, how: HookResult, pos: Vector3 } -- the hook met a fighter
 	| { k: "Shock", id: number, weapon: WeaponId, pos: Vector3, radius: number }
 	| { k: "Elim", victim: number, killer: number?, cause: EliminationCause, pos: Vector3, effect: string? }
 	| { k: "Spawn", id: number, pos: Vector3 }

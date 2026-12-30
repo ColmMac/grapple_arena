@@ -39,6 +39,7 @@ Folders, commands and controls: [README](../README.md). How the parts work toget
 ## What has not been checked
 
 - The final merged version in Studio. Its parts were seen in earlier builds, the last merge only by automated tests.
+- Fighting from the rope in Studio: the speed bonus, the swing strike, the four rope moves and hooking other fighters have only been run in the test engine.
 - The grapple hook in Studio: how it feels to fly and steer, how the rope, the pose and the floating hook points look, whether ring-outs still count with only 3 seconds of cooldown.
 - Effects and sounds with your own eyes and ears.
 - Four of the five events in Studio, among them the collapse of the middle.

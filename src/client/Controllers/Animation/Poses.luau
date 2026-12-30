@@ -362,6 +362,8 @@ local ACCENTS: { [string]: Accent } = {
 	Heavy = { pull = 0.75, follow = 0.8, twist = 1.3, crouch = 0.46, step = 1.15, hold = 0.36 },
 	Charged = { pull = 0.85, follow = 0.95, twist = 1.4, crouch = 0.56, step = 1.3, hold = 0.42 },
 	Special = { pull = 0.6, follow = 0.5, twist = 1.2, crouch = 0.6, step = 1.15, hold = 0.45 },
+	Strike = { pull = 0.85, follow = 0.95, twist = 1.4, crouch = 0.4, step = 1.2, hold = 0.36 },
+	RopeMove = { pull = 0.6, follow = 0.5, twist = 1.2, crouch = 0.6, step = 1.15, hold = 0.45 },
 }
 
 export type Attack = {
@@ -456,7 +458,7 @@ end
 
 -- Specials have an overhead wind-up of their own: how far the weapon is raised, 0 to 1
 local function raised(attack: Attack, t: number): number
-	if attack.kind ~= "Special" or attack.def.motion ~= "Arc" then
+	if (attack.kind ~= "Special" and attack.kind ~= "RopeMove") or attack.def.motion ~= "Arc" then
 		return 0
 	end
 	local k = math.clamp(t / attack.def.windup, 0, 1)

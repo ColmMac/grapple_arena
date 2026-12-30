@@ -142,7 +142,7 @@ function Swing.steps(def: AttackDef): number
 		end
 	end
 	local dash = (def :: any).dash -- specials only
-	local speed = if dash then dash.speed else GameConfig.Movement.Sprint + def.lunge
+	local speed = if dash then dash.speed elseif def.fast then GameConfig.Grapple.MaxSpeed else GameConfig.Movement.Sprint + def.lunge
 	return math.ceil((travel + speed * def.active) / STEP)
 end
 

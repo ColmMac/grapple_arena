@@ -7,7 +7,10 @@
 	A slam (a special with `shock`) always comes down, which takes away 45% of its own lift; the ring is not affected.
 	To add a weapon: add its id to Types.WeaponId, an entry here, its id to Order, and a model (docs/ADDING_CONTENT.md).
 ]]
+local GameConfig = require(script.Parent.GameConfig)
 local Types = require(script.Parent.Types)
+
+local RUSH = GameConfig.Rush
 
 local WeaponConfig = {}
 
@@ -103,6 +106,49 @@ WeaponConfig.Weapons = {
 			shock = { radius = 17, damage = 20, knockback = 56, lift = 30, delay = 0.02 },
 			armour = 0.6,
 		},
+		strike = {
+			motion = "Arc",
+			damage = 28,
+			windup = 0.1,
+			active = 0.2,
+			recovery = 0.45,
+			range = 10.5,
+			inner = 1,
+			radius = 1.2,
+			arc = 200,
+			knockback = 50,
+			lift = 28,
+			hitstun = 0.45,
+			guardDamage = 50,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 0.7,
+			fast = true,
+		},
+		rope = {
+			name = "Skyfall",
+			description = "Let go of the rope and plunge. The higher you were, the bigger the shockwave where you land.",
+			cooldown = 11,
+			motion = "Arc",
+			damage = 30,
+			windup = 0.12,
+			active = 0.16,
+			recovery = 0.55,
+			range = 9,
+			inner = 1,
+			radius = 1.2,
+			arc = 170,
+			knockback = 50,
+			lift = 50,
+			hitstun = 0.5,
+			guardDamage = 60,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 1,
+			fast = true,
+			shock = { radius = 22, damage = 26, knockback = 62, lift = 34, delay = 0.02 },
+			fall = { speed = 130, drift = 26, least = 5, height = 65, full = 40, weakest = 0.55 },
+		},
 	},
 	DualDaggers = {
 		id = "DualDaggers",
@@ -192,6 +238,48 @@ WeaponConfig.Weapons = {
 			shake = 0.3,
 			dash = { speed = 125, duration = 0.2 },
 			invulnerable = 0.24,
+		},
+		strike = {
+			motion = "Arc",
+			damage = 20,
+			windup = 0.07,
+			active = 0.18,
+			recovery = 0.25,
+			range = 7.5,
+			inner = 0.5,
+			radius = 1.1,
+			arc = 180,
+			knockback = 44,
+			lift = 20,
+			hitstun = 0.35,
+			guardDamage = 28,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 0.45,
+			fast = true,
+		},
+		rope = {
+			name = "Slipstream",
+			description = "Shoot off to where you look, blades out, and keep every bit of the speed.",
+			cooldown = 7,
+			motion = "Spin",
+			damage = 22,
+			windup = 0.06,
+			active = 0.34,
+			recovery = 0.14,
+			range = 7,
+			inner = 0,
+			radius = 1.4,
+			arc = 720,
+			knockback = 50,
+			lift = 24,
+			hitstun = 0.4,
+			guardDamage = 30,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 0.5,
+			fast = true,
+			burst = { speed = 92 },
 		},
 	},
 	Spear = {
@@ -283,6 +371,48 @@ WeaponConfig.Weapons = {
 			rehit = 0.27,
 			armour = 0.4,
 		},
+		strike = {
+			motion = "Thrust",
+			damage = 24,
+			windup = 0.08,
+			active = 0.22,
+			recovery = 0.35,
+			range = 16,
+			inner = 2,
+			radius = 1.1,
+			arc = 24,
+			knockback = 46,
+			lift = 24,
+			hitstun = 0.4,
+			guardDamage = 36,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 0.55,
+			fast = true,
+		},
+		rope = {
+			name = "Lance",
+			description = "Hold the point out in front of you. No other blow gains as much from speed.",
+			cooldown = 9,
+			motion = "Thrust",
+			damage = 22,
+			windup = 0.1,
+			active = 0.42,
+			recovery = 0.35,
+			range = 17.5,
+			inner = 2,
+			radius = 1.3,
+			arc = 8,
+			knockback = 38,
+			lift = 24,
+			hitstun = 0.5,
+			guardDamage = 60,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 0.8,
+			fast = true,
+			rush = 1.8,
+		},
 	},
 	BattleAxe = {
 		id = "BattleAxe",
@@ -373,10 +503,83 @@ WeaponConfig.Weapons = {
 			shock = { radius = 9, damage = 12, knockback = 40, lift = 26, delay = 0.02 },
 			armour = 0.8,
 		},
+		strike = {
+			motion = "Arc",
+			damage = 30,
+			windup = 0.1,
+			active = 0.18,
+			recovery = 0.42,
+			range = 10,
+			inner = 1,
+			radius = 1.3,
+			arc = 160,
+			knockback = 48,
+			lift = 28,
+			hitstun = 0.5,
+			guardDamage = 56,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 0.75,
+			fast = true,
+		},
+		rope = {
+			name = "Reel In",
+			description = "Hook whoever you look at and drag them into the axe.",
+			cooldown = 9,
+			motion = "Arc",
+			damage = 34,
+			windup = 0.42,
+			active = 0.22,
+			recovery = 0.5,
+			range = 10,
+			inner = 0.5,
+			radius = 1.5,
+			arc = 190,
+			knockback = 74,
+			lift = 34,
+			hitstun = 0.6,
+			guardDamage = 90,
+			lunge = 0,
+			moveScale = 0.7,
+			shake = 0.95,
+			fast = true,
+			armour = 0.4,
+			drag = { range = 42, keep = 0.4, stun = 0.5 },
+		},
 	},
 } :: { [Types.WeaponId]: Types.WeaponDef }
 
--- The attack a request turns into. charge: 0 to 1, only for "Charged" (0 is the heavy attack, 1 the full charge).
+local function weakened(def: Types.AttackDef, share: number): Types.AttackDef
+	local less = table.clone(def)
+	for _, field in { "damage", "knockback", "lift", "guardDamage" } do
+		(less :: any)[field] = (def :: any)[field] * share
+	end
+	return less
+end
+
+-- A dive from this share of its greatest height: the wind-up is the fall, and the ring grows with it
+local function dived(def: Types.SpecialDef, fall: Types.Fall, share: number): Types.SpecialDef
+	local height = share * fall.height
+	local strength = fall.weakest + (1 - fall.weakest) * math.clamp((height - fall.least) / (fall.full - fall.least), 0, 1)
+	local dive = table.clone(def)
+	dive.windup = def.windup + height / fall.speed
+	local shock = def.shock
+	if shock then
+		dive.shock = {
+			radius = shock.radius * strength,
+			damage = shock.damage * strength,
+			knockback = shock.knockback * strength,
+			lift = shock.lift * strength,
+			delay = shock.delay,
+		}
+	end
+	return dive
+end
+
+--[[
+	The attack a request turns into. charge, 0 to 1: for "Charged" 0 is the heavy attack and 1 the full charge; for "Strike" how
+	long it was held; for the "RopeMove" of the Greatsword the height it comes down from. Other attacks have no use for it.
+]]
 function WeaponConfig.attack(weapon: Types.WeaponId, kind: Types.AttackKind, charge: number?): Types.AttackDef
 	local def = WeaponConfig.Weapons[weapon]
 	if kind == "Light" then
@@ -387,6 +590,11 @@ function WeaponConfig.attack(weapon: Types.WeaponId, kind: Types.AttackKind, cha
 		return def.special
 	end
 	local k = math.clamp(charge or 1, 0, 1)
+	if kind == "Strike" then
+		return weakened(def.strike, RUSH.StrikeLeast + (1 - RUSH.StrikeLeast) * k)
+	elseif kind == "RopeMove" then
+		return if def.rope.fall then dived(def.rope, def.rope.fall, k) else def.rope
+	end
 	if k >= 1 then
 		return def.charged
 	end

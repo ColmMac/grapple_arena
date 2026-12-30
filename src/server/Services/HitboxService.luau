@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local CombatRules = require(ReplicatedStorage.Shared.Util.CombatRules)
 local FighterService = require(script.Parent.FighterService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MovementService = require(script.Parent.MovementService)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -161,6 +162,19 @@ function HitboxService.ground(from: Vector3, depth: number): RaycastResult?
 	return workspace:Raycast(from, Vector3.new(0, -depth, 0), rayParams)
 end
 
+-- Nothing to stand on under a fighter's feet? A wide ball, not a ray, for those who stand on an edge.
+function HitboxService.airborne(position: Vector3): boolean
+	return workspace:Spherecast(position, 1, Vector3.new(0, -CombatRules.Feet - 1.5, 0), rayParams) == nil
+end
+
+-- Where a dive from here comes down, see CombatRules.dive
+function HitboxService.dive(position: Vector3, yaw: number, fall: Types.Fall): (Vector3?, number)
+	local landing, share = CombatRules.dive(position, yaw, fall, function(from, way)
+		return workspace:Raycast(from, way, rayParams)
+	end)
+	return landing, share
+end
+
 -- Chest or head in sight is enough: a low wall protects only what is behind it
 function HitboxService.reaches(from: Vector3, body: Vector3): boolean
 	return HitboxService.clear(from, body) or HitboxService.clear(from, body + Vector3.new(0, 2, 0))
@@ -177,13 +191,25 @@ local function standing(attacker: Fighter, blade: Blade, upTo: number): Vector3
 		return position
 	end
 	local velocity = attacker.root.AssemblyLinearVelocity
-	local ahead = Vector3.new(velocity.X, 0, velocity.Z)
+	-- on foot, up and down is only a jump; from a rope it is half of the way
+	local ahead = if blade.def.fast then velocity else Vector3.new(velocity.X, 0, velocity.Z)
 	if ahead ~= ahead then
 		return position
 	elseif ahead.Magnitude > blade.fastest then
 		ahead = ahead.Unit * blade.fastest
 	end
 	return position + ahead * blade.lead
+end
+
+-- Where a player's fighter has got to on their own screen by now, as far as the server's own measure of their speed goes
+function HitboxService.ahead(fighter: Types.Fighter): Vector3
+	local position, velocity = fighter.root.Position, fighter.root.AssemblyLinearVelocity
+	local player, fastest = fighter.player, MovementService.flying(fighter)
+	if not player or velocity ~= velocity or fastest <= 0 then
+		return position
+	end
+	local way = if velocity.Magnitude > fastest then velocity.Unit * fastest else velocity
+	return position + way * math.min(player:GetNetworkPing() / 2, GameConfig.Net.MaxWindupCredit)
 end
 
 -- The way of a Flashstep, up to the first wall

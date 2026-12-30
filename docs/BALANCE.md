@@ -17,6 +17,7 @@ What the numbers in `src/shared/WeaponConfig.luau` lead to. The tables are print
 - Light attacks alone need 3 to 6 seconds to eliminate somebody who does nothing.
 - The stun of a light attack ends before the next one can land, so there is no endless combo. Stun also shrinks by 28% with each hit in a row, and one chain never holds longer than 1.6 s.
 - A heavy hit from the middle of the main platform never rings out at full health, but does from half way to the edge late in a fight.
+- From the rope at full speed no strike and no rope move takes more than 55 health, and none throws somebody unhurt out from the middle. Once they are hurt it can.
 - Greatsword launches furthest and Dual Daggers least in light, heavy and charged. The Spear is the longest in all three.
 
 ### Speed and damage
@@ -89,6 +90,33 @@ It is meant to be a large part of the game: used all the time, for getting about
 | `OverFlatMost` | 42 studs/s | people fly over a platform instead of landing on it (lower it) |
 
 What keeps ring-outs worth something: a stunned fighter cannot throw it, a stun cuts the rope, and then it takes 6 seconds to come back, longer than a fall. Measured in the tests with 80 ms of delay: 45 studs to a floating hook point in 0.8 s at up to 91 studs/s, onto a raised platform in 0.6 s, back from a fall close by in 0.3 s and from a deep one in 0.9 s.
+
+## Fighting from the rope
+
+Speed is what makes a blow from the rope strong. The low hook points (18 and 24 studs above the floor) are what brings it to people on the ground: looking level, somebody stays at the height of a sword for about 1.3 s from 24 studs, 0.3 to 0.4 s from 32 or more. Numbers: `GameConfig.Rush`, and `strike` and `rope` of each weapon. `lune run tests/ropefight` checks the limits.
+
+| Number | Value | Change it if |
+|---|---|---|
+| `From`, `Full` | 35, 90 studs/s towards the target | the bonus comes too easily (raise them) or never (lower them) |
+| `Damage`, `Knockback` | +50%, +60% at full speed | fly-bys decide everything (lower) or are not worth it (raise) |
+| `After` | 1.5 s after the rope | speed should count longer after letting go |
+| `StrikeAfter` | 0.7 s after the rope | letting go of the rope first costs people the strike |
+| `ParriedPush` | 0.7 of the attacker's speed | parrying a fast attacker is worth too little or too much |
+| `Grapple.FighterRange`, `FighterTime` | 50 studs, 2 s | fighters are hooked from too far away |
+| `Grapple.PullStun` | 0.3 s | a pull is a sure hit (lower it) |
+
+Running, dashes and lunges never count: ground combat is what it was.
+
+| Weapon | Swing strike | Rope move | Damage | Cooldown | What speed does |
+|---|---|---|---|---|---|
+| Greatsword | 28 | Skyfall | 30, ring 26 from 40 studs up | 11 s | nothing: height makes the ring bigger |
+| Dual Daggers | 20 | Slipstream | 22 | 7 s | the ordinary bonus; the move itself brings 92 studs/s |
+| Spear | 24 | Lance | 22 | 9 s | 1.8 times the ordinary bonus |
+| Battle Axe | 30 | Reel In | 34 | 9 s | the ordinary bonus, though its owner mostly hangs still |
+
+A strike that was hardly held has 70% of its strength. The rope move and the special share one clock.
+
+The hook comes back at once after a hit at 35 studs/s or more that was not blocked, and after an elimination. A blocked or dodged hook costs the whole 3 seconds, and being hit off the rope still costs 6.
 
 ## How the launches are worked out
 

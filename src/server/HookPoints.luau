@@ -1,7 +1,7 @@
 --!strict
 --[[
 	The floating hook points over the gaps and the middle: a small rock with a glowing crystal under it, made from
-	ArenaLayout.hooks. Only the grapple hook notices them. Fighters, blades and the camera go through.
+	ArenaLayout.hooks. A `bare` one hangs in an arch and has no rock. Only the grapple hook notices them. Fighters, blades and the camera go through.
 	The ball `Hit` is what the hook finds; it carries the attribute HookPoint.
 ]]
 local PhysicsService = game:GetService("PhysicsService")
@@ -28,7 +28,7 @@ local function part(name: string, size: Vector3, frame: CFrame, color: Color3, p
 	return made
 end
 
-local function build(name: string, at: Vector3, parent: Instance)
+local function build(name: string, at: Vector3, bare: boolean, parent: Instance)
 	local model = Instance.new("Model")
 	model.Name = name
 	local hit = part("Hit", Vector3.one * BALL, CFrame.new(at), CRYSTAL, model)
@@ -44,6 +44,10 @@ local function build(name: string, at: Vector3, parent: Instance)
 	crystal.Material = Enum.Material.Neon
 	crystal.CastShadow = false
 
+	if bare then
+		model.Parent = parent
+		return
+	end
 	-- MeshStore puts the modelled rock here; without it only the crystal is seen
 	local turn = CFrame.Angles(0, math.atan2(at.Z, at.X), 0)
 	local rock = part("Rock", ROCK_SIZE, CFrame.new(at + Vector3.new(0, 1.2 + ROCK_SIZE.Y / 2, 0)) * turn, ROCK, model)
@@ -61,7 +65,7 @@ function HookPoints.add(arena: Instance)
 	local folder = Instance.new("Folder")
 	folder.Name = "Hooks"
 	for _, place in Layout.hooks do
-		build(place.name, ArenaMotion.vector(place.position), folder)
+		build(place.name, ArenaMotion.vector(place.position), place.bare == true, folder)
 	end
 	folder.Parent = arena
 end

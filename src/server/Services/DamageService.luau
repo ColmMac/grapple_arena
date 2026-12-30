@@ -28,6 +28,9 @@ export type Hit = {
 	guardDamage: number?, -- nil: cannot be blocked
 	point: Vector3?,
 	seenAt: number?, -- server time of what the attacker saw; a dodge counts if it covered that moment
+	speed: number?, -- how fast the attacker came in: a parry turns it against them
+	rush: number?, -- 0 to 1: the bonus they got for it, already part of the numbers above; for the effects
+	exact: boolean?, -- the launch is to lead to a certain place, so missing health does not make it stronger
 	ring: boolean?, -- a shock ring: can be blocked but not parried, as there is no blade to knock aside
 }
 export type Outcome = { dealt: number, blocked: boolean, parried: boolean, eliminated: boolean }
@@ -41,7 +44,7 @@ export type Elimination = {
 	position: Vector3,
 }
 
-local GUARD = GameConfig.Guard
+local GUARD, RUSH = GameConfig.Guard, GameConfig.Rush
 local GUARD_TICK = 0.1
 local PARRY_PUSH, PARRY_LIFT = 20, 8 -- a parried attacker is thrown back a step
 
@@ -131,7 +134,7 @@ local function finish(victim: Fighter, cause: Types.EliminationCause, now: numbe
 	} :: Elimination)
 end
 
-local function parry(victim: Fighter, from: Fighter, point: Vector3, now: number)
+local function parry(victim: Fighter, from: Fighter, point: Vector3, speed: number, now: number)
 	victim.guard = math.min(GUARD.Max, victim.guard + GUARD.ParryGuardGain)
 	FighterService.syncGuard(victim)
 	Net.fireAll("CombatFx", { k = "Parry", by = victim.id, against = from.id, pos = point } :: Types.CombatFx)
@@ -140,7 +143,12 @@ local function parry(victim: Fighter, from: Fighter, point: Vector3, now: number
 		return
 	end
 	local time = stun(from, attacker, GUARD.ParryStun, now, true)
-	local back = CombatRules.launch(from.root.Position - victim.root.Position, Vector3.zero, PARRY_PUSH, PARRY_LIFT)
+	local back = CombatRules.launch(
+		from.root.Position - victim.root.Position,
+		Vector3.zero,
+		PARRY_PUSH + speed * RUSH.ParriedPush,
+		PARRY_LIFT + speed * RUSH.ParriedLift
+	)
 	KnockbackService.launch(from, back, time)
 end
 
@@ -210,7 +218,7 @@ function DamageService.apply(victim: Types.Fighter, hit: Hit): Outcome
 	local blocked, broke = false, false
 	if from and hit.guardDamage and status.guarding and CombatRules.covers(victim.yaw, from.root.Position - victim.root.Position) then
 		if now <= status.parryUntil and not hit.ring then
-			parry(victim, from, point, now)
+			parry(victim, from, point, hit.speed or 0, now)
 			return { dealt = 0, blocked = true, parried = true, eliminated = false }
 		end
 		blocked = true
@@ -231,7 +239,7 @@ function DamageService.apply(victim: Types.Fighter, hit: Hit): Outcome
 
 	-- launch
 	local velocity = hit.knockback or Vector3.zero
-	if from then
+	if from and not hit.exact then
 		velocity = CombatRules.scaled(velocity, CombatRules.missingHealth(health) * knockbackScale)
 	end
 	if blocked then
@@ -280,6 +288,7 @@ function DamageService.apply(victim: Types.Fighter, hit: Hit): Outcome
 			weapon = hit.weapon,
 			blocked = blocked,
 			stun = stunned,
+			rush = hit.rush,
 		} :: Types.CombatFx
 	)
 	if broke then

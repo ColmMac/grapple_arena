@@ -56,6 +56,11 @@ Controls.Tips = {
 	"The lower your health, the further you fly.",
 	"Knocked off? Hook the edge or the rock below it, and the rope brings you back up.",
 	"On the rope, look at the hook to fly in, look past it to swing round. Jump off for extra speed.",
+	"Speed is power. Hold a heavy attack on the rope and let go as you fly past: the faster you are, the harder it hits.",
+	"A fast hit or an elimination gives you the hook back at once.",
+	"Hook a fighter to fly to them. If they are stunned or in the air, you pull them in instead.",
+	"Your special changes while you are on the rope.",
+	"Someone flying at you? Parry, and their own speed throws them back.",
 	"Hit someone near the edge and let the drop do the rest.",
 }
 

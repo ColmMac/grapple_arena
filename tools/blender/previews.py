@@ -1,7 +1,7 @@
 """Pictures for the documentation, and the scenes saved as .blend files."""
 import math, os
 from mathutils import Matrix, Vector
-import scene
+import kit, scene
 from weapons import NEON
 
 # Camera positions in Blender's axes; the lens matches Roblox's 70 degree field of view where the game itself would look
@@ -53,6 +53,14 @@ def arena_scene(A):
     scene.HAZE = True
     for m, look, colour, at in A.shown:
         scene.put(m, look, colour, at)
+    # the floating hook points, which the server makes: src/server/HookPoints.luau
+    gem = kit.finish(kit.gem(1.7, 3.4, 6, "#ffffff", 0.5, 0.0), "HookGem", ao=0)
+    for q in A.layout["hooks"]:
+        x, y, z = q["position"]
+        scene.put(gem, "Neon", "#ffc454", Matrix.Translation((x, -z, y - 1.7)))
+        if not q.get("bare"):
+            rock = A.meshes["Arena/Islet2"]
+            scene.put(rock, "SmoothPlastic", "#ffffff", Matrix.Translation((x, -z, y + 1.2 - float(rock.lo[2]))))
     scene.sky()
 
 

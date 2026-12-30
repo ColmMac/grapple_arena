@@ -59,7 +59,7 @@ type Puppet = {
 	guard: number, -- weights, 0 to 1
 	stun: number,
 	flying: number,
-	rope: { part: BasePart, at: Vector3, since: number }?,
+	rope: { part: BasePart, at: Vector3, since: number, seconds: number }?,
 	hang: number, -- weight of hanging on a rope
 	hangWay: Vector3, -- towards the hook, in the world
 	dashAt: number,
@@ -200,9 +200,10 @@ function AnimationController.activeHand(fighterId: number): string
 	return if strike then strike.attack.hand else "Right"
 end
 
+local RELEASED: { [string]: boolean } = { Heavy = true, Charged = true, Strike = true }
 -- A tap that was held a little too long is "Heavy" here and "Charged" on the server, or the other way round
 local function sameButton(a: string, b: string): boolean
-	return a == b or ((a == "Heavy" or a == "Charged") and (b == "Heavy" or b == "Charged"))
+	return a == b or (RELEASED[a] == true and RELEASED[b] == true)
 end
 
 -- True if this swing of the own fighter is already on screen
@@ -291,7 +292,7 @@ local HANDLERS: { [string]: (fx: any) -> () } = {
 	Grapple = function(fx)
 		local puppet = find(fx.id)
 		if puppet and typeof(fx.part) == "Instance" then
-			puppet.rope = { part = fx.part, at = fx.at, since = os.clock() }
+			puppet.rope = { part = fx.part, at = fx.at, since = os.clock(), seconds = fx.seconds or ROPE_TIME }
 		end
 	end,
 	GrappleEnd = function(fx)
@@ -493,7 +494,7 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 	local rope = puppet.rope
 	if rope then
 		local way = rope.part.CFrame * rope.at - puppet.root.Position
-		if clock - rope.since > ROPE_TIME or not rope.part:IsDescendantOf(workspace) then
+		if clock - rope.since > rope.seconds or not rope.part:IsDescendantOf(workspace) then
 			puppet.rope, rope = nil, nil
 		elseif way.Magnitude > 0.5 then
 			puppet.hangWay = way.Unit

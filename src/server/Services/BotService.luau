@@ -198,6 +198,17 @@ local function zoneAt(position: Vector3): Zone?
 	return nil
 end
 
+-- The small rocks round the arena. There is no way off them without a hook, which bots do not have.
+local function marooned(position: Vector3): boolean
+	for _, perch in Layout.perches do
+		local offset = position - vector(perch.position)
+		if offset.Y > 0 and offset.Y < 6 and flat(offset).Magnitude < perch.apothem * 1.1 then
+			return true
+		end
+	end
+	return false
+end
+
 local function bridgeAt(position: Vector3): Bridge?
 	for _, bridge in bridges do
 		local along = flat(position):Dot(bridge.way)
@@ -754,6 +765,17 @@ local function think(brain: Brain, now: number)
 	if fighter.state == "Stunned" or KnockbackService.flying(fighter) then
 		brain.releaseAt, brain.blockAt, brain.dodgeAt, brain.leaveAt = nil, nil, nil, nil
 		humanoid:Move(Vector3.zero)
+		return
+	end
+
+	-- alone on a rock: jump for it, or the match goes on without this bot
+	if not airborne and marooned(position) and not nearest(fighter, position, 14) then
+		local inwards = unit(flat(-position))
+		humanoid:Move(inwards)
+		if HitboxService.ground(position + inwards * 2.5, STEP_DOWN) == nil then
+			jump(fighter)
+			brain.leapUntil = now + 2
+		end
 		return
 	end
 
