@@ -168,8 +168,10 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 			angle = angle,
 			yaw = request.yaw,
 			pitch = request.pitch,
+			activeAt = activeAt,
 			progress = 0,
-			frame = nil,
+			place = nil,
+			placedAt = 0,
 			rewind = HitboxService.rewind(fighter, request.arrived - started),
 			lead = if player then math.min(player:GetNetworkPing() / 2, GameConfig.Net.MaxWindupCredit) else 0,
 			fastest = MOVEMENT.Sprint + def.lunge,
@@ -288,7 +290,7 @@ end
 -- Hits ----------------------------------------------------------------------------------------------
 local function cut(c: Combatant, move: Move, touch: HitboxService.Touch, now: number): Blow
 	local def, victim = move.def, touch.victim
-	local stood = if move.blade.frame then move.blade.frame.Position else c.fighter.root.Position
+	local stood = move.blade.place or c.fighter.root.Position
 	local outward = touch.body - stood
 	local velocity = CombatRules.launch(outward, touch.direction, def.knockback, def.lift)
 	velocity = CombatRules.scaled(velocity, CombatRules.momentum(c.fighter.root.AssemblyLinearVelocity, outward))
@@ -369,6 +371,7 @@ local function advance(c: Combatant, move: Move, now: number)
 		end
 	end
 	if now < move.activeAt then
+		HitboxService.track(fighter, blade, now)
 		return
 	end
 	if blade.progress < 1 then
@@ -386,7 +389,7 @@ local function advance(c: Combatant, move: Move, now: number)
 			end
 		end
 		table.clear(touches)
-		HitboxService.sweep(fighter, blade, math.min((now - move.activeAt) / def.active, 1), now, touches)
+		HitboxService.sweep(fighter, blade, now, touches)
 		for _, touch in touches do
 			table.insert(blows, cut(c, move, touch, now))
 		end

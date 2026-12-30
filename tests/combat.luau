@@ -193,27 +193,62 @@ local function section(name)
 	print(name)
 end
 
--- A whole attack at a frame rate, the way HitboxService does it. Returns body index -> number of hits, and the touches.
+-- A whole attack at a frame rate, the way HitboxService does it: both ends of every piece are worked out for their own moment.
+-- Returns body index -> number of hits, and the touches.
 local function run(def, angle, fps, bodies, options)
 	options = options or {}
 	local origin, yaw, pitch = options.at or Vector3.new(0, 100, 0), options.yaw or 0, options.pitch or 0
-	local velocity = options.velocity or Vector3.zero
+	local velocity, drift = options.velocity or Vector3.zero, options.drift
 	local log, hits, touches = {}, {}, {}
-	local time, last, from = options.offset or 0, 0, nil
+	local time, last = options.offset or 0, 0
+	local function at(s)
+		local seconds, places = s * def.active, bodies
+		if drift then
+			places = {}
+			for i, body in bodies do
+				places[i] = body + drift[i] * seconds
+			end
+		end
+		return Swing.frame(origin + velocity * seconds, yaw, pitch), places
+	end
+	local from, before = at(0)
 	while last < 1 do
 		time += 1 / fps
 		local s = math.min(time / def.active, 1)
-		local to = Swing.frame(origin + velocity * (s * def.active), yaw, pitch)
-		for _, contact in Swing.sweep(def, angle, from or to, to, last, s, bodies) do
-			local counts, final = Swing.counts(def, log, contact.index, contact.s)
-			if counts then
-				hits[contact.index] = (hits[contact.index] or 0) + 1
-				table.insert(touches, { index = contact.index, direction = contact.direction, last = final, s = contact.s })
-			end
+		local to, after = at(s)
+		for _, contact in Swing.sweep(def, angle, from, to, last, s, before, after, nil, log) do
+			hits[contact.index] = (hits[contact.index] or 0) + 1
+			table.insert(touches, contact)
 		end
-		last, from = s, to
+		last, from, before = s, to, after
 	end
 	return hits, touches
+end
+-- How near the blade is to somebody at one moment of a swing, less its reach: below 0 it touches
+local function gap(def, angle, body, velocity, drift, s)
+	local seconds = s * def.active
+	local frame = Swing.frame(Vector3.new(0, 100, 0) + velocity * seconds, 0, 0)
+	local place, up = body + drift * seconds, Vector3.new(0, Swing.BODY_HALF, 0)
+	local dir, inner, outer = Swing.blade(def, angle, s)
+	local way = frame:VectorToWorldSpace(dir)
+	local distance = Swing.segments(frame.Position + way * inner, frame.Position + way * outer, place - up, place + up)
+	return distance - def.radius - Swing.BODY_RADIUS
+end
+-- The nearest it comes in the whole swing. Looks roughly first, then closely around the best moment.
+local function margin(def, angle, body, velocity, drift)
+	local best, at = math.huge, 0
+	for i = 0, 150 do
+		local near = gap(def, angle, body, velocity, drift, i / 150)
+		if near < best then
+			best, at = near, i / 150
+		end
+	end
+	if best < 0.6 then
+		for i = -40, 40 do
+			best = math.min(best, gap(def, angle, body, velocity, drift, math.clamp(at + i / 6000, 0, 1)))
+		end
+	end
+	return best
 end
 
 section("a swing reaches what is in its path, in every direction")
@@ -276,32 +311,51 @@ do
 		rng = (rng * 48271) % 2147483647
 		return low + (high - low) * rng / 2147483647
 	end
-	local differ, total, double = 0, 0, 0
+	local RATES = { 20, 30, 45, 60, 144 }
+	local GRAZE = 0.1 -- studs: a touch shallower than this may fall between two checked points
+	local differ, double, missed, invented, total, first = 0, 0, 0, 0, 0, nil
 	for _, id in Weapons.Order do
 		for _, name in ATTACKS do
 			local def = Weapons.Weapons[id][name]
-			for _ = 1, 60 do
-				local bodies = {}
+			for _ = 1, 15 do
+				-- everybody runs about, the attacker too
+				local bodies, drift = {}, {}
 				for i = 1, 6 do
 					bodies[i] = Vector3.new(random(-1, 1), random(-0.25, 0.25), random(-1, 1)) * (def.range + 4) + Vector3.new(0, 100, 0)
+					drift[i] = Vector3.new(random(-25, 25), random(-20, 20), random(-25, 25))
 				end
 				local angle, velocity = random(-math.pi, math.pi), Vector3.new(random(-25, 25), 0, random(-25, 25))
-				local a = run(def, angle, 60, bodies, { velocity = velocity, offset = random(0, 1 / 60) })
-				local b = run(def, angle, 30, bodies, { velocity = velocity, offset = random(0, 1 / 30) })
-				local c = run(def, angle, 144, bodies, { velocity = velocity })
+				local results, touches = {}, {}
+				for k, fps in RATES do
+					results[k], touches[k] =
+						run(def, angle, fps, bodies, { velocity = velocity, drift = drift, offset = random(-1, 0) / fps })
+				end
 				for i = 1, 6 do
 					total += 1
-					differ += if (a[i] or 0) == (b[i] or 0) and (b[i] or 0) == (c[i] or 0) then 0 else 1
-					if not def.rehit and math.max(a[i] or 0, b[i] or 0, c[i] or 0) > 1 then
-						double += 1
+					local hits = results[1][i] or 0
+					for k = 2, #RATES do
+						if (results[k][i] or 0) ~= hits then
+							differ += 1
+							first = first or `{id} {name}: {hits} at {RATES[1]} fps, {results[k][i] or 0} at {RATES[k]}`
+							break
+						end
+					end
+					double += if not def.rehit and hits > 1 then 1 else 0
+					missed += if hits == 0 and margin(def, angle, bodies[i], velocity, drift[i]) < -GRAZE then 1 else 0
+				end
+				for _, list in touches do
+					for _, contact in list do
+						local near = gap(def, angle, bodies[contact.index], velocity, drift[contact.index], contact.s)
+						invented += if near > 0.01 then 1 else 0
 					end
 				end
 			end
 		end
 	end
-	-- a target that is only just grazed may fall either way; that has to stay rare
-	check(`30, 60 and 144 frames a second agree`, differ / total < 0.02, `{differ} of {total} differ`)
+	check(`the same hits at {table.concat(RATES, ", ")} frames a second`, differ == 0, `{differ} of {total} differ, {first}`)
 	check("nobody is hit twice by one swing", double == 0, double)
+	check(`only touches shallower than {GRAZE} studs are missed`, missed == 0, `{missed} of {total}`)
+	check("nobody is hit without a touch", invented == 0, `{invented} of {total}`)
 end
 
 section("spins hit again, and throw at the end")
