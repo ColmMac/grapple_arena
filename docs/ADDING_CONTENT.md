@@ -1,0 +1,54 @@
+# Adding content
+
+## Change how a weapon feels
+
+Every number is in [`src/shared/WeaponConfig.luau`](../src/shared/WeaponConfig.luau): damage, wind-up, active and recovery time, reach, arc, knockback, lift, stun, guard damage, lunge, walking speed, special. Hits, animation, trails, bots and the numbers on the selection screen all follow from it. Rules shared by all weapons (health, combo, charge, guard, parry, dash) are in [`GameConfig.luau`](../src/shared/GameConfig.luau).
+
+```bash
+lune run tests/combat            # fails if a weapon leaves the agreed limits (light 12 to 18 damage, heavy 25 to 32, ...)
+lune run tests/combat balance    # prints time to eliminate, launch distances and ring-out points, as in docs/BALANCE.md
+```
+
+## Add a weapon
+
+1. `src/shared/Types.luau`: add its id to `WeaponId`.
+2. `src/shared/WeaponConfig.luau`: copy the nearest existing weapon, give it numbers, and add the id to `Order`. `motion` is `Arc`, `Thrust` or `Spin`; `grip` is `TwoHanded` or `Dual`.
+3. `tools/blender/weapons.py`: write a function that returns its parts (Blade, Edge, Guard, Grip, Gem), hand at the origin and blade up, and add it to `WEAPONS`. Run `tools/build_assets.sh`. Make the model as long as `range` says, or hits will look wrong.
+4. `src/shared/WeaponModels.luau`: its angle in the hand in `GripTilt`.
+5. `src/client/Controllers/Animation/Poses.luau`: how it is held. Swings need nothing: they are worked out from `WeaponConfig` through `Util/Swing`.
+6. `src/client/UI/Icons.luau`: an icon for the weapon and one for its special.
+7. `src/shared/SoundConfig.luau`: `<Id>_Light`, `_Heavy`, `_Special`, `_Hit`, `_HitHeavy`.
+8. `src/server/Services/BotService.luau`: when bots should use its special (search for `BattleAxe`).
+9. A new kind of special also needs a branch in `CombatService` and in the effects. `shock`, `dash`, `invulnerable`, `armour` and `rehit` are already understood, and cover all four current ones.
+
+Skins, titles and trails for it go in `ProgressionConfig.luau`. Mastery is created for every weapon in `Order`, also in old saves.
+
+## Change or add an arena
+
+[`src/shared/ArenaLayout.json`](../src/shared/ArenaLayout.json) says where everything is: platforms, bridges, moving platforms, pads, vents, pillars, spawns and the borders. Blender, the server, the clients and the bots all read it. After a change run `tools/build_assets.sh`, or the models will no longer match the ground.
+
+Without `assets/roblox/Arena.rbxm` the server builds the same layout from plain parts (`src/server/ArenaFallback.luau`), so a new layout can be played before anything is modelled.
+
+A second arena is not supported out of the box. The way there: a second layout file and `Arena` model, `ArenaService` choosing one in `reset()`, and the modules that now require `ArenaLayout` directly (`grep -rl ArenaLayout src`) asking `ArenaService` or a workspace attribute which one is in use. `ArenaService.reset` already rebuilds the arena between matches, so that is the moment to swap.
+
+## Add an arena event
+
+1. `src/shared/ArenaConfig.luau`: an entry in `Events.List` with a warning time, a duration and its numbers.
+2. `src/server/Services/ArenaService.luau`: an entry in the table of handlers with what starts, runs and ends it. The end must undo everything, also when the match stops in the middle.
+3. Optional: a look in `src/client/Controllers/Effects/Weather.luau`.
+
+## Add a cosmetic
+
+One entry in `src/shared/ProgressionConfig.luau`, with a price in Shards or a mastery level. A skin names parts of the weapon and gives each a colour, material or reflectance. Nothing in there may change how anybody fights. Selling for Robux: [MONETIZATION.md](MONETIZATION.md).
+
+## Add a setting
+
+It has to be in two places: `State.DefaultSettings` in `src/client/State.luau` and `Settings` in `src/shared/Util/ProfileSchema.luau`, which lists what the server is willing to save. Then add its control in `src/client/UI/Settings.luau`.
+
+## Change what is saved
+
+Raise `VERSION` in `ProfileSchema.luau` and add a step to `Migrations` that turns the old form into the new. Never change a step that has been released, and test it with an old save in `tests/systems.luau`.
+
+## Use your own sounds
+
+Roblox only plays audio that has been uploaded. The original sounds made for this game are in `assets/audio`; upload them to your own account and put the ids in `src/shared/SoundConfig.luau`. Until then the game uses sounds that come with Roblox.

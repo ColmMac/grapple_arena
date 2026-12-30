@@ -176,12 +176,15 @@ function Net.send(name: string, ...: any)
 	remoteNamed(name):FireServer(...)
 end
 
--- Waits for the server's answer. Returns nil if the request was refused or failed.
-function Net.call(name: string, ...: any): any
-	local ok, result = pcall(function(...)
+-- Waits for the server's answer and returns all of it. Returns nil if the request was refused or failed.
+function Net.call(name: string, ...: any): ...any
+	local answer = table.pack(pcall(function(...)
 		return remoteNamed(name):InvokeServer(...)
-	end, ...)
-	return if ok then result else nil
+	end, ...))
+	if answer[1] then
+		return table.unpack(answer, 2, answer.n)
+	end
+	return nil
 end
 
 return Net

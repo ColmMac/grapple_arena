@@ -1,17 +1,252 @@
 --!strict
--- STUB. Owner: Movement and input. The functions below are the agreed interface (docs/ARCHITECTURE.md); replace the bodies, keep the signatures.
-local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
+--[[
+	Players move their own characters, so the server checks where they turn up. Ten times a second each player's path is held
+	against what its fighter can do. One odd sample means nothing on a bad connection; only what adds up is acted on.
+
+	Speed:    a budget of studs that fills at the highest allowed speed and is spent by moving. A stalled connection saves up
+	          budget and spends it in one jump, which is fine. Moving too fast for long runs it dry.
+	Launches: whoever throws a fighter calls allow() with its speed, which hands out extra studs for a while.
+	Height:   without such a gift nobody gets higher above the last ground than a jump goes, or stays up longer than one lasts.
+	Teleport: a leap far beyond every budget is undone at once.
+
+	Placed:   the first samples after a placement may still show the old place, so they are not looked at. Where they led is:
+	          the first one after that is held against the spot the fighter was put on.
+
+	Enough strikes and the fighter is put back where it last stood honestly. Falling out of the arena is never undone: cheating
+	a little must not be a way to be saved.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.GameConfig)
+local Net = require(Shared.Net)
+local Swing = require(Shared.Util.Swing)
+local Types = require(Shared.Types)
+local WeaponConfig = require(Shared.WeaponConfig)
+local FighterService = require(script.Parent.FighterService)
+
+type Fighter = Types.Fighter
 
 local MovementService = {}
 
-function MovementService.init() end
+local RULES = GameConfig.Movement
+local INTERVAL = 0.1
+local NORMAL_GRAVITY = 130
+local SAVED_SECONDS = 0.8 -- of movement the budget can hold: how long a connection may stall unpunished
+local STRIKE_STUDS = 2.5 -- unpaid studs in one sample that make a whole strike
+local WORST_STRIKE = 2 -- one sample never counts for more, however far it leaps
+local GRACE = 0.6 -- an allowance starts late on the player's device and its last samples arrive late here
+local TELEPORT = 16 -- studs beyond every budget in one sample; a sprinter whose connection stalls for 1.5 s stays below it
+local PLATFORM = 24 -- extra speed for riders of moving platforms
+local FORGIVE = 0.2 -- strikes forgotten per second
+local JUMP_MARGIN = 5 -- studs above a clean jump
+local FALLING_OUT = 18 -- below the last safe place: a ring-out in progress
 
-function MovementService.start() end
+type Allowance = { studs: number, untilTime: number }
+type Record = {
+	position: Vector3,
+	at: number,
+	budget: number,
+	allowances: { Allowance },
+	flyUntil: number, -- until then height is not checked
+	groundY: number,
+	airSince: number,
+	strikes: number,
+	safe: CFrame,
+	settling: number, -- after being placed, until the player's device agrees about the position; `position` stays the spot meanwhile
+}
+local records: { [Fighter]: Record } = {}
 
--- Expect the fighter to move this fast for a while (dash, launch, pad), so the speed check stays quiet
-function MovementService.allow(fighter: Types.Fighter, speed: number, seconds: number) end
+local rays = RaycastParams.new()
+rays.FilterType = Enum.RaycastFilterType.Exclude
+rays.RespectCanCollide = true
+
+local function newRecord(fighter: Fighter): Record
+	local cframe = fighter.root.CFrame
+	local now = os.clock()
+	return {
+		position = cframe.Position,
+		at = now,
+		budget = RULES.Sprint * SAVED_SECONDS,
+		allowances = {},
+		flyUntil = now + 1,
+		groundY = cframe.Position.Y,
+		airSince = now,
+		strikes = 0,
+		safe = cframe,
+		settling = now + 0.5,
+	}
+end
+
+-- Expect the fighter to move this fast for a while (dash, launch, pad), so the speed check stays quiet. startsIn: seconds until it
+-- begins, for things with a wind-up.
+function MovementService.allow(fighter: Fighter, speed: number, seconds: number, startsIn: number?)
+	if not fighter.player then
+		return
+	end
+	local record = records[fighter]
+	if not record then
+		record = newRecord(fighter)
+		records[fighter] = record
+	end
+	local untilTime = os.clock() + (startsIn or 0) + seconds + GRACE
+	if #record.allowances >= 8 then
+		table.remove(record.allowances, 1)
+	end
+	-- only what goes beyond running: that much is in the budget already, and swings would hand it out a second time
+	local extra = math.max(speed - RULES.Sprint, 0) * seconds * RULES.SpeedTolerance + 4
+	table.insert(record.allowances, { studs = extra, untilTime = untilTime })
+	record.flyUntil = math.max(record.flyUntil, untilTime)
+end
 
 -- The server moved the fighter: start checking afresh from here
-function MovementService.placed(fighter: Types.Fighter) end
+function MovementService.placed(fighter: Fighter)
+	if fighter.player then
+		records[fighter] = newRecord(fighter)
+	end
+end
+
+local function putBack(fighter: Fighter, record: Record)
+	local player = fighter.player
+	local safe = record.safe
+	fighter.root.CFrame = safe
+	fighter.root.AssemblyLinearVelocity = Vector3.zero
+	if player then
+		Net.fire(player, "Correct", safe)
+	end
+	MovementService.placed(fighter)
+	-- no savings: being put back must not pay for the next leap
+	local fresh = records[fighter]
+	if fresh then
+		fresh.budget = 0
+	end
+end
+
+-- Takes `studs` from the budget, then from the allowances. Returns what could not be paid.
+local function spend(record: Record, studs: number, now: number): number
+	local paid = math.min(record.budget, studs)
+	record.budget -= paid
+	studs -= paid
+	for i = #record.allowances, 1, -1 do
+		local allowance = record.allowances[i]
+		if now > allowance.untilTime then
+			table.remove(record.allowances, i)
+		elseif studs > 0 then
+			paid = math.min(allowance.studs, studs)
+			allowance.studs -= paid
+			studs -= paid
+		end
+	end
+	return studs
+end
+
+local function check(fighter: Fighter, record: Record, now: number)
+	local root = fighter.root
+	local position = root.Position
+	local dt = now - record.at
+	if dt <= 0 then
+		return
+	end
+	if position ~= position then
+		putBack(fighter, record) -- not a number: nothing honest does that
+		return
+	end
+	if now < record.settling then
+		return
+	end
+	local moved = position - record.position
+	record.position, record.at = position, now
+	record.strikes = math.max(record.strikes - FORGIVE * dt, 0)
+
+	-- A wide ball, not a ray: feet stand on an edge while the middle of the body is over the drop
+	local down = fighter.humanoid.HipHeight + root.Size.Y / 2
+	local hit = Workspace:Spherecast(position, 1, Vector3.new(0, -down - 0.6, 0), rays)
+	local riding = hit ~= nil and not hit.Instance.Anchored or (hit ~= nil and hit.Instance.AssemblyLinearVelocity.Magnitude > 0.5)
+
+	-- speed
+	local weapon = WeaponConfig.Weapons[fighter.weapon]
+	local top = RULES.Sprint * (if weapon then math.max(weapon.walkScale, 1) else 1) * RULES.SpeedTolerance
+		+ (if riding then PLATFORM else 0)
+	record.budget = math.min(record.budget + top * dt, top * SAVED_SECONDS)
+	local over = spend(record, Vector3.new(moved.X, 0, moved.Z).Magnitude, now)
+	local falling = position.Y < record.safe.Y - FALLING_OUT
+	if over > TELEPORT and not falling then
+		putBack(fighter, record)
+		return
+	end
+	local strike = if over > 0.5 then math.clamp(over / STRIKE_STUDS, 1, WORST_STRIKE) else 0
+
+	-- height
+	local gravity = math.max(Workspace.Gravity, 10)
+	local lighter = math.max(NORMAL_GRAVITY / gravity, 1) -- jumps go higher and last longer when an event lowers gravity
+	if hit then
+		record.groundY, record.airSince = position.Y, now
+	elseif now < record.flyUntil then
+		record.groundY, record.airSince = math.max(record.groundY, position.Y), now
+	else
+		if position.Y > record.groundY + RULES.JumpHeight * lighter * 1.25 + JUMP_MARGIN then
+			strike = math.max(strike, 1)
+		end
+		-- twice the time a jump takes, and still not coming down
+		local hang = 4 * math.sqrt(2 * RULES.JumpHeight / NORMAL_GRAVITY) * lighter + 0.3
+		if now - record.airSince > hang and moved.Y / dt > -12 then
+			strike = math.max(strike, 1)
+		end
+	end
+
+	if strike > 0 then
+		record.strikes += strike
+		if record.strikes >= RULES.StrikesBeforeCorrection and not falling then
+			putBack(fighter, record)
+		end
+	elseif hit and record.strikes < 1 then
+		record.safe = CFrame.new(position) * CFrame.Angles(0, Swing.yawOf(root.CFrame.LookVector), 0)
+	end
+end
+
+function MovementService.init()
+	FighterService.Added:Connect(function(fighter: Fighter)
+		MovementService.placed(fighter)
+	end)
+	FighterService.Removed:Connect(function(fighter: Fighter)
+		records[fighter] = nil
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		for fighter in records do
+			if fighter.player == player then
+				records[fighter] = nil
+			end
+		end
+	end)
+end
+
+function MovementService.start()
+	task.spawn(function()
+		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters") }
+	end)
+	local waited = 0
+	RunService.Heartbeat:Connect(function(dt)
+		waited += dt
+		if waited < INTERVAL then
+			return
+		end
+		waited = 0
+		local now = os.clock()
+		for _, fighter in FighterService.all() do
+			-- bots are moved by the server itself
+			if fighter.player and fighter.alive and fighter.root.Parent then
+				local record = records[fighter]
+				if record then
+					check(fighter, record, now)
+				else
+					records[fighter] = newRecord(fighter)
+				end
+			end
+		end
+	end)
+end
 
 return MovementService

@@ -44,12 +44,12 @@ Characters are simulated by their own player's device, as usual in Roblox. Three
 | `Guard` | number | 0 to 100 |
 | `Protected` | boolean | spawn protection is on |
 | `AimYaw` | number | where it aims, for others to turn it (written at most 10 times a second) |
-| `Skin`, `Trail`, `ElimEffect`, `Title` | string | cosmetics worn |
+| `Skin`, `Trail`, `ElimEffect`, `Title`, `Inspect`, `Badge` | string | cosmetics worn |
 | `DisplayName` | string | name to show |
 
 Health is `Humanoid.Health` (max 100, the default regeneration script is replaced by an empty one). Fighter models live in `workspace.Fighters`. Collision group `Fighters` does not collide with itself. Characters are R15.
 
-`StarterPlayer.AvatarJointUpgrade` may give characters `AnimationConstraint` joints in place of `Motor6D`. Code that poses joints must handle both; both have `Transform`.
+Characters have `AnimationConstraint` joints (Roblox's Avatar Joint Upgrade), not `Motor6D`. From 18 February 2027 no game can opt out. Find joints by name on the child part (`RightElbow` in `RightLowerArm`), pose them by writing `Transform` in `RunService.PreSimulation`, and never touch the rig attachments. `child = parent * Attachment0.CFrame * Transform * Attachment1.CFrame:Inverse()`. Motor6D rigs are supported as a fallback. On elimination the joints are not broken; clients set `IsKinematic = false` and the body goes limp.
 
 ## An attack, from click to elimination
 
@@ -66,10 +66,23 @@ Health is `Humanoid.Health` (max 100, the default regeneration script is replace
 Heavy and charged: press sends `ChargeStart`, letting go sends `ChargeRelease`. Held shorter than `ChargeStart` seconds it is a heavy attack, longer a charged one. The server measures the time.
 
 Launch velocity = (direction pushed outwards from the attacker, mixed with the blade's direction) x knockback + up x lift, times missing-health scale, momentum and event scale. The blade's direction matters: an upward swing launches higher, a sideways one pushes sideways.
+When a launch is made stronger (missing health, events), the upward part grows only half as much as the sideways part, so nobody leaves through the top of the screen.
+
+Things that are easy to get wrong here:
+
+- `CombatController` is the only writer of `State` keys `Fighting` (may the player attack right now) and `Weapon`.
+- A player's own `Charge`, `Dash` and `Cancel` are not sent back to them. `CombatController` fires them on `State.CombatFx` itself, at once.
+- `MovementController` obeys every `Knockback` message, also one with zero velocity: that is a stun without a push (a broken guard).
+- Launch pads and vents call `KnockbackService.launch(fighter, velocity, 0)`. Without a stun the flight is not checked, because the player may dash out of it.
+- `BotService.createCharacter` can wait up to 8 seconds for Roblox to make the first body. Never call it from `init` or `start`.
 
 ## Match
 
 `Waiting -> Intermission -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> Intermission ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing. Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
+
+`MatchService` calls `CombatService.setEnabled(true)` when Active begins and `setEnabled(false)` when it ends; outside it every attack is refused. A player who leaves is eliminated with cause `Left`, so whoever hit them last still gets the point. Somebody who joins a running match is told `WeaponSelect` with a clock of their own until they have chosen. During a match `MatchService.participants()` is only those taking part.
+
+Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s after each spawn. `DataService.Loaded` can fire twice for one player: first with a stand-in, then with the real save once it could be loaded. Purchases use `DataService.flush`, which says whether the save is really stored.
 
 ## Arena
 
@@ -90,6 +103,10 @@ Launch velocity = (direction pushed outwards from the attacker, mixed with the b
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
 
 Moving platforms are pure functions of server time (`Util/ArenaMotion`). Each client moves its own copy smoothly and sets `AssemblyLinearVelocity` so riders are carried; the server does the same more coarsely.
+
+Collision parts need `CanCollide` and `CanQuery`: feet, sight checks and bots all look for the ground with rays.
+
+What is happening to the arena can be read from attributes: `Cracked` and `Fallen` on planks, high platforms and core wedges, `Home` on movers, `Warning` on a vent about to erupt; and on `workspace`, `ArenaEvent` (id of the running event, from its warning to its end), `Wind` and `WindDirection`.
 
 ## Files and owners
 
