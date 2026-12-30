@@ -205,4 +205,14 @@ function KnockbackService.flying(fighter: Types.Fighter): boolean
 	return flight ~= nil and flight.launched
 end
 
+-- Bots only: a dash, a lunge or a launch is moving this fighter, so nothing else may
+function KnockbackService.moving(fighter: Types.Fighter): boolean
+	return flights[fighter] ~= nil
+end
+
+-- Bots only: a flight ends here, because its fighter has caught themselves on a rope
+function KnockbackService.halt(fighter: Types.Fighter)
+	stop(fighter)
+end
+
 return KnockbackService

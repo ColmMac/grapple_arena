@@ -47,11 +47,8 @@ local AIR_JUMP_SPEED = math.sqrt(2 * NORMAL_GRAVITY * RULES.AirJumpHeight)
 local COYOTE = 0.1 -- seconds after running off an edge in which a jump still counts
 local BUFFER = 0.13 -- a jump pressed this long before landing is kept
 local LIFT_OFF = 0.12 -- seconds in which the Humanoid may not decide that it is standing again
-local AIR_POWER = 150 -- studs per second per second with full control
+local AIR_POWER = Rope.AirPower
 local AIR_DRAG = 0.22 -- share of that used to slow down when no key is held
-local SLIDE = 120 -- braking of a fighter that is thrown along the ground
-local SLOWER = 6 -- studs per second between the speeds tried for a landing after a rope
-local LANDING_ROOM, LANDING_DEPTH = 6, 12 -- studs: ground wanted beyond the landing after a rope, and how far below to look for it
 local LUNGE_TIME = 0.24
 local TURN_SPEED = 26 -- a second; the body follows the camera this quickly while aiming
 local SPRINT_RAMP, SLOW_RAMP = 45, 260 -- studs per second per second
@@ -185,6 +182,10 @@ local function aimWay(): Vector3
 	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 end
 
+local function cast(from: Vector3, way: Vector3): RaycastResult?
+	return workspace:Raycast(from, way, rays)
+end
+
 -- Physics helpers ---------------------------------------------------------------------------------
 -- Tells the Humanoid to want exactly this flat velocity
 local function drive(body: Body, velocity: Vector3)
@@ -250,30 +251,6 @@ local function targetOf(line: Line): Vector3
 	local anchor = line.part.CFrame * line.at
 	local rise = line.rise
 	return if rise then anchor + Vector3.new(0, rise, 0) - line.inward * OUTSIDE else anchor
-end
-
--- Over an edge with all the speed there is ground for: where it comes down, and where it stops if the player soon
--- lets go of the keys
-local function overSmall(body: Body, velocity: Vector3, target: Vector3, inward: Vector3): Vector3
-	local along = flat(velocity)
-	local speed, gravity = along.Magnitude, workspace.Gravity
-	if speed <= GRAPPLE.OverFlat then
-		return velocity
-	end
-	local drop = math.max(body.root.Position.Y - target.Y + 1, 0) -- the target is a little above where they will stand
-	local seconds = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * gravity * drop)) / gravity
-	-- they may still be a little below the edge, and a ray that begins inside the ground does not find it
-	local from = Vector3.new(body.root.Position.X, math.max(body.root.Position.Y, target.Y), body.root.Position.Z)
-	for fast = speed, GRAPPLE.OverFlat, -SLOWER do
-		local slide = math.max(fast * fast - RULES.Sprint ^ 2, 0) / (4 * GRAPPLE.Glide) -- twice the braking of keys held all the way
-		local touch = from + along.Unit * fast * seconds
-		local stop = touch + along.Unit * (slide + LANDING_ROOM)
-		local down = Vector3.new(0, -LANDING_DEPTH, 0)
-		if workspace:Raycast(touch, down, rays) and workspace:Raycast(stop, down, rays) then
-			return along.Unit * fast + Vector3.new(0, velocity.Y, 0)
-		end
-	end
-	return inward * GRAPPLE.OverFlat + Vector3.new(0, velocity.Y, 0) -- straight over the edge and no further
 end
 
 -- Takes the rope away and lets the body fly on. how: "hop" and "jump" if the player let go, "cut" if a blow did it.
@@ -662,43 +639,6 @@ local function steer(velocity: Vector3, wanted: Vector3, control: number, dt: nu
 	return if change.Magnitude <= power then wanted else velocity + change.Unit * power
 end
 
--- Flying from a hit: keys bend the path a little, but letting go of them never brakes
-local function steerLaunched(velocity: Vector3, wanted: Vector3, dt: number): Vector3
-	local speed = wanted.Magnitude
-	if speed < 0.5 then
-		return velocity
-	end
-	local way = wanted / speed
-	local room = speed - velocity:Dot(way)
-	return velocity + way * math.clamp(room, 0, AIR_POWER * RULES.LaunchedControl * dt)
-end
-
--- On the ground after a rope: keys along the way keep the speed up and bend it. Returns the new way and how hard it brakes.
-local function glide(moving: Vector3, wanted: Vector3, dt: number): (Vector3, number)
-	local speed = moving.Magnitude
-	if speed < 0.1 then
-		return moving, SLIDE
-	end
-	local along = math.clamp(moving:Dot(wanted) / speed, 0, 1)
-	if along > 0 then
-		moving = (moving / speed + wanted * GRAPPLE.GlideTurn * dt).Unit * speed
-	end
-	return moving, SLIDE + (GRAPPLE.Glide - SLIDE) * along
-end
-
--- Going on in a slide: hardly any braking, downhill none at all, and the keys bend it
-local function slideOn(moving: Vector3, wanted: Vector3, dt: number): Vector3
-	local speed = moving.Magnitude
-	local way = moving / speed
-	local along = way:Dot(wanted)
-	local brake = SLIDING.Brake + (SLIDING.Against - SLIDING.Brake) * math.clamp(-along, 0, 1)
-	if along > -0.5 then
-		way = (way + wanted * SLIDING.Turn * dt).Unit
-	end
-	speed += (flat(groundTilt):Dot(way) * workspace.Gravity * SLIDING.Slope - brake) * dt
-	return way * math.clamp(speed, 0, GRAPPLE.MaxSpeed)
-end
-
 local function step(body: Body, dt: number)
 	local now = os.clock()
 	local humanoid, root = body.humanoid, body.root
@@ -809,7 +749,8 @@ local function step(body: Body, dt: number)
 				velocity = Rope.arrive(velocity, line.inward, line.rise ~= nil)
 				if line.rise then
 					-- and along with it, if it moves
-					velocity = overSmall(body, velocity, target, line.inward) + flat(line.part.AssemblyLinearVelocity)
+					velocity = Rope.over(root.Position, velocity, target, line.inward, workspace.Gravity, cast)
+						+ flat(line.part.AssemblyLinearVelocity)
 				end
 				launched = flat(velocity).Magnitude > RULES.Sprint -- slower than that it is a jump like any other
 				soaring = launched
@@ -856,7 +797,7 @@ local function step(body: Body, dt: number)
 				setSliding(false)
 				launched, launchedAt, soaring = moving.Magnitude > RULES.Sprint, now, true
 			else
-				moving = slideOn(moving, way, dt)
+				moving = Rope.slide(moving, way, groundTilt, workspace.Gravity, dt)
 				-- downhill along the ground instead of off it
 				local down = if grounded then math.min(-moving:Dot(groundTilt) / math.max(groundTilt.Y, 0.3), 0) else 0
 				setFlat(body, moving + floor, if down < -0.5 then math.min(velocity.Y, down) else velocity.Y)
@@ -872,7 +813,7 @@ local function step(body: Body, dt: number)
 	-- 5. Flying from a hit or a rope, until the ground has stopped it
 	if launched then
 		if grounded and now - launchedAt > 0.08 then
-			local brake = SLIDE
+			local brake = Rope.Thrown
 			if soaring and not stunned then
 				if tryJump(body, now) then
 					local up = root.AssemblyLinearVelocity
@@ -882,7 +823,7 @@ local function step(body: Body, dt: number)
 					drive(body, moving)
 					return
 				end
-				moving, brake = glide(moving, way, dt)
+				moving, brake = Rope.glide(moving, way, dt)
 			end
 			local before = moving.Magnitude
 			local speed = before - brake * dt
@@ -902,7 +843,7 @@ local function step(body: Body, dt: number)
 			if not stunned and not (soaring and tryJump(body, now)) and airJump(body, way, now) then
 				moving = flat(root.AssemblyLinearVelocity)
 			end
-			drive(body, if stunned then moving else steerLaunched(moving, way * RULES.Walk, dt))
+			drive(body, if stunned then moving else Rope.lean(moving, way * RULES.Walk, dt))
 			return
 		end
 	end

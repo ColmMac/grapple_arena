@@ -3,15 +3,22 @@
 	Stand-ins for missing people. A bot is a normal fighter without a player: it asks CombatService for the same attacks, blocks
 	and dashes, under the same rules. Its brain runs about nine times a second, each bot at its own moment, and looks no further
 	than a person could: it reacts late, misses a little, and does not see through anybody's plans.
+
+	Everything on foot is here. The grapple hook, and the flight, the strikes and the slides that come of it, are in BotPilot, which
+	is asked first; BotFlight then moves the body.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local BotFlight = require(script.Parent.Parent.BotFlight)
+local BotPilot = require(script.Parent.Parent.BotPilot)
+local CombatRules = require(ReplicatedStorage.Shared.Util.CombatRules)
 local CombatService = require(script.Parent.CombatService)
 local DamageService = require(script.Parent.DamageService)
 local FighterService = require(script.Parent.FighterService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local GrappleService = require(script.Parent.GrappleService)
 local HitboxService = require(script.Parent.HitboxService)
 local KnockbackService = require(script.Parent.KnockbackService)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
@@ -21,10 +28,11 @@ local Usernames = require(script.Parent.Parent.Usernames)
 local Layout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
 
 type Fighter = Types.Fighter
-type Skill = { reaction: number, block: number, aim: number, aggression: number }
+type Skill = BotPilot.Skill
 
 local MOVEMENT, SKILLS = GameConfig.Movement, GameConfig.Bots.Skills :: { Skill }
 local THINK = 0.11 -- seconds between two thoughts
+local THINK_FAST = 0.045 -- at the speed of a rope
 local LOOK_AHEAD = 4.5 -- studs of ground a bot wants to see before it steps
 local STEP_DOWN = 9 -- a drop deeper than this counts as an edge
 local TURNS = { 0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, math.pi } -- ways round a hole, nearest first
@@ -46,6 +54,9 @@ local STYLES: { [string]: Style } = {
 	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 1.05, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
 }
 local GUARD_UP = 0.8 -- times a bot's `block`: chance per thought to raise the guard while waiting within reach
+local LURE = 0.3 -- times aggression: chance to step back from a swing that can be outrun, and to answer into its recovery
+local PATIENCE = 4 -- seconds to look for a way over a gap with the hook
+local PLAYFUL = 0.035 -- chance per thought to jump while circling, as people do
 local HOP = 0.3 -- seconds before a shock ring that a jump over it has to begin
 local MAX_HUNTERS = 2 -- bots that may be after the same fighter at a time
 local NEWCOMER = 8 -- seconds after spawning in which only one of them may be after a person
@@ -83,6 +94,7 @@ local TROUSERS = {
 
 type Brain = {
 	fighter: Fighter,
+	mind: BotPilot.Mind,
 	skill: Skill,
 	face: AlignOrientation?,
 	nextThought: number,
@@ -99,11 +111,14 @@ type Brain = {
 	blockUntil: number,
 	guardFrom: Fighter?,
 	dodgeAt: number?,
+	backUntil: number, -- steps out of a swing until then, and answers it
+	airJumpAt: number?,
 	side: number, -- which way it circles, 1 or -1
 	sideUntil: number,
 	moveScale: number, -- of its current attack
 	lastPlace: Vector3,
 	stuckSince: number?,
+	blockedSince: number?, -- there is no way on foot to the target
 	runningSince: number?,
 	leapUntil: number, -- on the way down from a high platform to the one in the middle
 	shunned: { [number]: number }, -- fighters it could not get to, and until when to leave them alone
@@ -193,7 +208,7 @@ local function zoneAt(position: Vector3): Zone?
 	return nil
 end
 
--- The small rocks round the arena. There is no way off them without a hook, which bots do not have.
+-- The small rocks round the arena. The way off them is the hook, or a long jump.
 local function marooned(position: Vector3): boolean
 	for _, perch in Layout.perches do
 		local offset = position - vector(perch.position)
@@ -247,6 +262,9 @@ local function waypoint(from: Vector3, to: Vector3): Vector3
 	end
 	local onBridge = if here then nil else bridgeAt(from)
 	local target = bridgeAt(to)
+	if here and not there and not target and nearestZone(to) == here then
+		return to -- on a rock out there: as near as the ground goes, the rest is for the hook
+	end
 	local goalOuter = if there and there.kind == "Outer" then there.name elseif target then target.outer else nil
 	if onBridge then
 		return onBridge.way * (if onBridge.outer == goalOuter then onBridge.to + 5 else onBridge.from - 5)
@@ -733,6 +751,27 @@ local function saveYourself(brain: Brain, position: Vector3)
 	end
 end
 
+-- At the speed of a rope, in the air and on the ground after it
+local function fly(brain: Brain, now: number)
+	local fighter, mind = brain.fighter, brain.mind
+	brain.blockAt, brain.dodgeAt, brain.leaveAt, brain.hopAt, brain.releaseAt = nil, nil, nil, nil, nil
+	brain.restUntil, brain.stuckSince = 0, nil
+	if BotPilot.fly(mind, now) then
+		face(brain, fighter.yaw)
+		return
+	end
+	-- sliding or gliding past somebody: a quick cut on the way
+	local position, target = fighter.root.Position, brain.target
+	if target and target.alive then
+		local distance = flat(target.root.Position - position).Magnitude
+		fighter.yaw = Swing.yawOf(unit(flat(target.root.Position - position)))
+		if fighter.state == "Idle" and distance < 14 then
+			tryAttack(brain, target, position, distance, now)
+		end
+	end
+	face(brain, fighter.yaw)
+end
+
 local function think(brain: Brain, now: number)
 	local fighter, skill = brain.fighter, brain.skill
 	local humanoid, position = fighter.humanoid, fighter.root.Position
@@ -740,7 +779,19 @@ local function think(brain: Brain, now: number)
 		humanoid:Move(Vector3.zero)
 		return
 	end
+	if BotFlight.busy(fighter) then
+		fly(brain, now)
+		return
+	end
+	BotPilot.settle(brain.mind)
 	local airborne = humanoid.FloorMaterial == Enum.Material.Air
+	if not airborne then
+		brain.mind.fallingSince = nil
+		brain.airJumpAt = nil
+	elseif brain.airJumpAt and now >= brain.airJumpAt then
+		brain.airJumpAt = nil
+		BotFlight.airJump(fighter, humanoid.MoveDirection)
+	end
 	if airborne and now < brain.leapUntil and fighter.state ~= "Stunned" then
 		local way = unit(flat(-position))
 		humanoid:Move(way)
@@ -751,7 +802,9 @@ local function think(brain: Brain, now: number)
 	end
 	-- on the way up there is nothing to save yet, and a launch pad carries its passenger over a gap on purpose
 	if airborne and fighter.root.AssemblyLinearVelocity.Y < 10 and HitboxService.ground(position, 40) == nil then
-		saveYourself(brain, position)
+		if not BotPilot.save(brain.mind, position, now) then
+			saveYourself(brain, position)
+		end
 		return
 	end
 	KnockbackService.steer(fighter, Vector3.zero)
@@ -761,8 +814,19 @@ local function think(brain: Brain, now: number)
 		return
 	end
 
-	-- alone on a rock: jump for it, or the match goes on without this bot
+	-- alone on a rock: off it on the hook as soon as it is ready, or else with a long jump
 	if not airborne and marooned(position) and not nearest(fighter, position, 14) then
+		local target = brain.target
+		if not target or not target.alive then
+			target = chooseTarget(brain, position, now)
+			brain.target = target
+		end
+		if target and target.alive and BotPilot.consider(brain.mind, target, position, false, now) ~= "Refused" then
+			return
+		elseif GrappleService.readyIn(fighter) < 4 and rng:NextNumber() < 0.97 then
+			humanoid:Move(Vector3.zero)
+			return
+		end
 		local inwards = unit(flat(-position))
 		humanoid:Move(inwards)
 		if HitboxService.ground(position + inwards * 2.5, STEP_DOWN) == nil then
@@ -797,8 +861,8 @@ local function think(brain: Brain, now: number)
 				return
 			end
 		end
-	else
-		brain.alarmAt = nil
+	elseif not airborne then
+		brain.alarmAt = nil -- not in the middle of a hop, or the scare would begin anew with every landing
 	end
 
 	local target = brain.target
@@ -884,6 +948,17 @@ local function think(brain: Brain, now: number)
 	local weapon = WeaponConfig.Weapons[fighter.weapon]
 	local toTarget = unit(offset)
 
+	if not brain.releaseAt and not airborne then
+		local how = BotPilot.consider(brain.mind, target, position, same, now)
+		if how == "Fly" then
+			return
+		elseif how == "Pull" then
+			-- they are on their way: be ready when they arrive
+			local due = now + CombatRules.pullTime((place - position).Magnitude)
+			brain.attackAt, brain.restUntil = due - weapon.light.windup, 0
+			brain.string = math.max(brain.string, 2)
+		end
+	end
 	if brain.releaseAt and now >= brain.releaseAt then
 		brain.releaseAt = nil
 		local yaw = Swing.yawOf(toTarget) + math.rad(skill.aim) * rng:NextNumber(-0.7, 0.7)
@@ -901,6 +976,10 @@ local function think(brain: Brain, now: number)
 	local style = STYLES[fighter.weapon]
 	local ideal = weapon.light.inner + (weapon.light.range - weapon.light.inner) * style.stand
 	local resting = now < brain.restUntil and not swinging
+	local luring = now < brain.backUntil
+	if luring then
+		resting = true
+	end
 	if resting then
 		ideal = math.max(ideal, WeaponConfig.Weapons[target.weapon].light.range + 3) -- out of their reach
 	end
@@ -934,6 +1013,18 @@ local function think(brain: Brain, now: number)
 			if clear.Magnitude > 0.05 then
 				wish = unit(clear + around * 0.35)
 			end
+		elseif
+			not airborne
+			and not brain.alarmAt
+			and fighter.state == "Idle"
+			and rng:NextNumber() < PLAYFUL * (0.5 + skill.aggression)
+			and solid(position + flat(fighter.root.AssemblyLinearVelocity) * 0.8)
+			and solid(position + wish * 14)
+		then
+			jump(fighter)
+			if rng:NextNumber() < 0.35 then
+				brain.airJumpAt = now + rng:NextNumber(0.22, 0.4)
+			end
 		end
 	end
 
@@ -950,13 +1041,22 @@ local function think(brain: Brain, now: number)
 			local bend
 			way, bend = safeWay(position, wish)
 			if bend > 1.3 and not same then
-				-- the bridge is broken: leave this one to somebody else for a while
-				brain.shunned[target.id] = now + 6
-				brain.retargetAt = 0
+				-- no way on foot: over the gap on the hook, or else leave this one to somebody else for a while
+				brain.blockedSince = brain.blockedSince or now
+				if now - (brain.blockedSince :: number) > PATIENCE then
+					brain.blockedSince = nil
+					brain.shunned[target.id] = now + 6
+					brain.retargetAt = 0
+				end
+			else
+				brain.blockedSince = nil
 			end
 		end
 	end
 	humanoid:Move(way or Vector3.zero)
+	if way and distance > 30 and not airborne and not onPurpose and BotPilot.hurry(brain.mind, position, way, position + way * 40) then
+		return
+	end
 
 	-- close to an edge with an enemy on top: get back inside before they swing
 	if zone and same and not swinging and distance < 9 and CombatService.dashIn(fighter) <= 0 then
@@ -1047,6 +1147,14 @@ local function onSwung(attacker: Fighter, def: Types.AttackDef, activeAt: number
 					brain.guardFrom = attacker
 					-- the dash makes untouchable for a moment only, so it has to come just before the blade does
 					brain.dodgeAt = math.max(at, activeAt - 0.05)
+				elseif
+					offset.Magnitude > def.range - 3
+					and rng:NextNumber() < LURE * brain.skill.aggression
+					and fighter.state == "Idle"
+				then
+					-- one step back, and in again while they are still recovering
+					brain.backUntil = over
+					brain.attackAt, brain.restUntil = over, 0
 				end
 			end
 		end
@@ -1077,9 +1185,12 @@ local function wake(fighter: Fighter)
 		root:SetNetworkOwner(nil) -- keep the simulation here, whoever comes near
 	end)
 	local now = workspace:GetServerTimeNow()
+	local skill = SKILLS[rng:NextInteger(1, #SKILLS)]
+	BotFlight.add(fighter)
 	brains[fighter] = {
 		fighter = fighter,
-		skill = SKILLS[rng:NextInteger(1, #SKILLS)],
+		mind = BotPilot.new(fighter, skill),
+		skill = skill,
 		face = align,
 		nextThought = now + rng:NextNumber(0, THINK),
 		target = nil,
@@ -1095,11 +1206,14 @@ local function wake(fighter: Fighter)
 		blockUntil = 0,
 		guardFrom = nil,
 		dodgeAt = nil,
+		backUntil = 0,
+		airJumpAt = nil,
 		side = if rng:NextNumber() < 0.5 then 1 else -1,
 		sideUntil = 0,
 		moveScale = 1,
 		lastPlace = root.Position,
 		stuckSince = nil,
+		blockedSince = nil,
 		runningSince = nil,
 		leapUntil = 0,
 		shunned = {},
@@ -1120,9 +1234,20 @@ end
 
 function BotService.init()
 	arena = require(script.Parent.ArenaService) :: any
+	BotPilot.init({
+		solid = solid,
+		home = function(position: Vector3): Vector3
+			local zone = nearestZone(position)
+			if zone.kind == "Centre" and not solid(zone.centre + Vector3.new(0, 3, 0)) then
+				return zone.centre + unit(flat(position - zone.centre)) * (CORE + 9) -- the ring round the hole
+			end
+			return zone.centre
+		end,
+	})
 	FighterService.Added:Connect(wake)
 	FighterService.Removed:Connect(function(fighter: Fighter)
 		brains[fighter] = nil
+		BotFlight.remove(fighter)
 		arrivedAt[fighter] = nil
 	end)
 	CombatService.Swung:Connect(onSwung)
@@ -1138,6 +1263,7 @@ end
 
 function BotService.start()
 	task.spawn(prepareTemplate)
+	BotFlight.start()
 	RunService.Heartbeat:Connect(function()
 		local now = workspace:GetServerTimeNow()
 		for fighter, brain in brains do
@@ -1147,6 +1273,7 @@ function BotService.start()
 					brain.face.Enabled = false
 				end
 				brains[fighter] = nil
+				BotFlight.remove(fighter)
 			elseif
 				now >= brain.nextThought
 				-- what was decided earlier happens on time, not at the next thought
@@ -1156,7 +1283,7 @@ function BotService.start()
 				or (brain.leaveAt and now >= brain.leaveAt)
 				or (brain.hopAt and now >= brain.hopAt)
 			then
-				brain.nextThought = now + THINK * rng:NextNumber(0.85, 1.2)
+				brain.nextThought = now + (if BotFlight.busy(fighter) then THINK_FAST else THINK) * rng:NextNumber(0.85, 1.2)
 				think(brain, now)
 			end
 		end

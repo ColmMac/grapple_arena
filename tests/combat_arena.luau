@@ -54,7 +54,10 @@ group("bots leave ground that is about to go", { "BotService", "ArenaService", "
 	Engine.run(4.5)
 	local inside = 0
 	for _, f in bots do
-		inside += if f.alive and flat(f).Magnitude < core then 1 else 0
+		-- flying over it on a rope or in a jump is safe enough; whoever comes down in it is counted below
+		local over = f.alive and flat(f).Magnitude < core
+		local stands = f.humanoid.FloorMaterial ~= Engine.Enum.Material.Air
+		inside += if over and stands then 1 else 0
 	end
 	check("nobody is left on the core when it falls", inside == 0, inside)
 	local deepest = math.huge
@@ -97,8 +100,12 @@ group("bots leave ground that is about to go", { "BotService", "ArenaService", "
 		away = (flat(f) - V(vent.position[1], 0, vent.position[3])).Magnitude
 		check(`{vent.name}: and stays away`, f.alive and away > vent.radius, away)
 		model:SetAttribute("Warning", nil)
-		Engine.run(1.5)
-		back += if (flat(f) - V(vent.position[1], 0, vent.position[3])).Magnitude < vent.radius + 2 then 1 else 0
+		-- on foot or on a rope, which may take a detour
+		back += if Engine.untilTrue(3, function()
+				return (flat(f) - V(vent.position[1], 0, vent.position[3])).Magnitude < vent.radius + 2
+			end)
+			then 1
+			else 0
 		clear()
 	end
 	check("they come back to the fight afterwards", back >= 3, `{back} of {#Layout.vents}`)

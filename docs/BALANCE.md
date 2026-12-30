@@ -131,6 +131,8 @@ The hook comes back at once after a hit at 35 studs/s or more that was not block
 
 ## Bots against each other
 
+Measured before bots used the grapple hook. How they fight now: `lune run tests/botrope fight-1`.
+
 Six simulated matches of 300 s with eight bots, two of each weapon, on a simplified stand-in for the engine (flat platforms, no pillars, walls, pads or events). It says how the weapons compare for somebody of middling skill, not how a good player does with them.
 
 | Weapon | Eliminations per loss | Damage dealt |

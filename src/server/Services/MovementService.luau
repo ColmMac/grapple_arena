@@ -139,6 +139,11 @@ end
 
 -- How fast a player's fighter really is as the server has seen it, whatever its own device says. 0 for one that only runs.
 function MovementService.flying(fighter: Fighter): number
+	if fighter.id < 0 and not fighter.player then
+		-- a bot is moved here, so its speed is what it is
+		local own = fighter.root.AssemblyLinearVelocity.Magnitude
+		return if own > RULES.Sprint * RULES.SpeedTolerance then math.min(own, GameConfig.Grapple.MaxSpeed) else 0
+	end
 	local record = records[fighter]
 	return if record and record.speed > RULES.Sprint * RULES.SpeedTolerance then math.min(record.speed, GameConfig.Grapple.MaxSpeed) else 0
 end

@@ -56,7 +56,7 @@ Folders, commands and controls: [README](../README.md). How the parts work toget
 
 - **Original sounds are silent until uploaded.** Sounds that come with Roblox stand in. Both pieces of music, the charge hum and the victory and defeat fanfares have no stand-in.
 - **Models are made when the server starts.** A published game needs "Allow Mesh / Image APIs", or it shows plain shapes.
-- **Bots do not use the grapple hook, the slide or the double jump.** In a match against bots only people can save themselves with them.
+- **Bots on the grapple hook have only been tried on the imitated engine.** They swing, strike, slide, double jump and save themselves there; how it looks and feels in Roblox has not been judged.
 - **One arena.** ADDING_CONTENT.md describes the way to a second.
 - **Emotes and victory poses** are planned in `MonetizationConfig` but do not exist and cannot be sold.
 - **Cheats that aim for the player** cannot be recognised. Speed is limited, not perfectly: a cheater can still be somewhat faster than allowed.

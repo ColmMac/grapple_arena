@@ -20,6 +20,7 @@ local DamageService = require(script.Parent.DamageService)
 local DataService = require(script.Parent.DataService)
 local FighterService = require(script.Parent.FighterService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local GrappleService = require(script.Parent.GrappleService)
 local MatchService = require(script.Parent.MatchService)
 local MovementService = require(script.Parent.MovementService)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -499,6 +500,16 @@ function DevService.init()
 		combat[name] = function(fighter: Fighter, ...)
 			if frozen and isBot(fighter) then
 				return false
+			end
+			return real(fighter, ...)
+		end
+	end
+	local grapple = GrappleService :: any
+	for name, refused in { throw = false, hook = "Refused" } :: { [string]: any } do
+		local real = grapple[name]
+		grapple[name] = function(fighter: Fighter, ...)
+			if frozen and isBot(fighter) then
+				return refused
 			end
 			return real(fighter, ...)
 		end
