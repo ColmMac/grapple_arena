@@ -26,11 +26,16 @@ local BOOM = "rbxasset://sounds/impact_explosion_03.mp3"
 local SPLASH = "rbxasset://sounds/impact_water.mp3"
 local TICK = "rbxasset://sounds/volume_slider.ogg"
 
+-- The ids of uploaded sounds go here, by the name of the file without .wav. Whatever is missing plays its fallback.
+local IDS: { [string]: number } = {
+	-- MusicMenu = 1234567890,
+}
+
 local Sounds: { [string]: Sound } = {}
 
 local function add(name: string, group: "Effects" | "Music" | "Interface", volume: number, more: any)
 	local sound = more :: Sound
-	sound.id = 0
+	sound.id = IDS[name] or 0
 	sound.file = `{name}.wav`
 	sound.group = group
 	sound.volume = volume
@@ -112,5 +117,11 @@ add("Reward", "Interface", 0.55, { fallback = TICK, fallbackSpeed = 1.5 })
 -- Music: Roblox ships none, so there is silence until these two are uploaded --------------------------------------------------------
 add("MusicMenu", "Music", 0.6, { loop = true })
 add("MusicBattle", "Music", 0.5, { loop = true })
+
+for name in IDS do
+	if not Sounds[name] then
+		warn(`[SoundConfig] there is an id for "{name}", but no sound of that name`)
+	end
+end
 
 return Sounds

@@ -24,6 +24,7 @@ local V, CF, TAU = Engine.Vector3.new, Engine.CFrame, math.pi * 2
 -- music has no fallback, so for the test it gets an id
 H.boot({
 	fast = false,
+	poses = if part == "game" then 1 else nil, -- one test that has everything on as in the real game
 	patch = {
 		SoundConfig = "Sounds.MusicMenu.id = 1 Sounds.MusicBattle.id = 2 Sounds.ChargeLoop.id = 3",
 		ProgressionConfig = "ProgressionConfig.Cosmetics.TestTrail = { id = 'TestTrail', kind = 'Trail', name = '', description = '', "

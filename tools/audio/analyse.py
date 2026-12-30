@@ -103,12 +103,13 @@ for kind in ("Light", "Heavy", "Hit", "HitHeavy"):
 config = os.path.join(ROOT, "src", "shared", "SoundConfig.luau")
 if os.path.exists(config):
     with open(config, encoding="utf8") as f:
-        named = set(re.findall(r'"([A-Za-z_]+)\.wav"', f.read()))
-    if named:
-        for name in sorted(set(measured) - named):
-            complain(name, "is not used in SoundConfig")
-        for name in sorted(named - set(measured)):
-            complain(name, "is named in SoundConfig but there is no such file")
+        named = set(re.findall(r'^add\("(\w+)"', f.read(), re.M))
+    if not named:
+        complain("SoundConfig", "no sound found in it; does it still say add(\"Name\", ...)?")
+    for name in sorted(set(measured) - named):
+        complain(name, "is not used in SoundConfig")
+    for name in sorted(named - set(measured)):
+        complain(name, "is named in SoundConfig but there is no such file")
 
 size = sum(os.path.getsize(p) for p in glob.glob(os.path.join(AUDIO, "*.wav"))) / 1e6
 print("%d sounds, %.1f MB" % (len(measured), size))
