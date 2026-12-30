@@ -22,6 +22,10 @@ if Place.isDuel() then
 		small.Name = "Arena"
 		small.Parent = workspace
 	end
+	local islands = ServerStorage:FindFirstChild("FlagIslands") -- for the big arena only
+	if islands then
+		islands:Destroy()
+	end
 end
 require(ReplicatedStorage.Shared.Net) -- makes the remotes before anything else
 

@@ -173,6 +173,12 @@ Made for the grapple hook, all in the layout (heights above the floor of the mid
 | `arches` | over the inner end of each bridge | to swing through, hook, stand on and hide behind |
 | `perches` | 12 rocks round the outside, at +12, -3 and -14 | to land on; the low ones are a last chance after a fall |
 
+### The flag islands
+
+Capture the flag is played on a bigger map: `flagIslands` in `Main.json` adds an island for each flag, joined by a long bridge to each of the two outer islands in front of it, with arches, hook points, rocks, a launch pad and spawns of its own. `without` names what makes room for them. The model is `assets/roblox/FlagIslands.rbxm` in `ServerStorage`, with the same folders as the arena. `ModeService.begin` calls `ArenaService.extend`, which moves its contents into the folders of `workspace.Arena` or back out, and sets the attribute `FlagIslands` on `workspace`. Code that needs to know which islands, bridges, perches or pads are there asks `Util/ArenaPlaces`, not `ArenaLayout`.
+
+![Capture the flag](../assets/previews/ctf_overview.jpg)
+
 `arches` and `perches` are parts of `Static` (looks) and `Collision` (ground). Bots reach and leave a perch by hook, and jump off it if that does not work.
 
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.

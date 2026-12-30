@@ -394,7 +394,7 @@ function ModeService.spawnable(team: number?, at: Vector3): boolean
 	elseif mode.rounds then
 		return (at.X > 0) == (team == 1) -- each side has its island
 	elseif mode.id == "CTF" and flags[team] then
-		return flat(at):Dot(flat(flags[team].home)) > 0
+		return flat(at):Dot(flat(flags[team].home).Unit) > FLAG.SpawnBeyond
 	elseif mode.id == "KOTH" and running then
 		return flat(at - places[hillAt]).Magnitude > HILL.Radius + 16
 	end
@@ -441,6 +441,7 @@ function ModeService.begin()
 	ModeService.clear()
 	scores = { 0, 0 }
 	held, hillOwner, contested, hillAt, round = 0, nil, false, 1, 1
+	ArenaService.extend(mode.id == "CTF")
 	if mode.id == "KOTH" or mode.id == "CTF" then
 		local made = Instance.new("Folder")
 		made.Name = "Objectives"
@@ -452,10 +453,8 @@ function ModeService.begin()
 			ring = disk
 			ArenaService.forbid("CentralCollapse") -- it would take the hill away
 		else
-			for team, angle in FLAG.Angles do
-				local way = math.rad(angle)
-				local home = Vector3.new(math.cos(way) * FLAG.Distance, Layout.top, math.sin(way) * FLAG.Distance)
-				flags[team] = makeFlag(team, home, made)
+			for team, at in Layout.flagIslands.flags do
+				flags[team] = makeFlag(team, Vector3.new(at[1], at[2], at[3]), made)
 			end
 		end
 		made.Parent = workspace

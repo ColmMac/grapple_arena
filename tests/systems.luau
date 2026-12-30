@@ -616,9 +616,24 @@ do
 	end
 end
 
-for _, file in { "Main", "Duel" } do
+for _, name in { "Main", "Duel", "Flags" } do
+	local file = if name == "Flags" then "Main" else name
 	local Layout = serde.decode("json", fs.readFile(`src/shared/Layouts/{file}.json`))
-	print(`-- {file}`)
+	if name == "Flags" then -- the big arena as it is in capture the flag
+		local extra = Layout.flagIslands
+		for kind, places in extra do
+			if typeof(places) == "table" and Layout[kind] then
+				local all = {}
+				for _, place in Layout[kind] do
+					if not table.find(extra.without[kind] or {}, place.name) then
+						table.insert(all, place)
+					end
+				end
+				Layout[kind] = table.move(places, 1, #places, #all + 1, all)
+			end
+		end
+	end
+	print(`-- {name}`)
 	-- Moving platforms ---------------------------------------------------------------------------------------------------------------
 	section("Moving platforms")
 	for _, place in Layout.movers do

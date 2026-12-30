@@ -119,8 +119,37 @@ elseif part == "ctf" then
 		H.start(people)
 		local one, two = teams()
 		local a, b = one[1], two[1]
-		local mine, theirs = V(86.3, 100, 86.3), V(-86.3, 100, -86.3)
-		check("each at home", a.root.Position.X + a.root.Position.Z > 0 and b.root.Position.X + b.root.Position.Z < 0)
+		local mine, theirs = V(165.7, 100, 0), V(-165.7, 100, 0)
+		check("each at home", a.root.Position.X > 60 and b.root.Position.X < -60, `{a.root.Position} {b.root.Position}`)
+		local World, Storage = Engine.service("Workspace"), Engine.service("ServerStorage")
+		local function ground(x: number, z: number): boolean
+			return H.S.Hitbox.ground(V(x, 104, z), 8) ~= nil
+		end
+		check(
+			"the islands of the flags are there",
+			ground(150, 0) and ground(-150, 0) and World.Arena.Bridges:FindFirstChild("Bridge5") ~= nil
+		)
+		check("and bridges to them", ground(114.6, 38.2) and ground(114.6, -38.2) and ground(-114.6, 38.2) and ground(-114.6, -38.2))
+		check("the rocks in their place are gone", World.Arena.Static.Perches:FindFirstChild("Perch1") == nil)
+		check("nothing is left behind", Storage.FlagIslands.Bridges:FindFirstChild("Bridge5") == nil)
+		local count = #World.Arena:GetDescendants()
+		Engine.call(function()
+			H.S.Arena.extend(false)
+		end)
+		check("other modes have the arena they had", not ground(150, 0) and not ground(114.6, 38.2) and ground(76, 60))
+		local Perches, Collision = World.Arena.Static.Perches, World.Arena.Collision
+		check(
+			"with its rocks and pads",
+			Perches:FindFirstChild("Perch1") and Collision:FindFirstChild("Perch11") and World.Arena.Pads:FindFirstChild("Pad8")
+		)
+		check(
+			"and only those bridges",
+			World.Arena.Bridges:FindFirstChild("Bridge5") == nil and #Storage.ArenaAside.Pads:GetChildren() == 0
+		)
+		Engine.call(function()
+			H.S.Arena.extend(true)
+		end)
+		check("and back again", #World.Arena:GetDescendants() == count and ground(150, 0))
 		put(b, V(-30, 100, 0))
 		put(a, theirs)
 		Engine.run(0.3)
@@ -180,13 +209,13 @@ elseif part == "screen" then
 		check("the objective is shown", texts(ann):find("Take their flag") ~= nil, texts(ann))
 		check("and the teams", texts(ann):find("your team") ~= nil)
 		local a, b = H.fighter(ann), H.fighter(bob)
-		local side = if a.team == 1 then -86.3 else 86.3
-		put(a, V(side, 100, side))
+		local side = if a.team == 1 then -165.7 else 165.7
+		put(a, V(side, 100, 0))
 		Engine.run(1)
 		check("the carrier's side", texts(ann):find("Your team has their flag") ~= nil, texts(ann))
 		check("the other side", texts(bob):find("Ann has your flag") ~= nil, texts(bob))
 		put(b, V(0, 100, 6))
-		put(a, V(-side, 100, -side))
+		put(a, V(-side, 100, 0))
 		Engine.run(1)
 		check("the point is counted", info().scores[a.team] == 1)
 		H.waitPhase("Results", 1) -- not yet over: end it
@@ -351,8 +380,8 @@ else
 				carried[i] = on
 				local cloth = Engine.service("Workspace").Objectives:FindFirstChild("Flag" .. i)
 				if on and cloth then
-					local home = if i == 1 then -86.3 else 86.3
-					closest = math.min(closest, (cloth.Position - V(home, 105, home)).Magnitude)
+					local home = if i == 1 then -165.7 else 165.7
+					closest = math.min(closest, (cloth.Position - V(home, 105, 0)).Magnitude)
 				end
 			end
 		end

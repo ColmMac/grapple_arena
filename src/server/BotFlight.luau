@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Services = script.Parent.Services
+local ArenaPlaces = require(ReplicatedStorage.Shared.Util.ArenaPlaces)
 local ArenaLayout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
 local CombatRules = require(ReplicatedStorage.Shared.Util.CombatRules)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -91,18 +92,19 @@ end
 -- Hooks -------------------------------------------------------------------------------------------
 type Rock = { middle: Vector3, radius: number }
 local rocks: { Rock } = {}
-do
+ArenaPlaces.watch(function()
+	table.clear(rocks)
 	local function add(island: any)
 		local at = island.position
 		table.insert(rocks, { middle = Vector3.new(at[1], at[2], at[3]), radius = island.apothem })
 	end
 	add(ArenaLayout.centre)
-	for _, list in { ArenaLayout.outer, ArenaLayout.elevated, ArenaLayout.perches } do
-		for _, island in list do
+	for _, kind in { "outer", "elevated", "perches" } do
+		for _, island in ArenaPlaces.list(kind) do
 			add(island)
 		end
 	end
-end
+end)
 local floating: { BasePart } = {}
 
 function BotFlight.points(): { BasePart }
@@ -612,11 +614,14 @@ function BotFlight.start()
 	task.spawn(function()
 		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters") }
 		local hooks = Workspace:WaitForChild("Arena"):FindFirstChild("Hooks")
-		for _, part in if hooks then hooks:GetDescendants() else {} do
-			if part:IsA("BasePart") and part:GetAttribute("HookPoint") == true then
-				table.insert(floating, part)
+		ArenaPlaces.watch(function()
+			table.clear(floating)
+			for _, part in if hooks then hooks:GetDescendants() else {} do
+				if part:IsA("BasePart") and part:GetAttribute("HookPoint") == true then
+					table.insert(floating, part)
+				end
 			end
-		end
+		end)
 	end)
 	RunService.PreSimulation:Connect(function(dt: number)
 		local now = Workspace:GetServerTimeNow()

@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ArenaConfig = require(Shared.ArenaConfig)
 local ArenaMotion = require(Shared.Util.ArenaMotion)
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local Layout = require(Shared.ArenaLayout)
 local Types = require(Shared.Types)
 
@@ -225,7 +226,7 @@ local function onFx(fx: any)
 			showMark(fx.vent, ArenaMotion.vector(place.position), place.radius, VENT_COLOR, fx.state, from, to)
 		end
 	elseif fx.k == "Pad" then
-		local place = placeNamed(Layout.pads, fx.pad)
+		local place = placeNamed(ArenaPlaces.list("pads"), fx.pad)
 		if place then
 			showMark(fx.pad, ArenaMotion.vector(place.position), place.radius, PAD_COLOR, "Pulse", now(), now() + 0.45)
 		end

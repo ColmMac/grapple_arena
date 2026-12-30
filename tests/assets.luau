@@ -11,7 +11,7 @@ local Pack = require("../tools/lib_pack")
 local Vector3 = roblox.Vector3
 
 local PLACE = "build/GrappleArena.rbxl"
-local BUDGET = { drawn = 120000, parts = 900, mesh = 20000, points = 60000, weapon = { 600, 2500 }, weaponTotal = 10000 }
+local BUDGET = { drawn = 120000, parts = 900, mesh = 20000, points = 60000, flags = 60000, weapon = { 600, 2500 }, weaponTotal = 10000 }
 
 local failures, checks = 0, 0
 local function check(ok, what: string)
@@ -147,11 +147,19 @@ for _, each in
 	{
 		{ file = "Main", arena = workspace:FindFirstChild("Arena") },
 		{ file = "Duel", arena = storage:FindFirstChild("DuelArena") },
+		{ file = "Main", block = "flagIslands", arena = storage:FindFirstChild("FlagIslands") },
 	}
 do
 	local layout, arena = serde.decode("json", fs.readFile(`src/shared/Layouts/{each.file}.json`)), each.arena
-	if not check(arena, `the arena {each.file} exists`) then
+	if not check(arena, `the arena {each.file} {each.block or ""} exists`) then
 		continue
+	end
+	local flags = each.block ~= nil -- what capture the flag adds: no middle, no moving things
+	if flags then
+		local whole = layout
+		layout = table.clone(whole[each.block])
+		layout.top, layout.centre, layout.elevated = whole.top, whole.centre, {}
+		layout.vents, layout.movers, layout.pillars = {}, {}, {}
 	end
 	local parts, drawn = 0, 0
 	for _, part in arena:GetDescendants() do
@@ -173,9 +181,13 @@ do
 		end
 	end
 	check(parts <= BUDGET.parts, `arena has {parts} parts`)
-	check(drawn <= BUDGET.drawn, `arena draws {drawn} triangles`)
+	check(drawn <= (if flags then BUDGET.flags else BUDGET.drawn), `arena draws {drawn} triangles`)
 
-	for _, name in { "Static", "Collision", "Core", "Bridges", "High", "Pads", "Movers", "Vents", "Spawns" } do
+	local folders = { "Static", "Collision", "Bridges", "Pads", "Spawns" }
+	if not flags then
+		table.move({ "Core", "High", "Movers", "Vents" }, 1, 4, 6, folders)
+	end
+	for _, name in folders do
 		check(find(arena, name), `Arena.{name} exists`)
 	end
 
@@ -256,12 +268,14 @@ do
 		end
 		return list
 	end
-	local ring = named("Ring")
-	check(#ring == 24, `the ring round the core is 8 boxes and 16 wedges, not {#ring} parts`)
-	for _, part in ring do
-		check(near(topOf(part), layout.centre.position[2]), `{part.Name}: top at {topOf(part)}`)
+	if not flags then
+		local ring = named("Ring")
+		check(#ring == 24, `the ring round the core is 8 boxes and 16 wedges, not {#ring} parts`)
+		for _, part in ring do
+			check(near(topOf(part), layout.centre.position[2]), `{part.Name}: top at {topOf(part)}`)
+		end
+		checkOctagon("Centre", layout.centre.position, layout.centre.apothem, ring, layout.centre.core)
 	end
-	checkOctagon("Centre", layout.centre.position, layout.centre.apothem, ring, layout.centre.core)
 	for _, o in layout.outer do
 		local floor = {}
 		for k = 1, 4 do
@@ -275,14 +289,16 @@ do
 	end
 
 	local wedges = {}
-	for k = 1, 8 do
+	for k = 1, if flags then 0 else 8 do
 		local m = model(`Core/Core{k}`, layout.centre.position[2])
 		if m then
 			table.insert(wedges, m)
 			check(m:FindFirstChild("Stone") and m:FindFirstChild("Glow"), `Core{k} has Stone and Glow`)
 		end
 	end
-	checkOctagon("Core", layout.centre.position, layout.centre.core, wedges)
+	if not flags then
+		checkOctagon("Core", layout.centre.position, layout.centre.core, wedges)
+	end
 
 	for _, h in layout.elevated do
 		local m = model(`High/{h.name}`, h.position[2], h.position)
@@ -292,15 +308,16 @@ do
 	end
 	for _, b in layout.bridges do
 		local a, step = math.rad(b.angle), (b.to - b.from) / b.planks
+		local ox, oz = if b.at then b.at[1] else 0, if b.at then b.at[2] else 0
 		local planks = {}
 		for i = 1, b.planks do
 			local d = b.from + step * (i - 0.5)
-			local m = model(`Bridges/{b.name}/Plank{i}`, b.top, { math.cos(a) * d, b.top, math.sin(a) * d })
+			local m = model(`Bridges/{b.name}/Plank{i}`, b.top, { ox + math.cos(a) * d, b.top, oz + math.sin(a) * d })
 			table.insert(planks, m)
 		end
 		for d = b.from + 0.1, b.to - 0.1, 0.5 do
 			for _, side in { -b.width / 2 + 0.1, 0, b.width / 2 - 0.1 } do
-				local x, z = math.cos(a) * d - math.sin(a) * side, math.sin(a) * d + math.cos(a) * side
+				local x, z = ox + math.cos(a) * d - math.sin(a) * side, oz + math.sin(a) * d + math.cos(a) * side
 				check(standing(x, z, b.top, planks), `{b.name} has a hole at {d}`)
 			end
 		end
@@ -370,7 +387,7 @@ do
 			RingPad = 100,
 			Core1 = 100,
 			Core2 = 100,
-			HighTop = layout.elevated[1].position[2],
+			HighTop = if flags then 124 else layout.elevated[1].position[2],
 			Mover = 100,
 			Plank1 = 100,
 			Plank2 = 100,
@@ -384,7 +401,7 @@ do
 			end
 		end
 	end
-	print(`{each.file}: {parts} parts, {drawn} triangles drawn`)
+	print(`{each.file} {each.block or ""}: {parts} parts, {drawn} triangles drawn`)
 end
 
 -- Weapons ---------------------------------------------------------------------------------------------------------------
@@ -502,7 +519,7 @@ local MeshStore = H.S.MeshStore
 check(MeshStore.ready() and MeshStore.problem() == nil, `every mesh is made ({MeshStore.problem()})`)
 check(made.faces > 0 and made.bad == 0, `{made.bad} faces use points that do not exist`)
 local waiting, meshParts, hidden = 0, 0, 0
-for _, root in { World.Arena, Assets.Weapons } do
+for _, root in { World.Arena, Assets.Weapons, Engine.service("ServerStorage").FlagIslands } do
 	for _, part in root:GetDescendants() do
 		if part:IsA("BasePart") and part:GetAttribute("Mesh") then
 			waiting += if part:IsA("MeshPart") then 0 else 1

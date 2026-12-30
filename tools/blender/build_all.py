@@ -46,9 +46,11 @@ if "weapons" in only:
 if "arena" in only:
     A = arena.build("Main")
     D = arena.build("Duel", A.meshes)
-    write("arena", A.meshes, dict(arenas=dict(Arena=dict(parts=A.parts, groups=A.groups), DuelArena=dict(parts=D.parts, groups=D.groups))))
+    F = arena.build_flags(A.meshes)
+    write("arena", A.meshes, dict(arenas={n: dict(parts=a.parts, groups=a.groups) for n, a in (("Arena", A), ("DuelArena", D), ("FlagIslands", F))}))
     print("arena", arena.count(A))
     print("duel arena", arena.count(D))
+    print("flag islands (arena)", arena.count(F))
     if "--blend" in args or "--renders" in args:
         previews.arena_scene(A)
     if "--blend" in args:
@@ -57,4 +59,6 @@ if "arena" in only:
         previews.arena_pictures(os.path.join(ROOT, "assets/previews"))
         previews.arena_scene(D)
         previews.arena_pictures(os.path.join(ROOT, "assets/previews"), previews.DUEL_VIEWS)
+        previews.arena_scene(A, F)
+        previews.arena_pictures(os.path.join(ROOT, "assets/previews"), previews.FLAG_VIEWS)
 print(f"done in {time.time() - t0:.0f} s")

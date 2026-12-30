@@ -541,5 +541,260 @@
  "lobbyCamera": {
   "position": [70, 150, 120],
   "lookAt": [0, 104, 0]
+ },
+ "flagIslands": {
+  "about": "Only there in capture the flag: an island for each flag behind the outer ones. `without` names what makes room for it. `angle` of an island: which way its back faces. `at` of a bridge or arch: where its distances are measured from, x and z.",
+  "without": {
+   "perches": ["Perch1", "Perch3"],
+   "pads": ["Pad6", "Pad8"]
+  },
+  "outer": [
+   {
+    "name": "Base1",
+    "team": 1,
+    "angle": 0,
+    "position": [152.74, 100, 0],
+    "apothem": 29,
+    "thickness": 5,
+    "depth": 36
+   },
+   {
+    "name": "Base2",
+    "team": 2,
+    "angle": 180,
+    "position": [-152.74, 100, 0],
+    "apothem": 29,
+    "thickness": 5,
+    "depth": 36
+   }
+  ],
+  "bridges": [
+   {
+    "name": "Bridge5",
+    "angle": 315,
+    "at": [76.37, 76.37],
+    "from": 22,
+    "to": 79,
+    "width": 11,
+    "planks": 12,
+    "thickness": 1.2,
+    "top": 100,
+    "inner": "Outer1",
+    "outer": "Base1"
+   },
+   {
+    "name": "Bridge6",
+    "angle": 45,
+    "at": [76.37, -76.37],
+    "from": 22,
+    "to": 79,
+    "width": 11,
+    "planks": 12,
+    "thickness": 1.2,
+    "top": 100,
+    "inner": "Outer4",
+    "outer": "Base1"
+   },
+   {
+    "name": "Bridge7",
+    "angle": 135,
+    "at": [-76.37, -76.37],
+    "from": 22,
+    "to": 79,
+    "width": 11,
+    "planks": 12,
+    "thickness": 1.2,
+    "top": 100,
+    "inner": "Outer3",
+    "outer": "Base2"
+   },
+   {
+    "name": "Bridge8",
+    "angle": 225,
+    "at": [-76.37, 76.37],
+    "from": 22,
+    "to": 79,
+    "width": 11,
+    "planks": 12,
+    "thickness": 1.2,
+    "top": 100,
+    "inner": "Outer2",
+    "outer": "Base2"
+   }
+  ],
+  "arches": [
+   {
+    "name": "Arch5",
+    "angle": 135,
+    "at": [152.74, 0],
+    "distance": 20.5,
+    "half": 11.3,
+    "leg": 3.8,
+    "under": 20,
+    "lintel": 3.2
+   },
+   {
+    "name": "Arch6",
+    "angle": 225,
+    "at": [152.74, 0],
+    "distance": 20.5,
+    "half": 11.3,
+    "leg": 3.8,
+    "under": 20,
+    "lintel": 3.2
+   },
+   {
+    "name": "Arch7",
+    "angle": 315,
+    "at": [-152.74, 0],
+    "distance": 20.5,
+    "half": 11.3,
+    "leg": 3.8,
+    "under": 20,
+    "lintel": 3.2
+   },
+   {
+    "name": "Arch8",
+    "angle": 45,
+    "at": [-152.74, 0],
+    "distance": 20.5,
+    "half": 11.3,
+    "leg": 3.8,
+    "under": 20,
+    "lintel": 3.2
+   }
+  ],
+  "perches": [
+   {
+    "name": "Perch13",
+    "mesh": "Islet1",
+    "position": [140, 104, 62],
+    "apothem": 9,
+    "thickness": 2.5,
+    "depth": 19
+   },
+   {
+    "name": "Perch14",
+    "mesh": "Islet1",
+    "position": [140, 104, -62],
+    "apothem": 9,
+    "thickness": 2.5,
+    "depth": 19
+   },
+   {
+    "name": "Perch15",
+    "mesh": "Islet1",
+    "position": [-140, 104, -62],
+    "apothem": 9,
+    "thickness": 2.5,
+    "depth": 19
+   },
+   {
+    "name": "Perch16",
+    "mesh": "Islet1",
+    "position": [-140, 104, 62],
+    "apothem": 9,
+    "thickness": 2.5,
+    "depth": 19
+   }
+  ],
+  "hooks": [
+   {
+    "name": "Hook30",
+    "position": [138.24, 118, 14.5],
+    "bare": true
+   },
+   {
+    "name": "Hook31",
+    "position": [138.24, 118, -14.5],
+    "bare": true
+   },
+   {
+    "name": "Hook32",
+    "position": [119, 134, 0]
+   },
+   {
+    "name": "Hook33",
+    "position": [170, 128, 46]
+   },
+   {
+    "name": "Hook34",
+    "position": [170, 128, -46]
+   },
+   {
+    "name": "Hook35",
+    "position": [-138.24, 118, -14.5],
+    "bare": true
+   },
+   {
+    "name": "Hook36",
+    "position": [-138.24, 118, 14.5],
+    "bare": true
+   },
+   {
+    "name": "Hook37",
+    "position": [-119, 134, 0]
+   },
+   {
+    "name": "Hook38",
+    "position": [-170, 128, -46]
+   },
+   {
+    "name": "Hook39",
+    "position": [-170, 128, 46]
+   }
+  ],
+  "pads": [
+   {
+    "name": "Pad9",
+    "position": [128.74, 100, 0],
+    "radius": 3.5,
+    "target": "High1"
+   },
+   {
+    "name": "Pad10",
+    "position": [-128.74, 100, 0],
+    "radius": 3.5,
+    "target": "High3"
+   }
+  ],
+  "spawns": [
+   {
+    "name": "Spawn13",
+    "position": [158.74, 100, 17]
+   },
+   {
+    "name": "Spawn14",
+    "position": [158.74, 100, -17]
+   },
+   {
+    "name": "Spawn15",
+    "position": [171.74, 100, 9]
+   },
+   {
+    "name": "Spawn16",
+    "position": [171.74, 100, -9]
+   },
+   {
+    "name": "Spawn17",
+    "position": [-158.74, 100, -17]
+   },
+   {
+    "name": "Spawn18",
+    "position": [-158.74, 100, 17]
+   },
+   {
+    "name": "Spawn19",
+    "position": [-171.74, 100, -9]
+   },
+   {
+    "name": "Spawn20",
+    "position": [-171.74, 100, 9]
+   }
+  ],
+  "flags": [
+   [165.74, 100, 0],
+   [-165.74, 100, 0]
+  ]
  }
 }
