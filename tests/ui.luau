@@ -280,9 +280,11 @@ if part == "rules" then
 end
 
 -- The real thing -------------------------------------------------------------------------------------------
+local sharedFolder: any = nil
 local V3 = E.roblox.Vector3
 E.start({
 	before = function(shared)
+		sharedFolder = shared
 		E.require(shared.ProgressionConfig).Cosmetics = Samples.cosmetics(E.roblox)
 		E.require(shared.WeaponModels).create = function(weapon)
 			return if weapon == "Spear" then nil else Samples.weaponModel(E, weapon) -- one without a model: the drawn icon steps in
@@ -400,10 +402,25 @@ local function playThrough(size, touch)
 	equal(State.get("MenuOpen"), true, `{where}: the menu frees the mouse`)
 	inspect(`{where} home`, touch)
 	local before = count()
-	for _, page in { "Weapons", "Cosmetics", "Statistics", "Settings", "Controls" } do
+	for _, page in { "Weapons", "Cosmetics", "Duels", "Statistics", "Settings", "Controls" } do
 		Router.push(page)
 		E.run(0.5)
 		inspect(`{where} {page}`, touch)
+		if page == "Duels" then
+			E.receive("Queue", Samples.queue())
+			E.run(0.4)
+			inspect(`{where} {page} party`, touch)
+			table.clear(E.sent)
+			E.press(find("Size2"))
+			E.press(find("Find"))
+			equal(#sent("JoinQueue"), 1, `{where}: the button searches`)
+			E.receive("Queue", Samples.queue("Queued"))
+			E.run(0.4)
+			inspect(`{where} {page} searching`, touch)
+			E.press(find("Find"))
+			equal(#sent("LeaveQueue"), 1, `{where}: and stops`)
+			E.receive("Queue", { available = true, state = "Idle", party = {}, invites = {} })
+		end
 		if page == "Settings" then
 			for _, tab in { "Camera", "Sound", "Display", "Touch" } do
 				local button = find("Tab" .. tab)
@@ -618,6 +635,31 @@ local function playThrough(size, touch)
 end
 
 -- Details that do not depend on the size ------------------------------------------------------------------
+-- The first match: the card with every step, on every kind of device
+local function lesson(size, touch)
+	local where = `{size[1]}x{size[2]}{if touch then " touch" else ""} tutorial`
+	local Tutorial = E.require(E.client.UI.Tutorial)
+	local steps = E.require(sharedFolder.TutorialConfig).Steps
+	E.setView(size[1], size[2], { touch = touch, insets = if touch then INSETS[`{size[1]}x{size[2]}`] else nil })
+	for _, device in if touch then { "Touch" } else { "Keyboard", "Gamepad" } do
+		State.set("Device", device)
+		round += 1
+		E.receive("Match", { phase = "Active", endsAt = E.serverTime() + 900, inMatch = true, matchId = round, mode = "TUTORIAL" })
+		Tutorial.setActive(true)
+		E.run(0.5)
+		check(find("Lesson") ~= nil, `{where}: the card is there`)
+		for i, step in steps do
+			local title = find("Lesson"):FindFirstChild("Title")
+			check(title and title.Text:find(step.title, 1, true) ~= nil, `{where} {device}: step {i} is {step.title}`)
+			inspect(`{where} {device} {step.id}`, touch)
+			Tutorial.advance(step.goal)
+			E.run(1.6)
+		end
+		Tutorial.setActive(false)
+	end
+	match("Intermission", 11, false, round)
+end
+
 local function detailed()
 	E.setView(1280, 720)
 	State.set("Device", "Keyboard")
@@ -927,6 +969,7 @@ else
 	for _, size in SIZES do
 		if `{size[1]}x{size[2]}` == part then
 			playThrough(size, size[1] <= 1024)
+			lesson(size, size[1] <= 1024)
 		end
 	end
 end

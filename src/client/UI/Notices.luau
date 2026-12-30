@@ -17,6 +17,7 @@ local Own = require(script.Parent.Own)
 local Root = require(script.Parent.Root)
 local Router = require(script.Parent.Router)
 local Theme = require(script.Parent.Theme)
+local Tutorial = require(script.Parent.Tutorial)
 
 local Color, Font = Theme.Color, Theme.Font
 
@@ -37,6 +38,7 @@ local queue: { Item } = {}
 local showing: { item: Item, frame: Frame, since: number }? = nil
 local callout: { frame: Frame, thread: thread }? = nil
 local count: { frame: Frame, label: TextLabel }? = nil
+local phase: string? = nil
 
 -- Banners -------------------------------------------------------------------------------------------
 local function isBig(item: Item): boolean
@@ -183,6 +185,9 @@ local function run()
 end
 
 function Notices.show(notice: { text: string, style: string?, detail: string?, seconds: number?, countTo: number? })
+	if Tutorial.on() and (phase == "Countdown" or phase == "Active") then
+		return -- the lesson stands in that place, and is enough to read
+	end
 	local style = notice.style or "Info"
 	local item: Item = {
 		text = notice.text,
@@ -318,7 +323,6 @@ local function bigWord(text: string, color: Color3)
 	end
 end
 
-local phase: string? = nil
 local countThread: thread? = nil
 local function onMatch(match: any)
 	local before = phase
@@ -360,7 +364,11 @@ local function onMatch(match: any)
 		-- a warning about the arena means nothing any more
 		table.clear(queue)
 		hide()
-		Notices.show({ text = "TIME", style = "Big", detail = "That was the match", seconds = 3 })
+		if match.mode == "TUTORIAL" then
+			Notices.show({ text = "WELL DONE", style = "Big", detail = "You are ready for the arena", seconds = 3 })
+		else
+			Notices.show({ text = "TIME", style = "Big", detail = "That was the match", seconds = 3 })
+		end
 	elseif match.phase == "Results" then
 		-- the screen itself says that it is over
 		table.clear(queue)

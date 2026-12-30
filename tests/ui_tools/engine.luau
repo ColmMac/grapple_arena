@@ -696,6 +696,7 @@ method("GuiService", "GetGuiInset", function()
 	return Vector2.new(0, 58), Vector2.zero
 end)
 E.coreGui = {}
+method("StarterGui", "SetCore", function() end)
 method("StarterGui", "SetCoreGuiEnabled", function(_, kind, on)
 	assert(type(on) == "boolean")
 	E.coreGui[tostring(kind):match("[^.]+$")] = on

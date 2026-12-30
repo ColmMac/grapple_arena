@@ -67,7 +67,11 @@ DamageService.Eliminated = Signal.new() -- (Elimination)
 DamageService.Stunned = Signal.new() -- (fighter, seconds): whatever they were doing is over
 
 local statuses: { [Fighter]: Status } = {}
+local SPARED_HEALTH = 20 -- what blows leave to somebody who cannot be eliminated
 local knockbackScale = 1
+local botDamage, botKnockback = 1, 1
+local spared: Player? = nil
+local rescue: ((Fighter) -> ())? = nil
 
 local NOTHING: Outcome = table.freeze({ dealt = 0, blocked = false, parried = false, eliminated = false })
 
@@ -227,10 +231,12 @@ function DamageService.apply(victim: Types.Fighter, hit: Hit): Outcome
 	end
 
 	-- damage
-	local amount = CombatRules.damage(hit.amount, blocked)
+	local tame = from ~= nil and from.player == nil
+	local amount = CombatRules.damage(hit.amount, blocked) * (if tame then botDamage else 1)
 	local humanoid = victim.humanoid
 	local before = humanoid.Health
-	local health = math.max(0, before - amount)
+	local least = if spared and victim.player == spared then math.min(before, SPARED_HEALTH) else 0
+	local health = math.max(least, before - amount)
 	local dealt = before - health
 	if health > 0 then
 		humanoid.Health = health
@@ -241,6 +247,9 @@ function DamageService.apply(victim: Types.Fighter, hit: Hit): Outcome
 	local velocity = hit.knockback or Vector3.zero
 	if from and not hit.exact then
 		velocity = CombatRules.scaled(velocity, CombatRules.missingHealth(health) * knockbackScale)
+	end
+	if tame then
+		velocity *= botKnockback
 	end
 	if blocked then
 		velocity *= GUARD.Knockback
@@ -305,12 +314,27 @@ end
 
 -- Straight to eliminated: ring-outs, leaving. Credit goes to whoever hit or launched the victim recently.
 function DamageService.eliminate(victim: Types.Fighter, cause: Types.EliminationCause)
+	if cause == "RingOut" and spared and victim.player == spared and rescue then
+		rescue(victim)
+		return
+	end
 	finish(victim, cause, workspace:GetServerTimeNow())
 end
 
 -- 1 is normal. Used by the Double Impact event.
 function DamageService.setKnockbackScale(scale: number)
 	knockbackScale = if scale == scale then math.clamp(scale, 0, 4) else 1
+end
+
+-- This player cannot be eliminated, nil: everybody can. Blows leave them some health; instead of a ring-out `save` is called.
+-- Used by the tutorial.
+function DamageService.spare(player: Player?, save: ((Types.Fighter) -> ())?)
+	spared, rescue = player, save
+end
+
+-- How hard the blows of bots are; 1 is normal. Used by the tutorial.
+function DamageService.setBotStrength(damage: number, knockback: number)
+	botDamage, botKnockback = damage, knockback
 end
 
 -- Guard, stun and armour: for CombatService ----------------------------------------------------------

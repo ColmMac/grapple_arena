@@ -62,6 +62,27 @@ local function hostile(client: any): { { name: string, value: any } }
 end
 -- one valid set of arguments for every request
 local GOOD: { [string]: () -> { any } } = {
+	JoinQueue = function()
+		return { 1 }
+	end,
+	LeaveQueue = function()
+		return {}
+	end,
+	InviteParty = function()
+		return { 101 }
+	end,
+	AnswerParty = function()
+		return { 101, true }
+	end,
+	LeaveParty = function()
+		return {}
+	end,
+	TutorialStep = function()
+		return { 2 }
+	end,
+	Rematch = function()
+		return {}
+	end,
 	Attack = function()
 		return { "Light", 0, 0, 0, 1 }
 	end,

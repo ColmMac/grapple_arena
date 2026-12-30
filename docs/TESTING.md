@@ -13,6 +13,7 @@ The tests start the real server and client scripts on an imitation of the Roblox
 | Test | What it covers |
 |---|---|
 | `smoke` | Every script compiles |
+| `tutorial` | The first match: its steps, its bots, skipping, the way to its own server and back |
 | `combat`, `duels` | Weapon numbers and limits, every state of a fighter, specials, prediction against the server at four delays, bots |
 | `botrope` | Bots on the grapple hook: how much they use it, strikes from it, saving themselves, places without a road |
 | `grapple` | What the server allows, cheating with a rope; real flights, swings, ten seconds on one rope, edges, gaps and rescues with a delay; the arches, rocks and outer lane made for the hook; what a slide keeps of the speed, the double jump |

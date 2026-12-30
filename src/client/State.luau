@@ -70,7 +70,7 @@ function State.setting(name: string): any
 end
 
 function State.init()
-	for _, key in { "Match", "Scoreboard", "Results", "ArenaEvent", "Objective" } do
+	for _, key in { "Match", "Scoreboard", "Results", "ArenaEvent", "Objective", "Queue", "RematchVotes" } do
 		Net.on(key, function(value)
 			State.set(key, value)
 		end)

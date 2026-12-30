@@ -50,6 +50,11 @@ function Samples.profile()
 			{ id = "b", text = "Win a match with the Spear", progress = 0, goal = 1, reward = 120, done = false },
 			{ id = "c", text = "Parry 10 attacks", progress = 10, goal = 10, reward = 80, done = true },
 		},
+		duels = {
+			["1"] = { rating = 1124, wins = 9, losses = 4 },
+			["2"] = { rating = 1000, wins = 0, losses = 0 },
+			["3"] = { rating = 1612, wins = 1204, losses = 988 },
+		},
 		saving = true,
 	}
 end
@@ -246,6 +251,18 @@ function Samples.weaponModel(E, weapon)
 	E.raw[off].props.Name = "Offhand"
 	off.Parent = main
 	return main
+end
+
+-- The queue with a full party and somebody asking
+function Samples.queue(state: string?): any
+	return {
+		available = true,
+		state = state or "Idle",
+		size = if state then 2 else nil,
+		since = if state then os.time() - 75 else nil,
+		party = { { id = 1, name = "Wanderer" }, { id = 77, name = "Longest_Name_Allowed" } },
+		invites = { { id = 78, name = "Another_Long_Name_20" } },
+	}
 end
 
 return Samples

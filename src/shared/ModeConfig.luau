@@ -2,7 +2,7 @@
 -- The kinds of match the main arena plays, and the numbers behind each. What happens in them: server/Services/ModeService.
 local ModeConfig = {}
 
-export type ModeId = "FFA" | "TDM" | "KOTH" | "CTF" | "DUEL"
+export type ModeId = "FFA" | "TDM" | "KOTH" | "CTF" | "DUEL" | "TUTORIAL"
 export type Mode = {
 	id: ModeId,
 	name: string,
@@ -21,6 +21,8 @@ ModeConfig.Modes = {
 	CTF = { id = "CTF", name = "CAPTURE THE FLAG", goal = "Bring their flag to yours 3 times", teams = true, limit = 3 },
 	-- only on servers for duels, see Place
 	DUEL = { id = "DUEL", name = "DUEL", goal = "First to 3 rounds", teams = true, rounds = true, limit = 3 },
+	-- the first match of a new player, see TutorialConfig
+	TUTORIAL = { id = "TUTORIAL", name = "TUTORIAL", goal = "Learn the ropes", teams = false, limit = 0 },
 } :: { [string]: Mode }
 
 ModeConfig.Teams = {
@@ -33,6 +35,8 @@ ModeConfig.Duel = {
 	Countdown = 3, -- before every round after the first
 	Pause = 3.5, -- after a round
 	Settle = 0.35, -- somebody who goes down this soon after the last enemy still counts: then nobody won
+	Results = 20, -- time to ask for a rematch
+	Arrive = 25, -- how long to wait for somebody who was matched but is not here yet
 	Most = 9, -- rounds, however many were drawn
 }
 

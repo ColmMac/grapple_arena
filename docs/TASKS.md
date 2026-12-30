@@ -18,6 +18,8 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 | Fighting from the rope: is the speed bonus felt, are the strike and the four rope moves easy to land, is being hooked fair | Hold Heavy on the rope and let go as you pass; Q on the rope with each weapon; hook a standing, a blocking and a flying fighter |
 | Bots on the hook: do they look like people, are they too good or too weak, is being hooked and struck by them fun | Play a match, then watch them from a high platform. Numbers: `GameConfig.Bots.Skills` |
 | Team modes with bots: is it clear which team you are on, does the hill move too often, is the flag carrier too slow or too fast | `mode TDM`, `mode KOTH`, `mode CTF`, then `skip` until it starts; `mode random` undoes it |
+| Tutorial: are the texts clear, are the steps in a good order, are the bots easy enough, is it too long | Press Play in Studio with a fresh save, or `tutorial` and then Play; `tutorial off` switches it off |
+| Tutorial on its own server: the way there and back | Published place, a new account |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |

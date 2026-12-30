@@ -134,6 +134,18 @@ Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s 
 
 The server picks one of `ModeConfig.Order` at random for every match, never the same twice in a row. `ModeService` keeps the points of the teams, the hill and the flags (parts in `workspace.Objectives`) and tells clients with `Objective`; `MatchService` makes the teams, keeps them even with bots and ends the match when `ModeService.decided()`. A fighter's side is `Fighter.team`, `ScoreRow.team` and the attribute `Team`; ask `FighterService.friends(a, b)` before treating somebody as an enemy. The attribute `Carrying` marks who has a flag and slows their rope to `ModeConfig.Flag.CarrierSpeed`. Bots ask `ModeService.goal` and `ModeService.quarry` where they are needed. Tests: `tests/modes.luau`; the harness plays FFA unless a test asks for another mode.
 
+## Tutorial
+
+The first match of a new player (`profile.tutorial` is false; saves with matches in them count as done) has the mode `TUTORIAL`: alone against three tame bots, ten steps, no clock, no arena events. Words, order, goals and how tame the bots are: `TutorialConfig`. `client/UI/Tutorial` shows the card, sees when a step is done and sends `TutorialStep`; `TutorialService` turns that into a lesson for the bots (`BotService.setLesson`: `Away`, `Still`, `Easy`) and ends the match after the last one. Leaving the match counts as skipping. The player cannot be eliminated (`DamageService.spare`): blows leave them 20 health, which grows back, and whoever falls off is put back where they last stood.
+
+In the live game Play sends a new player to a reserved server (`Kind` = `Tutorial`, the big arena), so that nobody waits for them, and back to a public one afterwards. If that fails they join the ordinary match. In Studio it is played on the spot by somebody who is alone. The workspace attribute `Tutorial` = `Off` switches it off; the test harness does that unless a test asks for it. Tests: `tests/tutorial.luau`.
+
+## Duels
+
+Duels run on reserved servers of the same place. `DuelQueue` (parties, tickets in a MemoryStore sorted map, matchmaking) works on the servers of the big arena, `DuelService` (sides, rating, rematch, the way home) on the server of a duel, `TravelService` teleports and tries again. `DuelServers.luau` holds what the new server must know before anything else loads; it travels through a MemoryStore, never through a client. Who meets whom and what a duel does to a rating is pure code in `Util/DuelRules.luau`. A rating only changes if every place was taken by a person; leaving early is a loss.
+
+Studio can neither reserve servers nor teleport. There `tools/duel_place` stands in for the duel server, and `tests/queue` plays the whole way with an imitated MemoryStore.
+
 ## Arena
 
 `src/shared/Layouts/Main.json` says where everything is and is read by Python, server and clients (these two through `ArenaLayout.luau`). `assets/roblox/Arena.rbxm` becomes `workspace.Arena`. Servers for duels (`Place.isDuel()`) use `Duel.json` and `DuelArena.rbxm` in the same way; `MatchService` then plays rounds without respawn (`moreRounds`):

@@ -410,6 +410,10 @@ function ModeService.force(id: ModeConfig.ModeId?)
 	forced = id
 end
 
+function ModeService.isForced(): boolean
+	return forced ~= nil
+end
+
 function ModeService.clear()
 	running = false
 	for _, flag in flags do
@@ -424,10 +428,10 @@ function ModeService.clear()
 	ArenaService.forbid(nil)
 end
 
--- Picks what the next match will be
-function ModeService.choose(): ModeConfig.Mode
+-- Picks what the next match will be. id: this and nothing else
+function ModeService.choose(id: ModeConfig.ModeId?): ModeConfig.Mode
 	ModeService.clear()
-	mode = ModeConfig.Modes[forced or ModeConfig.next(mode.id, random:NextNumber())]
+	mode = ModeConfig.Modes[id or forced or ModeConfig.next(mode.id, random:NextNumber())]
 	scores = { 0, 0 }
 	return mode
 end

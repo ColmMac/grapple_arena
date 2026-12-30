@@ -22,6 +22,7 @@ local GrappleService = require(script.Parent.GrappleService)
 local HitboxService = require(script.Parent.HitboxService)
 local KnockbackService = require(script.Parent.KnockbackService)
 local ModeService = require(script.Parent.ModeService)
+local TutorialConfig = require(ReplicatedStorage.Shared.TutorialConfig)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
@@ -131,6 +132,7 @@ local brains: { [Fighter]: Brain } = {}
 local arrivedAt: { [Fighter]: number } = {}
 local rng = Random.new()
 local nextId = -1
+local lesson: TutorialConfig.Lesson? = nil -- in the tutorial: what bots are there for
 local template: Model?
 local templateReady = false
 
@@ -561,6 +563,9 @@ end
 
 -- May this bot go after them, or are there enough on them already? Nobody enjoys being the only one everybody hunts.
 local function mayHunt(brain: Brain, target: Fighter, now: number): boolean
+	if lesson then
+		return target.player ~= nil and hunters(brain, target) == 0 -- one teacher at a time, and no fights among bots
+	end
 	local fresh = target.player ~= nil and now < (arrivedAt[target] or 0) + NEWCOMER
 	return hunters(brain, target) < (if fresh then 1 else MAX_HUNTERS)
 end
@@ -665,7 +670,7 @@ end
 -- Picks and starts an attack if there is a good one. Returns true if it did.
 local function tryAttack(brain: Brain, target: Fighter, position: Vector3, distance: number, now: number): boolean
 	local fighter, skill = brain.fighter, brain.skill
-	if now < brain.attackAt or now < target.protectedUntil then
+	if lesson == "Still" or now < brain.attackAt or now < target.protectedUntil then
 		return false
 	end
 	local open = target.state == "Stunned" or target.state == "Recovery"
@@ -928,6 +933,13 @@ local function think(brain: Brain, now: number)
 		brain.alarmAt = nil -- not in the middle of a hop, or the scare would begin anew with every landing
 	end
 
+	if lesson == "Away" then
+		brain.target = nil
+		CombatService.block(fighter, false)
+		humanoid:Move(Vector3.zero)
+		return
+	end
+
 	local target = brain.target
 	if not target or not target.alive or now >= brain.retargetAt then
 		target = chooseTarget(brain, position, now)
@@ -1078,6 +1090,9 @@ local function think(brain: Brain, now: number)
 				elseif edge:Dot(turned(toTarget, math.pi / 2)) < -0.25 then turned(toTarget, math.pi / 2)
 				else around
 		end
+		if lesson == "Still" then
+			around = Vector3.zero -- easier to hit
+		end
 		local closing = math.clamp((distance - ideal) / 3, -1, 1)
 		if target.state == "Blocking" and not resting then
 			closing *= 0.5 -- walk round the guard
@@ -1091,6 +1106,7 @@ local function think(brain: Brain, now: number)
 		elseif
 			not airborne
 			and not brain.alarmAt
+			and not lesson
 			and fighter.state == "Idle"
 			and rng:NextNumber() < PLAYFUL * (0.5 + skill.aggression)
 			and solid(position + flat(fighter.root.AssemblyLinearVelocity) * 0.8)
@@ -1139,7 +1155,14 @@ local function think(brain: Brain, now: number)
 		if room < 6 and edge:Dot(toTarget) < 0.2 and rng:NextNumber() < 0.08 + skill.aggression * 0.12 then
 			CombatService.dash(fighter, unit(-edge + turned(-edge, math.pi / 2) * brain.side * 0.6))
 		end
-	elseif same and not swinging and not resting and distance > weapon.light.range + 1.5 and distance < DASH + weapon.light.range then
+	elseif
+		lesson ~= "Still"
+		and same
+		and not swinging
+		and not resting
+		and distance > weapon.light.range + 1.5
+		and distance < DASH + weapon.light.range
+	then
 		if now >= brain.attackAt and rng:NextNumber() < style.dashIn * skill.aggression * 1.6 then
 			-- not straight into the blade, but past their shoulder
 			local beside = unit(flat(place + turned(toTarget, math.pi / 2) * brain.side * 3.5 - position))
@@ -1191,6 +1214,9 @@ local function onSwung(attacker: Fighter, def: Types.AttackDef, activeAt: number
 	local own = brains[attacker]
 	if own then
 		own.moveScale = def.moveScale
+	end
+	if lesson then
+		return -- nobody dodges a beginner
 	end
 	local now = workspace:GetServerTimeNow()
 	local from = attacker.root.Position
@@ -1260,7 +1286,7 @@ local function wake(fighter: Fighter)
 		root:SetNetworkOwner(nil) -- keep the simulation here, whoever comes near
 	end)
 	local now = workspace:GetServerTimeNow()
-	local skill = SKILLS[rng:NextInteger(1, #SKILLS)]
+	local skill = if lesson then TutorialConfig.Skill else SKILLS[rng:NextInteger(1, #SKILLS)]
 	BotFlight.add(fighter)
 	brains[fighter] = {
 		fighter = fighter,
@@ -1293,6 +1319,11 @@ local function wake(fighter: Fighter)
 		leapUntil = 0,
 		shunned = {},
 	}
+end
+
+-- For the tutorial; nil: ordinary bots. How good a bot is follows from it when the bot appears.
+function BotService.setLesson(new: TutorialConfig.Lesson?)
+	lesson = new
 end
 
 -- Whom every bot is after at the moment, bot -> target. For tests.

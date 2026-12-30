@@ -22,6 +22,7 @@ local Parts = require(script.Parent.Parts)
 local Root = require(script.Parent.Root)
 local Scoreboard = require(script.Parent.Scoreboard)
 local Theme = require(script.Parent.Theme)
+local Tutorial = require(script.Parent.Tutorial)
 
 local Color, Font = Theme.Color, Theme.Font
 
@@ -631,8 +632,11 @@ local function build()
 	local frame = Kit.frame(stage, { Name = "Hud", Size = UDim2.fromScale(1, 1) })
 	current = { frame = frame, maid = maid }
 	local compact = canvas.compact
-	local tickTop = buildTop(frame, zones, compact, maid)
-	buildBoard(frame, zones, compact, maid)
+	local tickTop = function() end
+	if not Tutorial.on() then -- no clock and no standings in the first match
+		tickTop = buildTop(frame, zones, compact, maid)
+		buildBoard(frame, zones, compact, maid)
+	end
 	buildHealth(frame, zones, compact, maid)
 	local tickDials = if zones.dials then buildDials(frame, zones.dials, compact, maid) else nil
 	local tickRespawn = buildRespawn(frame, canvas, maid)

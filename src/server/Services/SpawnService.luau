@@ -103,6 +103,11 @@ local function choose(id: number, team: number?): CFrame
 	return best.frame
 end
 
+-- A good place to appear for somebody who is already in the arena
+function SpawnService.spot(fighter: Types.Fighter): CFrame
+	return choose(fighter.id, fighter.team)
+end
+
 -- Characters ----------------------------------------------------------------------------------------------------
 local function isR15(model: Model?): boolean
 	local humanoid = model and model:FindFirstChildOfClass("Humanoid")

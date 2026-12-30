@@ -21,6 +21,7 @@ local Own = require(script.Parent.Own)
 local Parts = require(script.Parent.Parts)
 local Theme = require(script.Parent.Theme)
 local WeaponPreview = require(script.Parent.WeaponPreview)
+local DuelRules = require(Shared.Util.DuelRules)
 
 local Color, Font = Theme.Color, Theme.Font
 
@@ -254,7 +255,11 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		verdict = if not results.winnerTeam then "DRAW" elseif mineWon then "VICTORY" else "DEFEAT"
 		verdict ..= if own == 2 then ` {teamScores[2]}-{teamScores[1]}` else ` {teamScores[1]}-{teamScores[2]}`
 	end
-	local place = if results.mine then results.mine.placement else nil
+	if results.mode == "TUTORIAL" then
+		mineWon, verdict = true, "WELL DONE"
+	end
+	local duel = results.duel
+	local place = if results.mine and results.mode ~= "DUEL" and results.mode ~= "TUTORIAL" then results.mine.placement else nil
 
 	-- header: my place, or the result in one word
 	local left = math.max(margin, canvas.barLeft + 10)
@@ -280,6 +285,26 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		})
 		if animate then
 			Kit.pop(badge, 1.3, 0.4)
+		end
+	end
+
+	if duel then
+		local tier = DuelRules.tier(duel.rating)
+		local label = Kit.heading(
+			frame,
+			`{tier.name} {duel.rating} ({if duel.change >= 0 then "+" else ""}{duel.change})`,
+			if compact then 17 else 32,
+			{
+				Name = "Rating",
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -margin, 0, if compact then 12 else 28),
+				Size = UDim2.fromOffset(if compact then 230 else 460, if compact then 30 else 46),
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextColor3 = tier.color,
+			}
+		)
+		if animate then
+			Kit.pop(label, 1.3, 0.4)
 		end
 	end
 
@@ -375,11 +400,17 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	local buttonWidth = if compact then 210 else 340
 	local textSize = if compact then 15 else 25
 	local continue_ = Kit.button(frame, {
-		text = "CONTINUE",
+		text = if results.mode == "DUEL" then "REMATCH" else "CONTINUE",
 		style = "Primary",
 		textSize = textSize,
 		sound = "UIConfirm",
-		onActivate = close,
+		onActivate = function()
+			if results.mode == "DUEL" then
+				Net.send("Rematch") -- the screen stays until everybody has answered
+			else
+				close()
+			end
+		end,
 		props = {
 			Name = "Continue",
 			AnchorPoint = Vector2.new(0, 1),
@@ -403,6 +434,20 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 			Size = UDim2.fromOffset(buttonWidth, buttonHeight),
 		},
 	})
+	if results.mode == "DUEL" then
+		maid:give(State.on("RematchVotes", function(votes)
+			if not votes.open then
+				continue_.setText(if votes.all > 0 and votes.yes == votes.all then "HERE WE GO" else "NO REMATCH")
+				continue_.setEnabled(false)
+			elseif votes.mine then
+				continue_.setText(`WAITING {votes.yes}/{votes.all}`)
+				continue_.setEnabled(false)
+			else
+				continue_.setText(if votes.yes > 0 then `REMATCH {votes.yes}/{votes.all}` else "REMATCH")
+				continue_.setEnabled(true)
+			end
+		end))
+	end
 	return continue_.root
 end
 
