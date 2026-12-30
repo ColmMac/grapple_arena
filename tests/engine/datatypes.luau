@@ -76,6 +76,11 @@ local function enumNamed(name)
 	for _, item in made.list do
 		made.byValue[item.Value] = made.byValue[item.Value] or item
 	end
+	if name == "KeyCode" then
+		-- the same item under its old and its new name
+		made.byName.Unknown = made.byName.Unknown or made.byName.None
+		made.byName.None = made.byName.None or made.byName.Unknown
+	end
 	enums[name] = made
 	return made
 end
