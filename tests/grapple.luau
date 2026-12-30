@@ -322,6 +322,51 @@ if part == "swing" or part == "map" then
 			print(string.format("      through the arch: %.0f studs/s, at %s", a.speed, tostring(a.at)))
 			check("in through the arch over a bridge", a.roped and flat(a.at) < 40 and a.fastest > 60, a.at)
 
+			-- off the rope at 70 studs/s, low over the Crown: what is left of it on the ground?
+			local function touchDown(after: any, seconds: number, act: (() -> ())?): (number, number)
+				rested(V(-44, H.STAND, 8))
+				look(hookAt(-22, 124, 0))
+				keys = FORWARD
+				press(true)
+				Engine.run(0.3)
+				check("on the rope over the Crown", Move.roped())
+				me:with(function()
+					local yaw, pitch = Camera.aim()
+					Camera.turn((yaw + math.pi / 2 + math.pi) % (2 * math.pi) - math.pi, -pitch) -- along the flight
+				end)
+				f.root.AssemblyLinearVelocity = V(70, -40, 0)
+				press(false)
+				keys = after
+				local landed = Engine.untilTrue(1, function()
+					return Move.state().grounded
+				end)
+				check("lands", landed)
+				local came = flat(f.root.AssemblyLinearVelocity)
+				if act then
+					me:with(act)
+				end
+				Engine.run(seconds)
+				return came, flat(f.root.AssemblyLinearVelocity)
+			end
+			local came, left = touchDown(FORWARD, 0.4)
+			print(string.format("      landing with %.0f studs/s, 0.4 s later %.0f", came, left))
+			check("the speed of a rope is still there on landing", came > 55, came)
+			check("and goes on over the ground", left > came - 0.4 * RULES.Glide - 6, left)
+			came, left = touchDown(Engine.Vector3.zero, 0.5)
+			check("letting go of the keys stops it", left < 25, left)
+			came, left = touchDown(FORWARD, 0.25, function()
+				Intents.Jump:Fire(true)
+			end)
+			check("a jump takes it along", left > came * RULES.Bounce - 6 and not Move.state().grounded, left)
+			me:with(function()
+				Intents.Jump:Fire(false)
+			end)
+			came, left = touchDown(FORWARD, 0.35, function()
+				Move.dash(V(1, 0, 0), H.Game.Movement.DashSpeed, H.Game.Movement.DashTime)
+			end)
+			check("a dash that way goes on with it", left > 45, left)
+			check("and the server lets them", me.inbox.Correct == nil)
+
 			-- from a raised platform to the rock outside it, and to stay there
 			local perch = Layout.perches[1]
 			local rock = V(table.unpack(perch.position))

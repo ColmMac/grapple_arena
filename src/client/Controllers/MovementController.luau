@@ -48,7 +48,8 @@ local LIFT_OFF = 0.12 -- seconds in which the Humanoid may not decide that it is
 local AIR_POWER = 150 -- studs per second per second with full control
 local AIR_DRAG = 0.22 -- share of that used to slow down when no key is held
 local SLIDE = 120 -- braking of a fighter that is thrown along the ground
-local LANDING_ROOM, LANDING_DEPTH = 3, 12 -- studs: ground wanted beyond the landing after a rope, and how far below to look for it
+local SLOWER = 6 -- studs per second between the speeds tried for a landing after a rope
+local LANDING_ROOM, LANDING_DEPTH = 6, 12 -- studs: ground wanted beyond the landing after a rope, and how far below to look for it
 local LUNGE_TIME = 0.24
 local TURN_SPEED = 26 -- a second; the body follows the camera this quickly while aiming
 local SPRINT_RAMP, SLOW_RAMP = 45, 260 -- studs per second per second
@@ -90,7 +91,7 @@ local attackScale = 1
 local facing = false
 local flatSpeed = 0
 
-type Dash = { way: Vector3, speed: number, left: number, untilTime: number, from: Vector3 }
+type Dash = { way: Vector3, speed: number, left: number, untilTime: number, from: Vector3, keep: number } -- keep: speed of a rope to go on with
 local dashing: Dash? = nil
 type Lunge = { way: Vector3, speed: number, at: number }
 local lunging: Lunge? = nil
@@ -233,7 +234,8 @@ local function targetOf(line: Line): Vector3
 	return if rise then anchor + Vector3.new(0, rise, 0) - line.inward * OUTSIDE else anchor
 end
 
--- Over an edge onto something small: slower, if there would be no ground where this speed comes down
+-- Over an edge with all the speed there is ground for: where it comes down, and where it stops if the player soon
+-- lets go of the keys
 local function overSmall(body: Body, velocity: Vector3, target: Vector3, inward: Vector3): Vector3
 	local along = flat(velocity)
 	local speed, gravity = along.Magnitude, workspace.Gravity
@@ -242,14 +244,15 @@ local function overSmall(body: Body, velocity: Vector3, target: Vector3, inward:
 	end
 	local drop = math.max(body.root.Position.Y - target.Y + 1, 0) -- the target is a little above where they will stand
 	local seconds = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * gravity * drop)) / gravity
-	for _, share in { 1, 0.75, 0.5 } do
-		local fast = speed * share
-		local slide = math.max(fast * fast - RULES.Sprint ^ 2, 0) / (2 * SLIDE) -- it takes this long to stop
-		local touch = body.root.Position + along.Unit * fast * seconds
+	-- they may still be a little below the edge, and a ray that begins inside the ground does not find it
+	local from = Vector3.new(body.root.Position.X, math.max(body.root.Position.Y, target.Y), body.root.Position.Z)
+	for fast = speed, GRAPPLE.OverFlat, -SLOWER do
+		local slide = math.max(fast * fast - RULES.Sprint ^ 2, 0) / (4 * GRAPPLE.Glide) -- twice the braking of keys held all the way
+		local touch = from + along.Unit * fast * seconds
 		local stop = touch + along.Unit * (slide + LANDING_ROOM)
 		local down = Vector3.new(0, -LANDING_DEPTH, 0)
-		if fast > GRAPPLE.OverFlat and workspace:Raycast(touch, down, rays) and workspace:Raycast(stop, down, rays) then
-			return along * share + Vector3.new(0, velocity.Y, 0)
+		if workspace:Raycast(touch, down, rays) and workspace:Raycast(stop, down, rays) then
+			return along.Unit * fast + Vector3.new(0, velocity.Y, 0)
 		end
 	end
 	return inward * GRAPPLE.OverFlat + Vector3.new(0, velocity.Y, 0) -- straight over the edge and no further
@@ -423,9 +426,17 @@ function MovementController.dash(direction: Vector3, speed: number, seconds: num
 	local way = flat(direction)
 	way = if way.Magnitude > 0.05 then way.Unit else aimWay()
 	unrope(body, "end")
+	local keep = if launched and soaring and not special then flat(body.root.AssemblyLinearVelocity):Dot(way) else 0
 	launched = false -- a dash catches a fighter that was thrown
 	lunging = nil
-	dashing = { way = way, speed = speed, left = speed * seconds, untilTime = os.clock() + seconds + 0.06, from = body.root.Position }
+	dashing = {
+		way = way,
+		speed = speed,
+		left = speed * seconds,
+		untilTime = os.clock() + seconds + 0.06,
+		from = body.root.Position,
+		keep = keep,
+	}
 	local up = body.root.AssemblyLinearVelocity.Y
 	setFlat(body, way * speed, if grounded then up else math.clamp(up, -FALL_IN_DASH, 0))
 end
@@ -603,6 +614,19 @@ local function steerLaunched(velocity: Vector3, wanted: Vector3, dt: number): Ve
 	return velocity + way * math.clamp(room, 0, AIR_POWER * RULES.LaunchedControl * dt)
 end
 
+-- On the ground after a rope: keys along the way keep the speed up and bend it. Returns the new way and how hard it brakes.
+local function glide(moving: Vector3, wanted: Vector3, dt: number): (Vector3, number)
+	local speed = moving.Magnitude
+	if speed < 0.1 then
+		return moving, SLIDE
+	end
+	local along = math.clamp(moving:Dot(wanted) / speed, 0, 1)
+	if along > 0 then
+		moving = (moving / speed + wanted * GRAPPLE.GlideTurn * dt).Unit * speed
+	end
+	return moving, SLIDE + (GRAPPLE.Glide - SLIDE) * along
+end
+
 local function step(body: Body, dt: number)
 	local now = os.clock()
 	local humanoid, root = body.humanoid, body.root
@@ -642,6 +666,10 @@ local function step(body: Body, dt: number)
 			dashing = nil
 			-- go on at walking speed if a key is held, else stop on the spot
 			moving = if stunned then Vector3.zero else way * RULES.Walk
+			if not stunned and dash.keep > RULES.Sprint then
+				moving = dash.way * dash.keep -- out of a flight from a rope: the flight goes on
+				launched, launchedAt, soaring = true, now, true
+			end
 			setFlat(body, moving + floor, math.min(velocity.Y, if grounded then 8 else 0))
 		else
 			local speed = math.min(dash.speed, left / math.max(dt, 1 / 240))
@@ -732,12 +760,29 @@ local function step(body: Body, dt: number)
 	-- 4. Flying from a hit or a rope, until the ground has stopped it
 	if launched then
 		if grounded and now - launchedAt > 0.08 then
-			local speed = flatSpeed - SLIDE * dt
+			local brake = SLIDE
+			if soaring and not stunned then
+				if tryJump(body, now) then
+					local up = root.AssemblyLinearVelocity
+					moving = flat(up) * GRAPPLE.Bounce
+					setFlat(body, moving, up.Y)
+					launched, launchedAt = moving.Magnitude > RULES.Sprint, now
+					drive(body, moving)
+					return
+				end
+				moving, brake = glide(moving, way, dt)
+			end
+			local before = moving.Magnitude
+			local speed = before - brake * dt
 			if not stunned and speed <= RULES.Sprint then
 				launched = false
 				pace = math.clamp(speed, RULES.Walk * 0.5, RULES.Sprint)
 			else
-				drive(body, if speed > 0 and flatSpeed > 0.1 then moving * (speed / flatSpeed) else Vector3.zero)
+				moving = if speed > 0 and before > 0.1 then moving * (speed / before) else Vector3.zero
+				if soaring and not stunned then
+					setFlat(body, moving + floor, velocity.Y) -- the Humanoid alone would brake as it likes
+				end
+				drive(body, moving)
 				return
 			end
 		else

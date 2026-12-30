@@ -122,7 +122,7 @@ function Rope.there(position: Vector3, target: Vector3): boolean
 	return (target - position).Magnitude <= RULES.Arrive
 end
 
--- The speed they go on with. inward: flat, over the edge. edge: there is something to land on.
+-- The speed they go on with: all of it, over an edge. inward: flat, over the edge. edge: there is something to land on.
 function Rope.arrive(velocity: Vector3, inward: Vector3, edge: boolean): Vector3
 	local flat = Vector3.new(velocity.X, 0, velocity.Z)
 	if not edge then
@@ -131,9 +131,6 @@ function Rope.arrive(velocity: Vector3, inward: Vector3, edge: boolean): Vector3
 	local over = flat:Dot(inward)
 	if over < RULES.OverFlat then
 		flat += inward * (RULES.OverFlat - over)
-	end
-	if flat.Magnitude > RULES.OverFlatMost then
-		flat = flat.Unit * RULES.OverFlatMost
 	end
 	return flat + Vector3.new(0, math.clamp(velocity.Y, RULES.OverLeast, RULES.OverMost), 0)
 end
