@@ -17,6 +17,7 @@ local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
+local Rarity = require(script.Parent.Rarity)
 local Theme = require(script.Parent.Theme)
 local WeaponPreview = require(script.Parent.WeaponPreview)
 
@@ -37,6 +38,17 @@ local KINDS = {
 local ORDER: { [string]: number }, ONE: { [string]: string } = {}, {}
 for i, kind in KINDS do
 	ORDER[kind.id], ONE[kind.id] = i, kind.one
+end
+
+local TIERS: { [string]: { color: Color3, style: Kit.ButtonStyle } } = {
+	Common = { color = Color3.fromRGB(64, 214, 62), style = "Primary" },
+	Rare = { color = Color3.fromRGB(48, 132, 255), style = "Blue" },
+	Epic = { color = Color3.fromRGB(172, 66, 255), style = "Purple" },
+	Legendary = { color = Color3.fromRGB(255, 172, 24), style = "Gold" },
+	Mythic = { color = Color3.fromRGB(255, 48, 66), style = "Danger" },
+}
+local function tierOf(item: Cosmetic): Rarity.Tier
+	return Rarity.of(item.price, if item.mastery then item.mastery.level else nil)
 end
 
 -- kept while the page is closed
@@ -114,17 +126,17 @@ local function sample(parent: Instance, item: Cosmetic, size: number)
 		end
 		Kit.diamond(parent, size * 0.26, colors[1], { Position = UDim2.fromScale(0.5, 0.5) })
 	elseif item.kind == "Title" then
-		Kit.heading(parent, item.name, math.min(size * 0.4, 24), {
+		Kit.heading(parent, item.name, Kit.fit(item.name, math.min(size * 0.36, 22), size * 1.85, true), {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.new(1, -8, 0, size * 0.6),
 			TextXAlignment = Enum.TextXAlignment.Center,
-			TextColor3 = Color.Gold,
+			TextColor3 = Color.Text,
 		})
 	elseif item.kind == "Badge" then
 		local badge = Kit.diamond(parent, size * 0.56, colors[1], { Position = UDim2.fromScale(0.5, 0.5) })
-		Kit.stroke(badge, Color.Cream, 2)
-		Icons.make(parent, item.style or weaponOf(item) or "Trophy", size * 0.42, Color.Ink, middle)
+		Kit.stroke(badge, Color.Edge, math.max(2, size * 0.035))
+		Icons.make(parent, item.style or weaponOf(item) or "Trophy", size * 0.42, Color.White, middle)
 	else
 		Icons.make(parent, weaponOf(item) or "Weapons", size, colors[1], middle)
 	end
@@ -245,25 +257,26 @@ end
 
 function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local body, backButton, right = Parts.page(frame, canvas, "COSMETICS", "Looks only: nothing here changes how you fight")
-	local small = if compact then 13 else 16
+	local body, backButton, right =
+		Parts.page(frame, canvas, "COSMETICS", "Cosmetics", Color3.fromRGB(226, 120, 255), "Looks only: nothing here changes how you fight")
+	local small = if compact then 11 else 14
 
 	-- weapon filter: press one to see only its things, again to see all
 	local weaponButtons: { [string]: Kit.Button } = {}
-	local side = if compact then canvas.target else math.max(canvas.target, 52)
+	local side = if compact then canvas.target else math.max(canvas.target, 46)
 	local rebuild: () -> ()
 	if compact then
 		-- no room for four buttons beside the title: one steps through them
 		local button: Kit.Button
 		local function show()
 			button.setIcon(weaponFilter or "Weapons")
-			button.setStyle(if weaponFilter then "Primary" else "Quiet")
+			button.setStyle(if weaponFilter then "Cyan" else "Secondary")
 		end
 		button = Kit.button(right, {
 			icon = "Weapons",
-			style = "Quiet",
+			style = "Secondary",
+			inset = 5,
 			textSize = 18,
-			radius = 10,
 			onActivate = function()
 				local at = if weaponFilter then table.find(WeaponConfig.Order, weaponFilter :: any) or 0 else 0
 				weaponFilter = WeaponConfig.Order[at + 1]
@@ -277,13 +290,12 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	for i, id in if compact then {} else WeaponConfig.Order do
 		local button = Kit.button(right, {
 			icon = id,
-			style = if weaponFilter == id then "Primary" else "Quiet",
-			textSize = if compact then 18 else 26,
-			radius = 10,
+			style = if weaponFilter == id then "Cyan" else "Secondary",
+			textSize = 24,
 			onActivate = function()
 				weaponFilter = if weaponFilter == id then nil else id
 				for other, its in weaponButtons do
-					its.setStyle(if weaponFilter == other then "Primary" else "Quiet")
+					its.setStyle(if weaponFilter == other then "Cyan" else "Secondary")
 				end
 				rebuild()
 			end,
@@ -291,7 +303,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		})
 		weaponButtons[id] = button
 	end
-	Parts.currency(right, if compact then 16 else 24, maid, { LayoutOrder = 9 })
+	Parts.currency(right, if compact then 15 else 22, maid, { LayoutOrder = 9 })
 
 	if next(ProgressionConfig.Cosmetics) == nil then
 		Parts.empty(body, "NOTHING HERE YET", "Skins, trails and titles will appear here.", small + 2)
@@ -308,23 +320,26 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 			table.insert(tabs, { id = kind.id, text = kind.text })
 		end
 	end
-	local tabHeight = if compact then canvas.target else math.max(canvas.target, 48)
-	local detailWidth = if compact then math.min(250, canvas.width * 0.36) else 400
-	local gap = if compact then 8 else 24
-	local gridWidth = canvas.width - 2 * (if compact then 14 else 48) - detailWidth - gap
+	local tabHeight = if compact then canvas.target else math.max(canvas.target, 44)
+	local detailWidth = if compact then math.min(236, canvas.width * 0.36) else 380
+	local gap = if compact then 8 else 20
+	local gridWidth = Parts.pageWidth(canvas) - detailWidth - gap
 	Kit.tabs(body, tabs, kindFilter, function(id)
 		kindFilter = id
 		rebuild()
-	end, { height = tabHeight, textSize = if compact then 15 else 20, props = { Size = UDim2.fromOffset(gridWidth, tabHeight) } })
+	end, { height = tabHeight, textSize = if compact then 12 else 16, props = { Size = UDim2.fromOffset(gridWidth, tabHeight) } })
 
 	local list = Kit.scroll(body, -1, {
 		Name = "Grid",
-		Position = UDim2.fromOffset(0, tabHeight + 8),
-		Size = UDim2.new(0, gridWidth, 1, -tabHeight - 8),
+		Position = UDim2.fromOffset(0, tabHeight + (if compact then 8 else 14)),
+		Size = UDim2.new(0, gridWidth, 1, -tabHeight - (if compact then 8 else 14)),
 	})
 	local cellGap = if compact then 8 else 14
-	local columns, cellWidth = Layout.columns(gridWidth - 15, if compact then 104 else 168, cellGap)
-	local cellHeight = if compact then 100 else 172
+	local columns, cellWidth = Layout.columns(gridWidth - 15, if compact then 100 else 150, cellGap)
+	-- whole rows only: a card that is cut off loses its picture (see hideAtEdges in Kit)
+	local room = Parts.pageHeight(canvas) - tabHeight - (if compact then 8 else 14) - 9
+	local rows = math.max(1, math.floor((room + cellGap) / (if compact then 92 + cellGap else 138 + cellGap)))
+	local cellHeight = math.floor((room + cellGap) / rows - cellGap)
 	Kit.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(cellWidth, cellHeight),
 		CellPadding = UDim2.fromOffset(cellGap, cellGap),
@@ -338,8 +353,8 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(0, detailWidth, 1, 0),
-	}, { radius = if compact then 14 else 22 })
-	Kit.pad(panel, if compact then 10 else 22, if compact then 8 else 18)
+	}, { well = true })
+	Kit.pad(panel, if compact then 10 else 18, if compact then 8 else 16)
 	local buttonHeight = if compact then canvas.target else 60
 	local textHeight = if compact then 72 else 122
 	local stageArea = Kit.frame(panel, { Name = "Stage", Size = UDim2.new(1, 0, 1, -buttonHeight - textHeight - 10) })
@@ -349,19 +364,20 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		Position = UDim2.new(0, 0, 1, -buttonHeight - 6),
 		Size = UDim2.new(1, 0, 0, textHeight),
 	})
-	local name = Kit.heading(facts, "", if compact then 18 else 28)
-	local kind = Kit.text(
-		facts,
-		"",
-		small,
-		{ Position = UDim2.fromOffset(0, if compact then 21 else 34), TextColor3 = Color.Gold, FontFace = Font.Strong }
-	)
+	local name = Kit.heading(facts, "", if compact then 15 else 25)
+	local tag = Kit.chip(facts, "", if compact then 10 else 13, Color.Gold, { Position = UDim2.fromOffset(1, if compact then 20 else 35) })
+	local kind = Kit.text(facts, "", small, {
+		Position = UDim2.fromOffset(0, if compact then 19 else 36),
+		Size = UDim2.new(1, 0, 0, if compact then 17 else 20),
+		FontFace = Font.Strong,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = Color.Muted,
+	})
 	local about = Kit.text(facts, "", small, {
-		Position = UDim2.fromOffset(0, if compact then 38 else 58),
-		Size = UDim2.new(1, 0, 1, if compact then -38 else -58),
+		Position = UDim2.fromOffset(0, if compact then 40 else 64),
+		Size = UDim2.new(1, 0, 1, if compact then -40 else -64),
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		TextColor3 = Color.Muted,
 	})
 
 	local busy, sure = false, 0
@@ -379,10 +395,12 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		local status = statusOf(item)
 		local profile = State.get("Profile")
 		if status.state == "Equipped" then
+			act.setIcon("Close")
 			act.setText("TAKE OFF")
-			act.setStyle("Secondary")
+			act.setStyle("Danger")
 			act.setEnabled(not busy)
 		elseif status.state == "Owned" then
+			act.setIcon("Check")
 			act.setText("EQUIP")
 			act.setStyle("Primary")
 			act.setEnabled(not busy)
@@ -390,7 +408,8 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 			local price = item.price :: number
 			local enough = profile ~= nil and (profile.currency or 0) >= price
 			local short = if profile then price - (profile.currency or 0) else price
-			act.setStyle("Primary")
+			act.setStyle("Gold")
+			act.setIcon("Shard")
 			act.setEnabled(enough and not busy)
 			if not enough then
 				act.setText(
@@ -404,6 +423,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 				act.setText(`BUY FOR {Format.number(price)}`)
 			end
 		else
+			act.setIcon("Lock")
 			act.setText(if item.mastery then `REACH LEVEL {item.mastery.level}` else "NOT FOR SALE")
 			act.setStyle("Secondary")
 			act.setEnabled(false)
@@ -412,7 +432,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	act = Kit.button(panel, {
 		text = "EQUIP",
 		style = "Primary",
-		textSize = if compact then 17 else 24,
+		textSize = if compact then 13 else 19,
 		onActivate = function()
 			local item = current()
 			if not item or busy then
@@ -469,6 +489,10 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		if item then
 			stageItem(stageArea, item, compact)
 			name.Text = item.name
+			name.TextSize = Kit.fit(item.name, if compact then 15 else 25, detailWidth - 40, true)
+			local tier = tierOf(item)
+			tag.Text = tier:upper()
+			tag.BackgroundColor3 = TIERS[tier].color:Lerp(Color.Edge, 0.25)
 			local def = Parts.weapon(weaponOf(item))
 			kind.Text = (ONE[item.kind] or item.kind) .. (if def then ` for {def.name}` else "")
 			about.Text = item.description
@@ -476,6 +500,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		else
 			name.Text, kind.Text, about.Text = "", "", ""
 		end
+		tag.Visible = item ~= nil
 		for _, update in cards do
 			update()
 		end
@@ -483,54 +508,60 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	end
 
 	local function makeCard(item: Cosmetic, order: number)
-		local card, edge = Kit.card(list, { Name = item.id, LayoutOrder = order }, {
-			radius = if compact then 10 else 14,
+		local tier = TIERS[tierOf(item)]
+		local card, choose = Kit.card(list, { Name = item.id, LayoutOrder = order }, {
+			color = tier.color,
 			onActivate = function()
 				show(item.id)
 			end,
 		})
-		local foot = if compact then 34 else 54
+		local foot = if compact then 32 else 48
+		Kit.glow(card, if compact then 74 else 128, tier.color, 0.2, { Position = UDim2.new(0.5, 0, 0.5, -foot / 2) })
 		local picture = Kit.frame(card, { Size = UDim2.new(1, 0, 1, -foot) })
-		sample(picture, item, if compact then 46 else 84)
-		Kit.heading(card, item.name, if compact then 13 else 18, {
+		sample(picture, item, if compact then 42 else 76)
+		Kit.heading(card, item.name, Kit.fit(item.name, if compact then 12 else 16, cellWidth - 14, true), {
 			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 8, 1, if compact then -17 else -28),
-			Size = UDim2.new(1, -16, 0, if compact then 16 else 22),
+			Position = UDim2.new(0, 5, 1, if compact then -17 else -27),
+			Size = UDim2.new(1, -10, 0, if compact then 16 else 21),
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		local low = Kit.frame(card, {
 			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, if compact then -3 else -7),
-			Size = UDim2.new(1, 0, 0, if compact then 15 else 20),
+			Position = UDim2.new(0, 0, 1, if compact then -4 else -8),
+			Size = UDim2.new(1, 0, 0, if compact then 14 else 19),
 		})
 		Kit.list(low, "X", 4, { HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center })
+		-- what cannot be bought yet carries a lock in the corner
+		local lock = Icons.make(card, "Lock", if compact then 15 else 24, Color.Text, {
+			Name = "Lock",
+			Position = UDim2.fromOffset(if compact then 5 else 8, if compact then 5 else 7),
+			Visible = false,
+		})
 		local shown = ""
 		cards[item.id] = function()
 			local on = chosen == item.id
-			edge.Color = if on then Color.Gold else Color.Line
-			edge.Thickness = if on then 2.5 else 1.5
-			edge.Transparency = if on then 0 else 0.35
+			choose(on)
 			local status = statusOf(item)
 			if shown == status.state .. status.text then
 				return
 			end
 			shown = status.state .. status.text
+			lock.Visible = status.state == "Level" or status.state == "None"
 			for _, child in low:GetChildren() do
 				if child:IsA("GuiObject") then
 					child:Destroy()
 				end
 			end
-			local icons = { Equipped = "Check", Price = "Shard", Level = "Lock", None = "Lock" }
-			local tints = { Equipped = Color.Good, Owned = Color.Muted, Price = Color.Gold, Level = Color.Faint, None = Color.Faint }
+			local icons = { Equipped = "Check", Price = "Shard" }
+			local tints = { Equipped = Color.Good, Owned = Color.Text, Price = Color.Gold, Level = Color.Text, None = Color.Text }
 			local icon = icons[status.state]
 			if icon then
-				Icons.make(low, icon, small - 1, tints[status.state], { LayoutOrder = 1 })
+				Icons.make(low, icon, small + 2, tints[status.state], { LayoutOrder = 1 })
 			end
-			Kit.text(low, status.text, small - 1, {
-				FontFace = Font.Strong,
+			Kit.heading(low, status.text, small - 1, {
 				Size = UDim2.fromScale(0, 1),
 				AutomaticSize = Enum.AutomaticSize.X,
-				TextColor3 = if status.state == "Level" or status.state == "None" then Color.Muted else tints[status.state],
+				TextColor3 = tints[status.state],
 				LayoutOrder = 2,
 			})
 		end

@@ -99,7 +99,7 @@ local function build()
 		{ Name = "Centre", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size, size) }
 	)
 	local dot =
-		Kit.diamond(centre, if small then 5 else 6, Color.Cream, { Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0.1 })
+		Kit.diamond(centre, if small then 5 else 6, Color.Text, { Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0.1 })
 	Kit.stroke(dot, Color.Ink, 1.5, 0.45)
 
 	-- something to throw the grapple hook at: a frame round the dot
@@ -128,7 +128,7 @@ local function build()
 		local icon = Icons.make(turner, "Play", side * scale, color, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.86, side * 0.025 * (scale - 1), 0.5, 0),
-		})
+		}, true)
 		for _, part in icon:GetDescendants() do
 			if part:IsA("Frame") then
 				table.insert(into, part)

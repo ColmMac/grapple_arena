@@ -1,10 +1,12 @@
 --!strict
 --[[
-	Icons drawn from plain frames, so nothing has to be uploaded and they stay sharp at any size.
+	Icons drawn from plain frames, so nothing has to be uploaded and they stay sharp at any size. Like stickers: every one has a
+	dark outline (the same shapes once more behind it, a little larger) and is lit from above.
 	Each is a list of shapes on a 24 x 24 grid. A shape is a rectangle given by its centre:
 	  rot    turned by this many degrees          r     corner radius (99 = round)
 	  line   only an outline, this thick          cut   only half of it: the half facing this many degrees (0 = right, 90 = down)
 	  dark   0 to 1, darker than the icon's colour
+	  c      a colour of its own, whatever the icon is tinted
 	  parts  a group: shapes that turn together around the middle of the grid
 ]]
 local Theme = require(script.Parent.Theme)
@@ -21,6 +23,7 @@ type Shape = {
 	line: number?,
 	cut: number?,
 	dark: number?,
+	c: Color3?,
 	parts: { Shape }?,
 }
 
@@ -148,10 +151,10 @@ local SHAPES: { [string]: { Shape } } = {
 		{ x = 20.4, y = 19.4, w = 3.2, h = 3.2, rot = 45, r = 0.4 },
 	},
 	Weapons = { { rot = 45, parts = SWORD }, { rot = -45, parts = SWORD } },
-	Shard = {
-		{ x = 12, y = 12, w = 14.6, h = 14.6, rot = 45, r = 1.6 },
-		{ x = 12, y = 12, w = 14.6, h = 14.6, rot = 45, r = 1.6, cut = 0, dark = 0.22 },
-		{ x = 12, y = 12, w = 6, h = 6, rot = 45, r = 0.6, dark = -0.45 },
+	Shard = { -- the currency: always the same crystal
+		{ x = 12, y = 12, w = 14.6, h = 14.6, rot = 45, r = 1.6, c = Color3.fromRGB(52, 196, 255) },
+		{ x = 12, y = 12, w = 14.6, h = 14.6, rot = 45, r = 1.6, cut = 45, c = Color3.fromRGB(24, 128, 236) },
+		{ x = 12, y = 12, w = 6.4, h = 6.4, rot = 45, r = 0.6, c = Color3.fromRGB(206, 246, 255) },
 	},
 	Trophy = {
 		{ x = 12, y = 7.4, w = 18.4, h = 7.4, r = 3.4, line = 2 },
@@ -212,6 +215,30 @@ local SHAPES: { [string]: { Shape } } = {
 		{ x = 12, y = 17.6, w = 16, h = 9, r = 4.4 },
 	},
 	Diamond = { { x = 12, y = 12, w = 15, h = 15, rot = 45, r = 1 } },
+	Close = {
+		{ x = 12, y = 12, w = 4.6, h = 23, rot = 45, r = 1 },
+		{ x = 12, y = 12, w = 4.6, h = 23, rot = -45, r = 1 },
+	},
+	Challenges = { -- a clipboard with things to tick off
+		{ x = 12, y = 13, w = 18, h = 21, r = 2.4 },
+		{ x = 12, y = 14, w = 13.4, h = 15.4, r = 1, c = Color3.fromRGB(255, 250, 232) },
+		{ x = 12, y = 3.4, w = 9, h = 4.6, r = 1.4, dark = 0.3 },
+		{ x = 7.8, y = 10.6, w = 2.8, h = 2.8, r = 0.8, c = Color3.fromRGB(38, 190, 40) },
+		{ x = 14, y = 10.6, w = 6.4, h = 1.9, r = 0.8, c = Color3.fromRGB(120, 130, 150) },
+		{ x = 7.8, y = 14.4, w = 2.8, h = 2.8, r = 0.8, c = Color3.fromRGB(38, 190, 40) },
+		{ x = 14, y = 14.4, w = 6.4, h = 1.9, r = 0.8, c = Color3.fromRGB(120, 130, 150) },
+		{ x = 7.8, y = 18.2, w = 2.8, h = 2.8, r = 0.8, c = Color3.fromRGB(190, 196, 208) },
+		{ x = 14, y = 18.2, w = 6.4, h = 1.9, r = 0.8, c = Color3.fromRGB(120, 130, 150) },
+	},
+	Controls = { -- a gamepad
+		{ x = 6, y = 15.4, w = 9, h = 13, rot = 18, r = 4.4 },
+		{ x = 18, y = 15.4, w = 9, h = 13, rot = -18, r = 4.4 },
+		{ x = 12, y = 11.6, w = 17, h = 10, r = 4 },
+		{ x = 7, y = 11.6, w = 6, h = 2, r = 0.6, dark = 0.75 },
+		{ x = 7, y = 11.6, w = 2, h = 6, r = 0.6, dark = 0.75 },
+		{ x = 18.6, y = 10.2, w = 2.8, h = 2.8, r = 99, dark = 0.75 },
+		{ x = 15.6, y = 13.2, w = 2.8, h = 2.8, r = 99, dark = 0.75 },
+	},
 	-- badges beside a name (`style` in ProgressionConfig)
 	Spark = {
 		{ x = 12, y = 12, w = 3, h = 23, r = 1.5 },
@@ -238,61 +265,82 @@ local SHAPES: { [string]: { Shape } } = {
 }
 SHAPES.Blade, SHAPES.Fang, SHAPES.Point, SHAPES.Cleaver = SHAPES.Greatsword, SHAPES.DualDaggers, SHAPES.Spear, SHAPES.BattleAxe
 
-local HALF = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 1),
-	NumberSequenceKeypoint.new(0.48, 1),
-	NumberSequenceKeypoint.new(0.52, 0),
-	NumberSequenceKeypoint.new(1, 0),
-})
+-- Shows the half behind the point `at` of the way along a gradient
+local function half(at: number): NumberSequence
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(at - 0.02, 1),
+		NumberSequenceKeypoint.new(at + 0.02, 0),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+end
+local HALF = half(0.5)
+local LIGHT = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(184, 180, 196)) -- multiplied with the colour, top to bottom
 
 local function shade(color: Color3, dark: number): Color3
-	return if dark >= 0 then color:Lerp(Theme.Color.Ink, dark) else color:Lerp(Theme.Color.White, -dark)
+	return if dark >= 0 then color:Lerp(Theme.Color.Edge, dark) else color:Lerp(Theme.Color.White, -dark)
 end
 
-local function build(parent: Instance, shapes: { Shape }, k: number, color: Color3)
+-- grow: draws the outline instead: everything this much larger on every side (grid units) and in one dark colour
+local function build(parent: Instance, shapes: { Shape }, k: number, color: Color3, turned: number, grow: number?)
+	local more = grow or 0
 	for _, shape in shapes do
 		local part = Instance.new("Frame")
 		part.BorderSizePixel = 0
 		part.AnchorPoint = Vector2.new(0.5, 0.5)
 		part.Rotation = shape.rot or 0
+		local turn = turned + (shape.rot or 0)
 		if shape.parts then
 			part.BackgroundTransparency = 1
 			part.Position = UDim2.fromScale(0.5, 0.5)
 			part.Size = UDim2.fromScale(1, 1)
-			build(part, shape.parts, k, color)
+			build(part, shape.parts, k, color, turn, grow)
 			part.Parent = parent
 			continue
 		end
 		local w, h, dark = shape.w or 1, shape.h or 1, shape.dark or 0
+		local tint = if grow then Theme.Color.Edge else shape.c or shade(color, dark)
 		part.Position = UDim2.fromOffset((shape.x or 12) * k, (shape.y or 12) * k)
-		part.Size = UDim2.fromOffset(w * k, h * k)
-		part:SetAttribute("Dark", dark)
+		part.Size = UDim2.fromOffset((w + 2 * more) * k, (h + 2 * more) * k)
+		if grow then
+			part:SetAttribute("Outline", true)
+		elseif not shape.c then
+			part:SetAttribute("Dark", dark)
+		end
 		-- a small radius on everything: Roblox only smooths the edges of turned frames that have a corner
 		local corner = Instance.new("UICorner")
-		corner.CornerRadius = if (shape.r or 0) >= 99 then UDim.new(0.5, 0) else UDim.new(0, math.max(shape.r or 0, 0.3) * k)
+		corner.CornerRadius = if (shape.r or 0) >= 99 then UDim.new(0.5, 0) else UDim.new(0, (math.max(shape.r or 0, 0.3) + more) * k)
 		corner.Parent = part
-		if shape.line then
+		-- the outline of a small ring closes over its hole, so that one is a filled circle
+		if shape.line and w - 2 * (shape.line + more) > 0 then
+			local inside = 2 * (shape.line + more)
 			part.BackgroundTransparency = 1
-			part.Size = UDim2.fromOffset((w - 2 * shape.line) * k, (h - 2 * shape.line) * k)
+			part.Size = UDim2.fromOffset(math.max(w - inside, 0.1) * k, math.max(h - inside, 0.1) * k)
 			local stroke = Instance.new("UIStroke")
-			stroke.Thickness = shape.line * k
-			stroke.Color = shade(color, dark)
+			stroke.Thickness = (shape.line + 2 * more) * k
+			stroke.Color = tint
 			stroke.Parent = part
 		else
-			part.BackgroundColor3 = shade(color, dark)
+			part.BackgroundColor3 = tint
 		end
 		if shape.cut then
-			local half = Instance.new("UIGradient")
-			half.Rotation = shape.cut
-			half.Transparency = HALF
-			half.Parent = part
+			local gradient = Instance.new("UIGradient")
+			gradient.Rotation = shape.cut
+			local long = (w + 2 * more) * (if shape.cut % 90 == 0 then 1 else math.sqrt(2))
+			gradient.Transparency = if grow then half(0.5 - more / long) else HALF
+			gradient.Parent = part
+		elseif not grow and not shape.line then
+			local gradient = Instance.new("UIGradient")
+			gradient.Color = LIGHT
+			gradient.Rotation = 90 - turn
+			gradient.Parent = part
 		end
 		part.Parent = parent
 	end
 end
 
--- An icon of `size` units, square. props: any Frame property (Position, AnchorPoint, LayoutOrder...)
-function Icons.make(parent: Instance?, name: string, size: number, color: Color3, props: { [string]: any }?): Frame
+-- An icon of `size` units, square. props: any Frame property (Position, AnchorPoint, LayoutOrder...). plain: without the outline
+function Icons.make(parent: Instance?, name: string, size: number, color: Color3, props: { [string]: any }?, plain: boolean?): Frame
 	local icon = Instance.new("Frame")
 	icon.Name = "Icon"
 	icon.BackgroundTransparency = 1
@@ -302,7 +350,11 @@ function Icons.make(parent: Instance?, name: string, size: number, color: Color3
 	for key, value in props or {} do
 		(icon :: any)[key] = value
 	end
-	build(icon, SHAPES[name] or SHAPES.Diamond, size / 24, color)
+	local shapes, k = SHAPES[name] or SHAPES.Diamond, size / 24
+	if not plain then
+		build(icon, shapes, k, color, 0, math.max(1.5, 1.3 / k)) -- small icons need a relatively thicker one to show at all
+	end
+	build(icon, shapes, k, color, 0)
 	icon.Parent = parent
 	return icon
 end
@@ -329,7 +381,7 @@ end
 -- transparency: 0 solid, 1 invisible
 function Icons.fade(icon: Instance, transparency: number)
 	for _, part in icon:GetDescendants() do
-		if part:IsA("Frame") and part:GetAttribute("Dark") ~= nil then
+		if part:IsA("Frame") and part:FindFirstChildOfClass("UICorner") then -- groups have none and stay invisible
 			local stroke = part:FindFirstChildOfClass("UIStroke")
 			if stroke then
 				stroke.Transparency = transparency

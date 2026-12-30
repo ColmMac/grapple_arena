@@ -35,19 +35,13 @@ local function at(rect: Layout.Rect): (UDim2, UDim2)
 	return UDim2.fromOffset(rect.x, rect.y), UDim2.fromOffset(rect.w, rect.h)
 end
 
--- Dark, slightly see-through: readable over bright sky and dark rock alike
-local function plate(parent: Instance, name: string, rect: Layout.Rect, radius: number, transparency: number?): Frame
+-- Navy with a black outline, a little see-through: readable over bright sky and dark rock alike
+local function plate(parent: Instance, name: string, rect: Layout.Rect): Frame
 	local position, size = at(rect)
-	local box = Kit.frame(parent, {
-		Name = name,
-		Position = position,
-		Size = size,
-		BackgroundColor3 = Color.Ink,
-		BackgroundTransparency = transparency or 0.32,
-	})
-	Kit.blade(box, radius)
-	return box
+	return Kit.panel(parent, { Name = name, Position = position, Size = size, BackgroundTransparency = 0.1 }, { radius = 8 })
 end
+
+local MEDALS = { Color.Gold, Color3.fromRGB(214, 226, 240), Color3.fromRGB(240, 156, 92) }
 
 local function healthColor(share: number): Color3
 	return if share > 0.55 then Color.Good elseif share > 0.3 then Color.Gold else Color.Bad
@@ -55,25 +49,32 @@ end
 
 -- Clock in the middle, place on the left, score on the right
 local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid): () -> ()
-	local strip = plate(frame, "Top", zones.timer, if compact then 12 else 18)
-	local edge = Kit.stroke(strip, Color.White, 1.5, 0.2)
-	Kit.gradient(edge, Color.Gold, Color.Line, 35)
-	local clock = Kit.heading(strip, "", if compact then 25 else 42, {
+	local strip = plate(frame, "Top", zones.timer)
+	Kit.rim(strip, 8, Theme.Paint.Navy.line, 1.5, 0.45)
+	Kit.panel(strip, {
+		Name = "Well",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(0.4, 0, 1, if compact then -8 else -14),
+	}, { radius = 6, well = true })
+	local clock = Kit.heading(strip, "", if compact then 20 else 34, {
 		Name = "Clock",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
 		Size = UDim2.fromScale(0.4, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 2,
 	})
 	local function side(x: number, name: string): (TextLabel, TextLabel)
-		local value = Kit.heading(strip, "–", if compact then 17 else 27, {
+		local value = Kit.heading(strip, "–", if compact then 14 else 23, {
 			Name = name,
 			Position = UDim2.fromScale(x, if compact then 0 else 0.06),
 			Size = UDim2.fromScale(0.3, if compact then 1 else 0.56),
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = Color.Gold,
 		})
-		local note = Kit.text(strip, "", 15, {
+		local note = Kit.text(strip, "", 13, {
+			FontFace = Font.Strong,
 			Position = UDim2.fromScale(x, 0.6),
 			Size = UDim2.fromScale(0.3, 0.32),
 			TextXAlignment = Enum.TextXAlignment.Center,
@@ -94,12 +95,13 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 		Position = UDim2.fromScale(0.5, 0),
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = Color.GoldDeep,
-		BackgroundTransparency = 0.1,
 		Visible = false,
+		BackgroundColor3 = Color.White,
 	})
-	Kit.blade(chip, if compact then 7 else 11)
-	local textSize = if compact then 13 else 19
+	Kit.fill(chip, Theme.Paint.Orange)
+	Kit.round(chip, if compact then 5 else 7)
+	Kit.stroke(chip, Color.Edge, if compact then 2 else 2.5)
+	local textSize = if compact then 11 else 17
 	Kit.pad(chip, textSize * 0.7, 0)
 	Kit.list(chip, "X", textSize * 0.5, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	local eventName = Kit.heading(
@@ -112,12 +114,12 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 		chip,
 		"",
 		textSize,
-		{ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2, TextColor3 = Color.Ink }
+		{ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2, TextColor3 = Color.Gold }
 	)
 	local extra = Kit.text(
 		under,
 		"",
-		13,
+		12,
 		{ TextXAlignment = Enum.TextXAlignment.Center, Visible = compact, Size = UDim2.fromScale(1, 1), FontFace = Font.Strong }
 	)
 	Kit.outline(extra)
@@ -174,7 +176,7 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 				shown = text
 				clock.Text = text
 				local hurry = left <= 30
-				clock.TextColor3 = if hurry then Color.Bad else Color.Cream
+				clock.TextColor3 = if hurry then Color.Bad else Color.Text
 				if left <= 10 and left > 0 then
 					Kit.pop(clock, 1.15, 0.25)
 				end
@@ -193,9 +195,9 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 end
 
 local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid)
-	local box = plate(frame, "Board", zones.board, if compact then 10 else 14, 0.3)
+	local box = plate(frame, "Board", zones.board)
 	local rowHeight = if compact then 17 else 27
-	local size = if compact then 13 else 18
+	local size = if compact then 11 else 15
 	Kit.pad(box, if compact then 5 else 8, if compact then 3 else 5)
 	local rows: { any } = {}
 	for i = 1, 5 do
@@ -203,13 +205,13 @@ local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, mai
 			Name = "Row",
 			Position = UDim2.fromOffset(0, (i - 1) * rowHeight),
 			Size = UDim2.new(1, 0, 0, rowHeight - 1),
-			BackgroundColor3 = Color.Gold,
 			BackgroundTransparency = 1,
 			Visible = false,
 		})
-		Kit.blade(line, 5)
+		Kit.fill(line, Theme.Paint.Cyan)
+		Kit.round(line, 4)
 		local placeWidth = if compact then 18 else 28
-		local scoreWidth = if compact then 38 else 60
+		local scoreWidth = if compact then 40 else 58
 		rows[i] = {
 			line = line,
 			place = Kit.heading(line, "", size, { Size = UDim2.new(0, placeWidth, 1, 0), TextXAlignment = Enum.TextXAlignment.Center }),
@@ -248,13 +250,12 @@ local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, mai
 			row.line.Visible = placed ~= nil
 			if placed then
 				local mine = placed.mine
-				row.line.BackgroundTransparency = if mine then 0.12 else 1
+				row.line.BackgroundTransparency = if mine then 0 else 1
 				row.place.Text = Format.place(placed.place)
 				row.name.Text = placed.row.name
 				row.score.Text = Format.short(placed.row.score)
-				row.place.TextColor3 = if mine then Color.OnGold elseif placed.place == 1 then Color.Gold else Color.Muted
-				row.name.TextColor3 = if mine then Color.OnGold elseif placed.row.isBot then Color.Muted else Color.Cream
-				row.score.TextColor3 = if mine then Color.OnGold else Color.Cream
+				row.place.TextColor3 = MEDALS[placed.place] or (if mine then Color.Text else Color.Muted)
+				row.name.TextColor3 = if placed.row.isBot then Color.Muted else Color.Text
 			end
 		end
 		box.Size = UDim2.fromOffset(zones.board.w, #top * rowHeight + (if compact then 6 else 10))
@@ -263,39 +264,41 @@ end
 
 local function buildHealth(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid)
 	local rect = zones.health
-	local box = plate(frame, "Health", rect, if compact then 12 else 20)
-	local edge = Kit.stroke(box, Color.Line, 1.5, 0.35)
+	local box = plate(frame, "Health", rect)
+	local edge = Kit.rim(box, 8, Theme.Paint.Navy.line, 1.5, 0.45)
 	local flash = Kit.frame(
 		box,
 		{ Name = "Hurt", BackgroundColor3 = Color.Bad, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 3 }
 	)
-	Kit.blade(flash, if compact then 12 else 20)
+	Kit.round(flash, 8)
 
-	-- the weapon in a diamond of its colour
-	local emblem = Kit.frame(
-		box,
-		{ Name = "Emblem", Size = UDim2.fromOffset(rect.h, rect.h), Position = UDim2.fromOffset(if compact then 0 else 4, 0), ZIndex = 2 }
-	)
-	local diamond = Kit.diamond(emblem, rect.h * 0.62, Color.Surface, { Position = UDim2.fromScale(0.5, 0.5) })
-	local diamondEdge = Kit.stroke(diamond, Color.Gold, if compact then 1.5 else 2.5)
+	-- the weapon on a tile of its colour
+	local gapAround = if compact then 5 else 9
+	local emblem = Kit.panel(box, {
+		Name = "Emblem",
+		Position = UDim2.fromOffset(gapAround, gapAround),
+		Size = UDim2.fromOffset(rect.h - 2 * gapAround, rect.h - 2 * gapAround),
+		ZIndex = 2,
+	}, { radius = if compact then 5 else 7 })
+	local emblemRim = Kit.rim(emblem, if compact then 5 else 7, Color.White, if compact then 1.2 else 1.8, 0.1)
 	local iconBox = Kit.frame(emblem, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
 
-	local left = rect.h + (if compact then 3 else 12)
-	local right = if compact then 8 else 18
-	local barHeight = if compact then 18 else 28
-	local barY = if compact then 5 else 32
+	local left = rect.h + (if compact then 1 else 6)
+	local right = if compact then 7 else 14
+	local barHeight = if compact then 18 else 26
+	local barY = if compact then 6 else 33
 	local name = Kit.heading(
 		box,
 		"",
-		19,
+		16,
 		{ Name = "Weapon", Position = UDim2.fromOffset(left, 6), Size = UDim2.new(1, -left - right - 80, 0, 24), Visible = not compact }
 	)
 	local bar = Kit.bar(box, Color.Good, {
 		Name = "HealthBar",
 		Position = UDim2.fromOffset(left, barY),
 		Size = UDim2.new(1, -left - right, 0, barHeight),
-	}, { trail = true, radius = if compact then 6 else 9 })
-	local number = Kit.heading(box, "100", if compact then 17 else 30, {
+	}, { trail = true, radius = if compact then 4 else 6 })
+	local number = Kit.heading(box, "100", if compact then 15 else 26, {
 		Name = "Number",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = if compact then UDim2.new(1, -right - 6, 0, barY) else UDim2.new(1, -right, 0, 0),
@@ -303,12 +306,11 @@ local function buildHealth(frame: Frame, zones: Layout.Hud, compact: boolean, ma
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 2,
 	})
-	Kit.outline(number, if compact then 1.5 else 2, 0.1)
 	local guard = Kit.bar(box, Color.Guard, {
 		Name = "GuardBar",
 		Position = UDim2.fromOffset(left, barY + barHeight + (if compact then 4 else 5)),
 		Size = UDim2.new(1, -left - right, 0, if compact then 5 else 7),
-	}, { radius = 2 })
+	}, { radius = 3 })
 
 	local before = Own.health
 	local function showHealth(instant: boolean)
@@ -317,7 +319,7 @@ local function buildHealth(frame: Frame, zones: Layout.Hud, compact: boolean, ma
 		bar.setColor(healthColor(share))
 		-- never "0" while still standing
 		number.Text = tostring(if Own.health > 0 then math.max(1, math.floor(Own.health + 0.5)) else 0)
-		number.TextColor3 = if share <= 0.3 then Color.Bad else Color.Cream
+		number.TextColor3 = if share <= 0.3 then Color.Bad else Color.Text
 		if not instant and Own.health < before - 0.5 then
 			flash.BackgroundTransparency = 0.45
 			Kit.tween(flash, 0.35, { BackgroundTransparency = 1 })
@@ -338,31 +340,32 @@ local function buildHealth(frame: Frame, zones: Layout.Hud, compact: boolean, ma
 			Icons.make(
 				iconBox,
 				def.id,
-				rect.h * 0.46,
-				def.color,
+				(rect.h - 2 * gapAround) * 0.72,
+				def.color:Lerp(Color.White, 0.35),
 				{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }
 			)
-			diamondEdge.Color = def.color
+			local paint = Theme.paint(def.color)
+			Kit.fill(emblem, paint)
+			emblemRim.Color = paint.line
 		end
 	end
 	local function showProtection()
 		local def = Parts.weapon(Own.weapon)
 		local on = Own.protected
-		edge.Color = if on then Color.Gold else Color.Line
+		edge.Color = if on then Color.Gold else Theme.Paint.Navy.line
 		edge.Thickness = if on then 3 else 1.5
-		edge.Transparency = if on then 0 else 0.35
+		edge.Transparency = if on then 0 else 0.45
 		name.Text = if on then "SAFE UNTIL YOU ATTACK" elseif def then def.name:upper() else ""
-		name.TextColor3 = if on then Color.Gold else Color.Cream
+		name.TextColor3 = if on then Color.Gold else Color.Text
 	end
 	-- the same hint for phones, over the bar where the weapon name has no room
-	local safe = Kit.heading(box, "SAFE", 14, {
+	local safe = Kit.heading(box, "SAFE", 12, {
 		Name = "Safe",
 		Position = UDim2.fromOffset(left + 8, barY),
 		Size = UDim2.fromOffset(60, barHeight),
 		Visible = false,
 		ZIndex = 2,
 	})
-	Kit.outline(safe, 1.5, 0.1)
 
 	showHealth(true)
 	showGuard()
@@ -392,8 +395,8 @@ local function buildDials(frame: Frame, zone: Layout.Rect, compact: boolean, mai
 	local side = if compact then 42 else 70
 	local special =
 		Kit.dial(box, side, "Special:Greatsword", Color.Gold, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
-	local dash = Kit.dial(box, side, "Dash", Color.Cream, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1) })
-	local hook = Kit.dial(box, side, "Grapple", Color.Cream, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1) })
+	local dash = Kit.dial(box, side, "Dash", Color.Info, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1) })
+	local hook = Kit.dial(box, side, "Grapple", Color.Good, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1) })
 	local function showWeapon()
 		local def = Parts.weapon(Own.weapon)
 		if def then
@@ -454,7 +457,8 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		Size = UDim2.fromOffset(if compact then 250 else 420, if compact then 96 else 170),
 		Visible = false,
 		ZIndex = 5,
-	}, { radius = if compact then 14 else 22, edge = Color.Bad })
+	}, { radius = if compact then 8 else 12 })
+	Kit.rim(box, if compact then 8 else 12, Color.Bad, if compact then 2 else 3)
 	local function line(y: number, size: number, color: Color3, display: boolean): TextLabel
 		return (if display then Kit.heading else Kit.text)(box, "", size, {
 			Position = UDim2.fromOffset(12, y),
@@ -463,13 +467,13 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			TextColor3 = color,
 		})
 	end
-	local how = line(if compact then 9 else 18, if compact then 13 else 19, Color.Muted, false)
-	local who = line(if compact then 25 else 42, if compact then 26 else 46, Color.Cream, true)
-	local bar = Kit.bar(box, Color.Gold, {
-		Position = UDim2.new(0, 24, 1, if compact then -14 else -26),
-		Size = UDim2.new(1, -48, 0, if compact then 5 else 8),
+	local how = line(if compact then 9 else 18, if compact then 12 else 17, Color.Muted, false)
+	local who = line(if compact then 25 else 42, if compact then 21 else 37, Color.Text, true)
+	local bar = Kit.bar(box, Color.Good, {
+		Position = UDim2.new(0, 24, 1, if compact then -15 else -30),
+		Size = UDim2.new(1, -48, 0, if compact then 7 else 13),
 	})
-	local when = line(if compact then 60 else 104, if compact then 15 else 22, Color.Gold, true)
+	local when = line(if compact then 60 else 104, if compact then 13 else 19, Color.Gold, true)
 	local back: number? = nil
 	local shown = ""
 
@@ -501,11 +505,11 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			how.Text = if entry.cause == "RingOut" then "Knocked off the edge by" else "Eliminated by"
 			who.Text = entry.killer:upper()
 			local def = Parts.weapon(entry.weapon)
-			who.TextColor3 = if def then def.color else Color.Cream
+			who.TextColor3 = if def then def.color else Color.Text
 		else
 			how.Text = if entry.cause == "Hazard" then "The arena got you" else "You slipped off the edge"
 			who.Text = if entry.cause == "Hazard" then "WATCH THE VENTS" else "MIND THE GAP"
-			who.TextColor3 = Color.Cream
+			who.TextColor3 = Color.Text
 		end
 	end))
 	maid:give(Own.Changed:Connect(function(what)
@@ -555,9 +559,9 @@ local function build()
 	local tickRespawn = buildRespawn(frame, canvas, maid)
 	Kit.button(frame, {
 		icon = "Menu",
-		style = "Quiet",
+		style = "Secondary",
 		textSize = if compact then 20 else 24,
-		radius = 12,
+		radius = 8,
 		onActivate = function()
 			openMenu()
 		end,

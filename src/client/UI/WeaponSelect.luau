@@ -46,52 +46,52 @@ local function wideCard(
 	onActivate: () -> ()
 ): (TextButton, (on: boolean) -> ())
 	local def = Parts.weapon(weapon) :: any
-	local card, edge = Kit.card(parent, {
+	local card, choose = Kit.card(parent, {
 		Name = weapon,
-		Position = UDim2.fromOffset(x, 10),
-		Size = UDim2.fromOffset(width, height - 10),
-	}, { radius = 22, color = def.color, onActivate = onActivate })
-	-- a wash of the weapon's colour from below the preview
+		Position = UDim2.fromOffset(x, 12),
+		Size = UDim2.fromOffset(width, height - 12),
+	}, { radius = 12, color = def.color, onActivate = onActivate })
+	-- the weapon in its colour on top, everything about it on navy below
 	local facts = 338 -- height of everything under the preview
-	local top = height - 10 - facts
-	local wash = Kit.frame(card, { BackgroundColor3 = def.color, Size = UDim2.new(1, 0, 0, top), BackgroundTransparency = 0.72 })
-	Kit.blade(wash, 22)
-	Kit.fade(wash, 1, 0.35, 90)
+	local top = height - 12 - facts
 	local preview = WeaponPreview.new(
 		card,
-		{ Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, top - 8) },
+		{ Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, top - 14) },
 		{ drag = true, icon = 120 }
 	)
 	preview.set(weapon, skinOf(weapon))
 
-	local body = Kit.frame(card, { Name = "Facts", Position = UDim2.fromOffset(20, top), Size = UDim2.new(1, -40, 0, facts - 14) })
-	Kit.heading(body, def.name:upper(), 32, { Size = UDim2.new(1, 0, 0, 38), Position = UDim2.fromOffset(0, 6) })
-	Kit.chip(body, def.role, 15, def.color, { Position = UDim2.fromOffset(0, 48) })
+	local sheet = Kit.panel(card, {
+		Name = "Sheet",
+		Position = UDim2.fromOffset(7, top),
+		Size = UDim2.new(1, -14, 0, facts - 7),
+	}, { radius = 8 })
+	local body = Kit.frame(sheet, { Name = "Facts", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, -12) })
+	local name = def.name:upper()
+	Kit.heading(body, name, Kit.fit(name, 27, width - 38, true), { Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 7) })
+	Kit.chip(body, def.role, 13, def.color, { Position = UDim2.fromOffset(1, 46) })
 	Kit.pips(
 		body,
 		3,
 		def.difficulty,
-		9,
+		10,
 		def.color,
-		{ Name = "Difficulty", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 53) }
+		{ Name = "Difficulty", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 48) }
 	)
-	Kit.text(body, def.description, 16, {
-		Position = UDim2.fromOffset(0, 78),
-		Size = UDim2.new(1, 0, 0, 56),
+	Kit.text(body, def.description, 14, {
+		Position = UDim2.fromOffset(0, 74),
+		Size = UDim2.new(1, 0, 0, 64),
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
-	Parts.stats(body, def, 15, 21, { Position = UDim2.fromOffset(0, 137) })
-	Parts.special(body, def, 14, 3, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
+	Parts.stats(body, def, 13, 20, { Position = UDim2.fromOffset(0, 138) })
+	Parts.special(body, def, 12, 4, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
 
 	return card,
 		function(on: boolean)
-			edge.Color = if on then def.color else Color.Line
-			edge.Thickness = if on then 3.5 else 1.5
-			edge.Transparency = if on then 0 else 0.35
-			card.BackgroundTransparency = if on then 0 else 0.18
+			choose(on)
 			preview.focus(on)
-			Kit.tween(card, Theme.Time.Quick, { Position = UDim2.fromOffset(x, if on then 0 else 10) })
+			Kit.tween(card, Theme.Time.Normal, { Position = UDim2.fromOffset(x, if on then 0 else 12) }, Enum.EasingStyle.Back)
 		end
 end
 
@@ -117,12 +117,12 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 	-- On a phone the title stands beside Roblox's buttons, elsewhere below them, in line with the first card
 	local left = if compact then math.max(margin, canvas.barLeft + 10) else (canvas.width - across) / 2
 	local titleTop = if compact then 10 else math.max(canvas.barHeight + 2, 22)
-	local title = Kit.heading(frame, "CHOOSE YOUR WEAPON", if compact then 24 else 40, {
+	local title = Kit.heading(frame, "CHOOSE YOUR WEAPON", if compact then 20 else 38, {
 		Name = "Title",
 		Position = UDim2.fromOffset(left, titleTop),
 		Size = UDim2.new(1, -left - 150, 0, if compact then 34 else 50),
 	})
-	local clock = Kit.heading(frame, "", if compact then 30 else 48, {
+	local clock = Kit.heading(frame, "", if compact then 28 else 46, {
 		Name = "Clock",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, if compact then -margin else -left, 0, titleTop - (if compact then 2 else 3)),
@@ -140,7 +140,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		title.Text = if confirmed then "WAITING FOR THE OTHERS" else "CHOOSE YOUR WEAPON"
 		confirm.setText(if confirmed then "READY" else "CONFIRM")
 		confirm.setIcon(if confirmed then "Check" else chosen :: string)
-		confirm.setStyle(if confirmed then "Secondary" else "Primary")
+		confirm.setStyle(if confirmed then "Cyan" else "Primary")
 	end
 	local function choose(weapon: string)
 		if weapon == chosen and not confirmed then
@@ -197,7 +197,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			Position = UDim2.fromOffset(canvas.width - margin - infoWidth, top),
 			Size = UDim2.fromOffset(infoWidth, height),
 		})
-		Kit.pad(panel, 9, 7, 4, 5)
+		Kit.pad(panel, 9, 5, 4, 5)
 		showInfo = function(weapon)
 			local old = panel:FindFirstChild("Info")
 			if old then
@@ -237,7 +237,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			text = "CONFIRM",
 			style = "Primary",
 			textSize = 32,
-			radius = 18,
+			radius = 12,
 			sound = "UIConfirm",
 			onActivate = toggle,
 			props = {

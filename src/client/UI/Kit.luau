@@ -1,10 +1,10 @@
 --!strict
 --[[
-	The building blocks every screen is made of: text, panels, buttons, bars, dials, tabs, sliders, toggles, lists.
+	The building blocks every screen is made of: text, windows, buttons, cards, bars, dials, tabs, sliders, toggles, lists.
 	All sizes are units (Layout.luau). Connections made here belong to the instance they are on and go when it is destroyed.
 
-	Shape language: "blade" corners. Two opposite corners are cut round, the other two stay sharp, like a leaf-shaped blade.
-	Diamonds mark whatever counts or can be collected. Gold is kept for the one thing on a screen that matters most.
+	Everything is a sticker: a thick black outline, a bright line just inside it, light from above. Loud colours mean something can
+	be pressed or won; navy is what they stand on.
 ]]
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -13,9 +13,10 @@ local RunService = game:GetService("RunService")
 local AudioController = require(script.Parent.Parent.Controllers.AudioController)
 local State = require(script.Parent.Parent.State)
 local Icons = require(script.Parent.Icons)
+local Root = require(script.Parent.Root)
 local Theme = require(script.Parent.Theme)
 
-local Color, Font, Time = Theme.Color, Theme.Font, Theme.Time
+local Color, Font, Time, Paint = Theme.Color, Theme.Font, Theme.Time, Theme.Paint
 
 local Kit = {}
 
@@ -60,7 +61,7 @@ function Kit.text(parent: Instance?, text: string, size: number, props: Props?):
 	label.Text = text
 	label.TextSize = size
 	label.FontFace = Font.Body
-	label.TextColor3 = Color.Cream
+	label.TextColor3 = Color.Text
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.Size = UDim2.new(1, 0, 0, math.ceil(size * 1.15))
 	Kit.set(label, props)
@@ -71,48 +72,62 @@ function Kit.text(parent: Instance?, text: string, size: number, props: Props?):
 	return label
 end
 
+-- A dark edge round letters. A label has one; asking again changes it.
+function Kit.outline(label: Instance, thickness: number?, transparency: number?): UIStroke
+	local stroke = label:FindFirstChild("Outline") :: any
+	if not stroke then
+		stroke = Kit.new("UIStroke", { Name = "Outline", Color = Color.Edge, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual }, label)
+	end
+	stroke.Thickness = thickness or 1.5
+	stroke.Transparency = transparency or 0
+	return stroke
+end
+
+-- Heavy white letters with a dark edge that grows with them
 function Kit.heading(parent: Instance?, text: string, size: number, props: Props?): TextLabel
 	local all: Props = { FontFace = Font.Display }
 	for key, value in props or {} do
 		all[key] = value
 	end
-	return Kit.text(parent, text, size, all)
+	local label = Kit.text(parent, text, size, all)
+	Kit.outline(label, math.clamp(size * 0.075, 1, 6))
+	return label
+end
+
+-- The size at which words of unknown length still fit into a width. By count of letters: near enough, and known at once.
+function Kit.fit(text: string, size: number, width: number, heavy: boolean?): number
+	return math.min(size, width / math.max(#text, 1) * (if heavy then 1.55 else 1.9))
 end
 
 -- Decoration ----------------------------------------------------------------------------------------
+-- How thick the outline of a window or a button is here
+function Kit.edge(): number
+	return if Root.canvas().compact then 2 else 3
+end
+
 function Kit.round(parent: Instance, radius: number?): UICorner
 	return Kit.new("UICorner", { CornerRadius = if radius then UDim.new(0, radius) else UDim.new(0.5, 0) }, parent)
 end
 
--- Two opposite corners round, two nearly sharp
-function Kit.blade(parent: Instance, radius: number, flip: boolean?): UICorner
-	local corner: any = Kit.new("UICorner", { CornerRadius = UDim.new(0, math.min(3, radius)) }, nil)
-	-- corners of their own are new in Roblox; where they are missing, all four stay small and nothing breaks
-	pcall(function()
-		corner[if flip then "TopLeftRadius" else "TopRightRadius"] = UDim.new(0, radius)
-		corner[if flip then "BottomRightRadius" else "BottomLeftRadius"] = UDim.new(0, radius)
-	end)
-	corner.Parent = parent
-	return corner
-end
-
-function Kit.stroke(parent: Instance, color: Color3, thickness: number?, transparency: number?): UIStroke
+function Kit.stroke(parent: Instance, color: Color3?, thickness: number?, transparency: number?): UIStroke
 	return Kit.new("UIStroke", {
-		Color = color,
-		Thickness = thickness or 1,
+		Color = color or Color.Edge,
+		Thickness = thickness or Kit.edge(),
 		Transparency = transparency or 0,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	}, parent)
 end
 
--- A dark edge round letters, for text that sits right on the arena
-function Kit.outline(label: Instance, thickness: number?, transparency: number?): UIStroke
-	return Kit.new("UIStroke", {
-		Color = Color.Ink,
-		Thickness = thickness or 1.5,
-		Transparency = transparency or 0.25,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
-	}, label)
+-- The bright line just inside the outline
+function Kit.rim(parent: Instance, radius: number, color: Color3, thickness: number?, transparency: number?): UIStroke
+	local thick = thickness or 1.5
+	local frame = Kit.frame(parent, {
+		Name = "Rim",
+		Position = UDim2.fromOffset(thick, thick),
+		Size = UDim2.new(1, -2 * thick, 1, -2 * thick),
+	})
+	Kit.round(frame, math.max(radius - thick, 1))
+	return Kit.stroke(frame, color, thick, transparency)
 end
 
 function Kit.gradient(parent: Instance, from: Color3, to: Color3, rotation: number?): UIGradient
@@ -144,16 +159,76 @@ function Kit.list(parent: Instance, direction: "X" | "Y", gap: number, props: Pr
 	return list
 end
 
--- The standard surface: indigo to plum, with an edge that catches the light in gold at the top left
-function Kit.panel(parent: Instance?, props: Props?, options: { radius: number?, edge: Color3?, plain: boolean? }?): Frame
+-- Paints a frame like one of the paints in the theme, top to bottom
+function Kit.fill(frame: GuiObject, paint: Theme.Paint): UIGradient
+	frame.BackgroundColor3 = Color.White
+	local gradient = frame:FindFirstChildOfClass("UIGradient") or Kit.gradient(frame, Color.White, Color.White)
+	gradient.Color = ColorSequence.new(paint.top, paint.bottom)
+	return gradient
+end
+
+-- The standard surface: navy with a black outline. well: lies deeper than what is around it instead
+function Kit.panel(parent: Instance?, props: Props?, options: { radius: number?, well: boolean? }?): Frame
 	local want = options or {} :: any
-	local panel = Kit.frame(parent, { BackgroundColor3 = Color.White, BackgroundTransparency = 0.06 })
-	Kit.gradient(panel, Color.Raised, Color.Surface, 60)
-	Kit.blade(panel, want.radius or 16)
-	local edge = Kit.stroke(panel, Color.White, 1.5, 0.1)
-	Kit.gradient(edge, want.edge or (if want.plain then Color.Line else Color.Gold), Color.Line, 35)
+	local panel = Kit.frame(parent, { BackgroundColor3 = Color.White, BackgroundTransparency = if want.well then 0 else 0.02 })
+	Kit.gradient(panel, if want.well then Color.Ink else Color.Raised, if want.well then Color.Ink else Color.Surface)
+	Kit.round(panel, want.radius or 10)
+	Kit.stroke(panel, Color.Edge, if want.well then Kit.edge() - 0.5 else Kit.edge() + 0.5)
 	Kit.set(panel, props)
 	return panel
+end
+
+-- Printed dots that fade out upwards, along the bottom of its parent. One label full of bullets, so it costs next to nothing.
+function Kit.dots(parent: Instance, width: number, height: number, color: Color3?, props: Props?): Frame
+	local size = 15
+	local box = Kit.frame(parent, {
+		Name = "Dots",
+		ClipsDescendants = true,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 3, 1, -3),
+		Size = UDim2.new(1, -6, 0, height),
+		ZIndex = 0,
+	})
+	Kit.set(box, props)
+	local across, lines = math.ceil(width / (size * 0.56)) + 1, {}
+	for i = 1, math.ceil(height / (size * 0.62)) + 1 do
+		table.insert(lines, (if i % 2 == 0 then " " else "") .. ("• "):rep(across))
+	end
+	local label = Kit.text(box, table.concat(lines, "\n"), size, {
+		Name = "Print",
+		FontFace = Font.Strong,
+		TextColor3 = color or Color.Line,
+		LineHeight = 0.62,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, 4),
+		Size = UDim2.new(),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+	})
+	Kit.fade(label, 1, 0.55)
+	return box
+end
+
+local GLOW = 7 -- circles
+-- A soft light: circles on top of each other. Nothing turned, so it may lie in lists.
+function Kit.glow(parent: Instance, size: number, color: Color3, strength: number?, props: Props?): Frame
+	local box = Kit.frame(parent, {
+		Name = "Glow",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+	})
+	for i = 0, GLOW - 1 do
+		local circle = Kit.frame(box, {
+			BackgroundColor3 = color,
+			BackgroundTransparency = 1 - (strength or 0.2) * 4 / GLOW,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1 - i / (GLOW + 1), 1 - i / (GLOW + 1)),
+		})
+		Kit.round(circle)
+	end
+	return Kit.set(box, props)
 end
 
 function Kit.diamond(parent: Instance?, size: number, color: Color3, props: Props?): Frame
@@ -165,49 +240,49 @@ function Kit.diamond(parent: Instance?, size: number, color: Color3, props: Prop
 		Rotation = 45,
 	})
 	diamond:SetAttribute("Turned", "Self") -- see hideAtEdges
-	Kit.round(diamond, math.max(1, size * 0.12))
+	Kit.round(diamond, math.max(1, size * 0.16))
 	return Kit.set(diamond, props)
 end
 
--- A heading with a diamond in front and a line running out to the right
-function Kit.section(parent: Instance?, text: string, size: number, props: Props?): Frame
-	local row = Kit.frame(parent, { Size = UDim2.new(1, 0, 0, math.ceil(size * 1.2)) })
+-- A heading inside a window, with a small icon in front
+function Kit.section(parent: Instance?, text: string, size: number, props: Props?, icon: string?): Frame
+	local row = Kit.frame(parent, { Size = UDim2.new(1, 0, 0, math.ceil(size * 1.3)) })
 	Kit.set(row, props)
-	Kit.diamond(row, size * 0.36, Color.Gold, { Position = UDim2.new(0, size * 0.3, 0.5, 0) })
+	Icons.make(row, icon or "Diamond", size * 1.1, Color.Gold, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) })
 	local label = Kit.heading(row, text, size, {
-		Position = UDim2.fromOffset(size * 0.8, 0),
+		Position = UDim2.fromOffset(size * 1.5, 0),
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
-		TextColor3 = Color.Cream,
 	})
 	label.Name = "Title"
 	return row
 end
 
--- Small label on a coloured tab
+-- Small label on a coloured tag
 function Kit.chip(parent: Instance?, text: string, size: number, color: Color3, props: Props?): TextLabel
 	local chip = Kit.text(parent, text, size, {
 		FontFace = Font.Strong,
-		TextColor3 = color,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		BackgroundColor3 = color,
-		BackgroundTransparency = 0.84,
-		Size = UDim2.fromOffset(0, math.ceil(size * 1.5)),
+		BackgroundColor3 = color:Lerp(Color.Edge, 0.3),
+		BackgroundTransparency = 0,
+		Size = UDim2.fromOffset(0, math.ceil(size * 1.6)),
 		AutomaticSize = Enum.AutomaticSize.X,
 	})
 	Kit.pad(chip, size * 0.6, 0)
-	Kit.blade(chip, size * 0.5)
+	Kit.round(chip, size * 0.35)
+	Kit.stroke(chip, Color.Edge, math.max(1.5, size * 0.12))
+	Kit.outline(chip, math.max(1, size * 0.07))
 	return Kit.set(chip, props)
 end
 
--- `count` diamonds, the first `on` of them lit
+-- `count` gems, the first `on` of them lit
 function Kit.pips(parent: Instance?, count: number, on: number, size: number, color: Color3, props: Props?): Frame
-	local row = Kit.frame(parent, { Size = UDim2.fromOffset(count * size * 1.7, size * 1.4) })
+	local row = Kit.frame(parent, { Size = UDim2.fromOffset(count * size * 1.9, size * 1.6) })
 	for i = 1, count do
-		Kit.diamond(row, size, if i <= on then color else Color.Line, {
-			Position = UDim2.new(0, (i - 0.5) * size * 1.7, 0.5, 0),
-			BackgroundTransparency = if i <= on then 0 else 0.5,
+		local pip = Kit.diamond(row, size, if i <= on then color else Color.Bright, {
+			Position = UDim2.new(0, (i - 0.5) * size * 1.9, 0.5, 0),
 		})
+		Kit.stroke(pip, Color.Edge, 1.5)
 	end
 	return Kit.set(row, props)
 end
@@ -316,10 +391,12 @@ function Kit.drag(object: GuiObject, handlers: { began: ((Vector3) -> ())?, move
 end
 
 -- Buttons ---------------------------------------------------------------------------------------------
-export type ButtonStyle = "Primary" | "Secondary" | "Quiet" | "Danger"
+-- The first four say what a button is for; the others are for places where several stand side by side
+export type ButtonStyle = "Primary" | "Secondary" | "Quiet" | "Danger" | "Gold" | "Orange" | "Blue" | "Cyan" | "Purple" | "Pink" | "Slate"
 export type Button = {
 	root: TextButton,
 	face: Frame,
+	top: Frame, -- what gives way when pressed; put extra decoration here
 	label: TextLabel,
 	setText: (text: string) -> (),
 	setEnabled: (on: boolean) -> (),
@@ -327,21 +404,16 @@ export type Button = {
 	setIcon: (name: string) -> (),
 }
 
-local STYLES: { [string]: { top: Color3, bottom: Color3, text: Color3, edge: Color3, clear: number } } = {
-	Primary = { top = Color.Gold, bottom = Color.GoldDeep, text = Color.OnGold, edge = Color3.fromRGB(255, 232, 170), clear = 0 },
-	Secondary = { top = Color.Bright, bottom = Color.Raised, text = Color.Cream, edge = Color.Line, clear = 0.05 },
-	Quiet = { top = Color.Raised, bottom = Color.Surface, text = Color.Muted, edge = Color.Line, clear = 0.45 },
-	Danger = {
-		top = Color3.fromRGB(150, 48, 70),
-		bottom = Color3.fromRGB(104, 32, 62),
-		text = Color.Cream,
-		edge = Color.Bad,
-		clear = 0.05,
-	},
+local STYLES: { [string]: Theme.Paint } = {
+	Primary = Paint.Green,
+	Secondary = Paint.Navy,
+	Quiet = Paint.Dark,
+	Danger = Paint.Red,
 }
 
 --[[
-	options: text, icon, style, textSize, align ("Left" or "Center"), radius, onActivate, sound (false for silence), props.
+	options: text, icon, style, textSize, iconSize, align ("Left" or "Center"), radius, inset (the drawn button is this much smaller
+	than what can be tapped), onActivate, sound (false for silence), props.
 	The clickable area is the root; what is drawn sits in `face`, so that pressing can shrink it without moving its neighbours.
 ]]
 function Kit.button(
@@ -351,8 +423,11 @@ function Kit.button(
 		icon: string?,
 		style: ButtonStyle?,
 		textSize: number?,
+		iconSize: number?,
+		iconColor: Color3?,
 		align: string?,
 		radius: number?,
+		inset: number?,
 		onActivate: (() -> ())?,
 		sound: any?,
 		props: Props?,
@@ -368,27 +443,40 @@ function Kit.button(
 	}, nil) :: TextButton
 	Kit.set(root, options.props)
 
+	-- the face is the dark lip; the top lies on it, a little shorter, and is pushed down onto it
+	local lip = if Root.canvas().compact then 3 else 5
+	local inset = 2 * (options.inset or 0)
 	local face = Kit.frame(root, {
 		Name = "Face",
-		BackgroundColor3 = Color.White,
+		BackgroundColor3 = Color.Edge,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.new(1, -inset, 1, -inset),
 	})
-	local radius = options.radius or 14
-	Kit.blade(face, radius)
-	local fill = Kit.gradient(face, Color.White, Color.White, 90)
-	local edge = Kit.stroke(face, Color.Line, 1.5, 0.15)
+	local radius = options.radius or 8
+	Kit.round(face, radius)
+	Kit.stroke(face)
 	local press = Kit.new("UIScale", {}, face)
+	local top = Kit.frame(face, { Name = "Top", BackgroundColor3 = Color.White, Size = UDim2.new(1, 0, 1, -lip) })
+	Kit.round(top, radius)
+	local rim = Kit.rim(top, radius, Color.White, if lip < 5 then 1.2 else 1.8, 0.1)
+	local gloss = Kit.frame(top, {
+		Name = "Gloss",
+		BackgroundColor3 = Color.White,
+		BackgroundTransparency = 0.84,
+		Position = UDim2.fromOffset(lip, lip),
+		Size = UDim2.new(1, -2 * lip, 0.4, -lip),
+	})
+	Kit.round(gloss, math.max(radius - lip, 2))
 	local shine =
-		Kit.frame(face, { Name = "Shine", BackgroundColor3 = Color.White, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) })
-	Kit.blade(shine, radius)
-	local ring = Kit.new("UIStroke", { Name = "Focus", Color = Color.Gold, Thickness = 3, Enabled = false }, shine) :: UIStroke
-	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	Kit.focusable(root, ring)
+		Kit.frame(top, { Name = "Shine", BackgroundColor3 = Color.White, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) })
+	Kit.round(shine, radius)
+	local around = Kit.frame(face, { Name = "Around", Size = UDim2.fromScale(1, 1) })
+	Kit.round(around, radius)
+	Kit.focusable(root, Kit.stroke(around, Color.Gold, 4))
 
 	local center = options.align ~= "Left"
-	local content = Kit.frame(face, { Name = "Content", Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+	local content = Kit.frame(top, { Name = "Content", Size = UDim2.fromScale(1, 1), ZIndex = 2 })
 	Kit.pad(content, if options.text then math.floor(size * 0.6) else 0, 0)
 	Kit.list(content, "X", math.floor(size * 0.45), {
 		HorizontalAlignment = if center then Enum.HorizontalAlignment.Center else Enum.HorizontalAlignment.Left,
@@ -402,7 +490,7 @@ function Kit.button(
 			icon = nil
 		end
 		if iconName then
-			icon = Icons.make(content, iconName, math.floor(size * 1.05), Color.Cream, { LayoutOrder = 1 })
+			icon = Icons.make(content, iconName, options.iconSize or math.floor(size * 1.1), Color.Text, { LayoutOrder = 1 })
 		end
 	end
 	drawIcon()
@@ -416,19 +504,15 @@ function Kit.button(
 
 	local enabled, style = true, (options.style or "Secondary") :: ButtonStyle
 	local function look()
-		local s = STYLES[style]
-		if enabled then
-			fill.Color = ColorSequence.new(s.top, s.bottom)
-		else -- the shape stays, the colour goes
-			fill.Color = ColorSequence.new(Color.Raised, Color.Surface)
-		end
-		local color = if enabled then s.text else Color.Faint
-		face.BackgroundTransparency = if enabled then s.clear else 0.25
-		edge.Color = if enabled then s.edge else Color.Line
-		edge.Transparency = if enabled and style ~= "Quiet" then 0.15 else 0.6
+		local paint = if enabled then STYLES[style] or Paint[style] else Paint.Dark -- the shape stays, the colour goes
+		Kit.fill(top, paint)
+		face.BackgroundColor3 = paint.lip
+		rim.Color = paint.line
+		gloss.Visible = enabled
+		local color = if not enabled then Color.Faint elseif style == "Quiet" then Color.Muted else Color.Text
 		label.TextColor3 = color
 		if icon then
-			Icons.tint(icon, color)
+			Icons.tint(icon, if enabled and options.iconColor then options.iconColor else color)
 		end
 	end
 	look()
@@ -440,14 +524,21 @@ function Kit.button(
 		end
 		over = true
 		if enabled then
-			Kit.tween(shine, Time.Quick, { BackgroundTransparency = 0.86 })
+			Kit.tween(shine, Time.Quick, { BackgroundTransparency = 0.8 })
+			if not Theme.calm() then
+				Kit.tween(press, Time.Quick, { Scale = 1.03 })
+			end
 			Kit.sound("UIHover")
 		end
 	end)
+	local function rest(seconds: number, style_: Enum.EasingStyle?)
+		Kit.tween(press, seconds, { Scale = if over and enabled and not Theme.calm() then 1.03 else 1 }, style_)
+		Kit.tween(top, seconds, { Position = UDim2.new() }, style_)
+		Kit.tween(shine, Time.Quick, { BackgroundTransparency = if over and enabled then 0.8 else 1 })
+	end
 	root.MouseLeave:Connect(function()
 		over = false
-		Kit.tween(shine, Time.Quick, { BackgroundTransparency = 1 })
-		Kit.tween(press, Time.Quick, { Scale = 1 })
+		rest(Time.Quick)
 	end)
 	local function isPress(input: InputObject): boolean
 		local kind = input.UserInputType
@@ -456,13 +547,13 @@ function Kit.button(
 	root.InputBegan:Connect(function(input: InputObject)
 		if enabled and isPress(input) then
 			Kit.tween(press, 0.06, { Scale = 0.96 })
-			Kit.tween(shine, 0.06, { BackgroundTransparency = 0.75 })
+			Kit.tween(top, 0.06, { Position = UDim2.fromOffset(0, lip - 1) })
+			Kit.tween(shine, 0.06, { BackgroundTransparency = 0.7 })
 		end
 	end)
 	root.InputEnded:Connect(function(input: InputObject)
 		if isPress(input) then
-			Kit.tween(press, Time.Normal, { Scale = 1 }, Enum.EasingStyle.Back)
-			Kit.tween(shine, Time.Quick, { BackgroundTransparency = if over then 0.86 else 1 })
+			rest(Time.Normal, Enum.EasingStyle.Back)
 		end
 	end)
 	root.Activated:Connect(function()
@@ -482,6 +573,7 @@ function Kit.button(
 	return {
 		root = root,
 		face = face,
+		top = top,
 		label = label,
 		setText = function(text: string)
 			label.Text = text
@@ -509,39 +601,69 @@ function Kit.button(
 	}
 end
 
--- A control whose look is up to the caller, such as a card or a row. Gets hover sound, gamepad ring and click.
+-- A square button with a large picture and its name across the lower edge
+function Kit.tile(
+	parent: Instance?,
+	options: { text: string, icon: string, style: ButtonStyle, side: number, onActivate: () -> (), props: Props? }
+): Button
+	local side = options.side
+	local tile = Kit.button(parent, {
+		icon = options.icon,
+		iconSize = side * 0.56,
+		style = options.style,
+		radius = side * 0.13,
+		onActivate = options.onActivate,
+		props = options.props,
+	})
+	tile.root.Name = options.text
+	tile.root.Size = UDim2.fromOffset(side, side)
+	Kit.pad(tile.top:FindFirstChild("Content") :: Frame, 0, 0, 0, side * 0.17)
+	Kit.heading(tile.face, options.text, side * 0.165, {
+		Name = "Caption",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -side * 0.05),
+		Size = UDim2.new(1, side * 0.1, 0, side * 0.22),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 3,
+	})
+	return tile
+end
+
+--[[
+	A control whose look is up to the caller, such as an item or a row. Gets hover sound, gamepad ring and click.
+	color: painted in this colour, light in the middle of it; without one it is navy. Returns a way to mark it as the chosen one.
+]]
 function Kit.card(
 	parent: Instance?,
 	props: Props?,
 	options: { radius: number?, onActivate: (() -> ())?, sound: any?, color: Color3? }?
-): (TextButton, UIStroke)
+): (TextButton, (on: boolean) -> ())
 	local want = options or {} :: any
-	local card = Kit.new("TextButton", {
-		Text = "",
-		AutoButtonColor = false,
-		BackgroundColor3 = Color.White,
-		BackgroundTransparency = 0.06,
-	}, nil) :: TextButton
-	Kit.gradient(card, Color.Raised, Color.Surface, 60)
-	Kit.blade(card, want.radius or 14)
-	local edge = Kit.stroke(card, Color.Line, 1.5, 0.35)
-	edge.Name = "Edge"
+	local radius = want.radius or 8
+	local color: Color3? = want.color
+	local card = Kit.new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Color.White }, nil) :: TextButton
+	if color then
+		Kit.gradient(card, color:Lerp(Color.Edge, 0.62), color:Lerp(Color.Edge, 0.3))
+	else
+		Kit.fill(card, Paint.Navy)
+	end
+	Kit.round(card, radius)
+	Kit.stroke(card)
 	Kit.set(card, props)
-	local glow = Kit.frame(
-		card,
-		{ Name = "Glow", BackgroundColor3 = want.color or Color.Gold, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }
-	)
-	Kit.blade(glow, want.radius or 14)
-	local ring = Kit.stroke(glow, Color.Gold, 3)
-	Kit.focusable(card, ring)
+	local quiet = if color then color:Lerp(Color.White, 0.15) else Paint.Navy.line
+	local rim = Kit.rim(card, radius, quiet, 2, 0.1)
+	local shine =
+		Kit.frame(card, { Name = "Shine", BackgroundColor3 = Color.White, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) })
+	Kit.round(shine, radius)
+	Kit.focusable(card, Kit.stroke(shine, Color.Gold, 4))
 	card.MouseEnter:Connect(function()
 		if State.get("Device") ~= "Touch" then
-			Kit.tween(glow, Time.Quick, { BackgroundTransparency = 0.92 })
+			Kit.tween(shine, Time.Quick, { BackgroundTransparency = 0.88 })
 			Kit.sound("UIHover")
 		end
 	end)
 	card.MouseLeave:Connect(function()
-		Kit.tween(glow, Time.Quick, { BackgroundTransparency = 1 })
+		Kit.tween(shine, Time.Quick, { BackgroundTransparency = 1 })
 	end)
 	if want.onActivate then
 		card.Activated:Connect(function()
@@ -552,11 +674,124 @@ function Kit.card(
 		end)
 	end
 	card.Parent = parent
-	return card, edge
+	return card,
+		function(on: boolean)
+			rim.Color = if on then Color.White else quiet
+			rim.Thickness = if on then 3.5 else 2
+			rim.Transparency = if on then 0 else 0.1
+		end
+end
+
+-- Windows ---------------------------------------------------------------------------------------------
+export type Window = {
+	root: Frame,
+	body: Frame,
+	right: Frame,
+	close: Button?,
+	extra: number, -- how much higher the window is than its body
+}
+
+--[[
+	A window with its icon sticking out at the top left, a title, and a red cross if it can be closed. The contents go into `body`,
+	small extras for the title bar into `right`. left: room to leave in the title bar, for Roblox's own buttons on a phone.
+]]
+function Kit.window(
+	parent: Instance?,
+	props: Props?,
+	options: { title: string, icon: string, iconColor: Color3?, note: string?, left: number?, onClose: (() -> ())?, pad: number? }
+): Window
+	local canvas = Root.canvas()
+	local compact = canvas.compact
+	local pad = options.pad or (if compact then 10 else 20)
+	local high = if compact then 44 else 62
+	local root = Kit.panel(parent, { Name = options.title }, { radius = if compact then 8 else 12 })
+	Kit.set(root, props)
+	Kit.rim(root, if compact then 8 else 12, Paint.Navy.line, 1.5, 0.45)
+	if not compact then
+		Kit.dots(root, canvas.width, 110)
+	end
+	local left = options.left or 0
+	local iconSize = if compact then 32 else 66
+	Icons.make(root, options.icon, iconSize, options.iconColor or Color.Gold, {
+		Position = UDim2.fromOffset(left + (if compact then 8 else -8), if compact then 6 else -14),
+		ZIndex = 3,
+	})
+	local head = Kit.frame(root, {
+		Name = "Header",
+		Position = UDim2.fromOffset(left + iconSize + (if compact then 16 else 4), 0),
+		Size = UDim2.new(1, -left - iconSize - (if compact then 16 else 4) - pad, 0, high),
+		ZIndex = 2,
+	})
+	local size = if compact then 19 else 30
+	local note = if compact then nil else options.note
+	Kit.heading(head, options.title, size, {
+		Name = "Title",
+		Position = UDim2.fromOffset(0, if compact then 0 elseif note then 9 else 4),
+		Size = UDim2.new(0, 0, if note then 0 else 1, if note then 34 else 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+	})
+	if note then
+		Kit.text(head, note, 14, {
+			Position = UDim2.fromOffset(1, 40),
+			Size = UDim2.new(0.6, 0, 0, 18),
+			TextColor3 = Color.Muted,
+			FontFace = Font.Strong,
+		})
+	end
+	local close: Button? = nil
+	local taken = 0
+	if options.onClose then
+		-- as large as a finger needs, drawn smaller where that would be clumsy
+		local side = math.max(canvas.target, if compact then 34 else 44)
+		if not canvas.touch then
+			side = if compact then 34 else 44
+		end
+		local drawn = if compact then 32 else 44
+		local spare = math.max(side - drawn, 0) / 2
+		close = Kit.button(head, {
+			icon = "Close",
+			iconSize = if compact then 15 else 20,
+			style = "Danger",
+			radius = if compact then 6 else 8,
+			inset = spare,
+			sound = "UIBack",
+			onActivate = options.onClose,
+			props = {
+				Name = "BackButton",
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, (if compact then 2 else 6) + spare, 0.5, 2),
+				Size = UDim2.fromOffset(side, side),
+			},
+		})
+		taken = side - spare + (if compact then 6 else 8)
+	end
+	local right = Kit.frame(head, {
+		Name = "Right",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -taken, 0, 2),
+		Size = UDim2.new(0.6, -taken, 1, 0),
+	})
+	Kit.list(right, "X", if compact then 8 else 12, {
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	})
+	local body = Kit.frame(root, {
+		Name = "Body",
+		Position = UDim2.fromOffset(pad, high + (if compact then 2 else 8)),
+		Size = UDim2.new(1, -2 * pad, 1, -high - (if compact then 2 else 8) - pad),
+		ZIndex = 2,
+	})
+	return { root = root, body = body, right = right, close = close, extra = high + (if compact then 2 else 8) + pad }
 end
 
 -- Bars and dials --------------------------------------------------------------------------------------
-export type Bar = { root: Frame, fill: Frame, set: (share: number, instant: boolean?) -> (), setColor: (color: Color3) -> () }
+export type Bar = {
+	root: Frame,
+	fill: Frame,
+	set: (share: number, instant: boolean?) -> (),
+	setColor: (color: Color3) -> (),
+	fade: (transparency: number) -> (), -- 0 as designed, 1 invisible
+}
 
 -- With `trail`, what was just lost stays bright for a moment: the eye catches how much it was.
 function Kit.bar(parent: Instance?, color: Color3, props: Props?, options: { trail: boolean?, radius: number?, back: Color3? }?): Bar
@@ -564,20 +799,29 @@ function Kit.bar(parent: Instance?, color: Color3, props: Props?, options: { tra
 	local root = Kit.frame(parent, {
 		Name = "Bar",
 		BackgroundColor3 = want.back or Color.Ink,
-		BackgroundTransparency = 0.25,
 		Size = UDim2.new(1, 0, 0, 8),
 	})
 	Kit.set(root, props)
-	local radius = want.radius or 3
-	Kit.blade(root, radius)
+	local radius = want.radius or 4
+	Kit.round(root, radius)
+	local edge = Kit.stroke(root, Color.Edge, math.clamp(root.Size.Y.Offset * 0.2, 1.5, 3))
 	local trail: Frame? = nil
 	if want.trail then
-		trail = Kit.frame(root, { Name = "Trail", BackgroundColor3 = Color.Cream, Size = UDim2.fromScale(1, 1) })
-		Kit.blade(trail :: Frame, radius)
+		trail = Kit.frame(root, { Name = "Trail", BackgroundColor3 = Color.Text, Size = UDim2.fromScale(1, 1) })
+		Kit.round(trail :: Frame, radius)
 	end
 	local fill = Kit.frame(root, { Name = "Fill", BackgroundColor3 = color, Size = UDim2.fromScale(1, 1) })
-	Kit.blade(fill, radius)
-	Kit.gradient(fill, Color.White, Color3.fromRGB(196, 186, 206), 90)
+	Kit.round(fill, radius)
+	-- a hard step in the light makes it look like glass
+	Kit.new("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color.White),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(240, 240, 240)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(206, 206, 206)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 170, 170)),
+		}),
+	}, fill)
 	local now = 1
 	return {
 		root = root,
@@ -615,6 +859,11 @@ function Kit.bar(parent: Instance?, color: Color3, props: Props?, options: { tra
 		end,
 		setColor = function(new: Color3)
 			fill.BackgroundColor3 = new
+		end,
+		fade = function(transparency: number)
+			root.BackgroundTransparency = transparency
+			fill.BackgroundTransparency = transparency
+			edge.Transparency = transparency
 		end,
 	}
 end
@@ -703,19 +952,20 @@ function Kit.dial(parent: Instance?, size: number, icon: string, color: Color3, 
 	local root = Kit.frame(parent, { Name = "Dial", Size = UDim2.fromOffset(size, size) })
 	Kit.set(root, props)
 	local disc =
-		Kit.frame(root, { Name = "Disc", BackgroundColor3 = Color.Ink, BackgroundTransparency = 0.25, Size = UDim2.fromScale(1, 1) })
+		Kit.frame(root, { Name = "Disc", BackgroundColor3 = Color.Surface, BackgroundTransparency = 0.1, Size = UDim2.fromScale(1, 1) })
 	Kit.round(disc)
-	local ring = Kit.ring(root, size, math.max(3, math.floor(size * (if thin then 0.055 else 0.09))), color, { ZIndex = 2 })
+	local edge = Kit.stroke(disc, Color.Edge, math.max(2, size * 0.045))
+	local ring = Kit.ring(root, size, math.max(3, math.floor(size * (if thin then 0.07 else 0.1))), color, { ZIndex = 2 })
 	local middle = Kit.frame(root, { Name = "Middle", Size = UDim2.fromScale(1, 1), ZIndex = 3 })
 	local drawn = Icons.make(middle, icon, iconSize, color, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 	})
-	local label = Kit.heading(middle, "", math.floor(size * 0.46), {
+	local label = Kit.heading(middle, "", math.floor(size * 0.42), {
+		Name = "TextLabel",
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
-	Kit.outline(label, 1.5, 0)
 	local flash =
 		Kit.frame(root, { Name = "Flash", BackgroundColor3 = color, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4 })
 	Kit.round(flash)
@@ -725,8 +975,8 @@ function Kit.dial(parent: Instance?, size: number, icon: string, color: Color3, 
 	local setShare = ring.setShare
 	setShare(1)
 	local function paint()
-		disc.BackgroundColor3 = Color.Ink:Lerp(iconColor, 0.45 * pressed)
-		Icons.tint(drawn, (if ready then iconColor else iconColor:Lerp(Color.Ink, 0.62)):Lerp(Color.White, 0.8 * pressed))
+		disc.BackgroundColor3 = Color.Surface:Lerp(iconColor, 0.45 * pressed)
+		Icons.tint(drawn, (if ready then iconColor else iconColor:Lerp(Color.Surface, 0.62)):Lerp(Color.White, 0.8 * pressed))
 	end
 	return {
 		root = root,
@@ -772,7 +1022,8 @@ function Kit.dial(parent: Instance?, size: number, icon: string, color: Color3, 
 		end,
 		setOpacity = function(new: number)
 			opacity = new
-			disc.BackgroundTransparency = 1 - 0.75 * new
+			disc.BackgroundTransparency = 1 - 0.9 * new
+			edge.Transparency = 1 - new
 			ring.setTransparency(1 - new)
 			-- shapes that overlap show it when they are see-through, so the icon stays solid for longer
 			Icons.fade(drawn, 1 - math.min(new * 1.25, 1))
@@ -851,9 +1102,9 @@ function Kit.scroll(parent: Instance?, gap: number, props: Props?): ScrollingFra
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 3,
-		ScrollBarImageColor3 = Color.Muted,
-		ScrollBarImageTransparency = 0.5,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = Color.Line,
+		ScrollBarImageTransparency = 0,
 		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 		Selectable = false,
 	}, nil) :: ScrollingFrame
@@ -872,7 +1123,7 @@ export type Tabs = { root: ScrollingFrame, select: (id: string) -> (), first: Te
 -- A row of tabs; it scrolls sideways when the screen is too narrow for all of them.
 function Kit.tabs(
 	parent: Instance?,
-	items: { { id: string, text: string, color: Color3? } },
+	items: { { id: string, text: string, icon: string? } },
 	selected: string,
 	onSelect: (id: string) -> (),
 	options: { height: number, textSize: number, props: Props? }
@@ -890,42 +1141,51 @@ function Kit.tabs(
 	Kit.set(row, options.props)
 	row.Size += UDim2.fromOffset(0, 6) -- the ring around a selected tab needs room, or the row would cut it off
 	Kit.pad(row, 3)
-	Kit.list(row, "X", 6, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	Kit.list(row, "X", 8, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	local shown: { [string]: () -> () } = {}
 	local current = selected
 	local first: TextButton? = nil
 	for i, item in items do
-		local color = item.color or Color.Gold
 		local tab = Kit.new("TextButton", {
 			Name = "Tab" .. item.id,
 			Text = "",
 			AutoButtonColor = false,
-			BackgroundColor3 = Color.Raised,
+			BackgroundColor3 = Color.White,
 			Size = UDim2.fromOffset(0, options.height),
 			AutomaticSize = Enum.AutomaticSize.X,
 			LayoutOrder = i,
 		}, row) :: TextButton
-		Kit.frame(tab, { Name = "Least", Size = UDim2.fromOffset(options.height, 1) }) -- short words must be tapped as well
 		first = first or tab
-		Kit.blade(tab, 10)
-		local label = Kit.heading(tab, item.text, options.textSize, {
+		Kit.round(tab, 7)
+		Kit.stroke(tab, Color.Edge, 2.5)
+		local rim = Kit.rim(tab, 7, Color.White)
+		local size = options.textSize
+		local words = Kit.frame(tab, { Name = "Words", Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X })
+		Kit.new("UISizeConstraint", { MinSize = Vector2.new(options.height + 2, 0) }, words) -- short words must be tapped as well
+		Kit.pad(words, math.floor(size * 0.8), 0)
+		Kit.list(words, "X", size * 0.4, {
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+		})
+		local icon = if item.icon then Icons.make(words, item.icon, size * 1.1, Color.White, { LayoutOrder = 1 }) else nil
+		local label = Kit.heading(words, item.text, size, {
 			Size = UDim2.fromScale(0, 1),
 			AutomaticSize = Enum.AutomaticSize.X,
 			TextXAlignment = Enum.TextXAlignment.Center,
+			LayoutOrder = 2,
 		})
-		Kit.pad(label, math.floor(options.textSize * 0.8), 0)
-		local mark = Kit.frame(tab, {
-			BackgroundColor3 = color,
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromScale(0.5, 1),
-			Size = UDim2.new(1, -16, 0, 3),
-		})
-		Kit.focusable(tab, Kit.stroke(tab, Color.Gold, 2.5))
+		local around = Kit.frame(tab, { Name = "Around", Size = UDim2.fromScale(1, 1) })
+		Kit.round(around, 7)
+		Kit.focusable(tab, Kit.stroke(around, Color.Gold, 3))
 		shown[item.id] = function()
 			local on = item.id == current
-			tab.BackgroundTransparency = if on then 0.05 else 0.6
-			label.TextColor3 = if on then Color.Cream else Color.Muted
-			mark.Visible = on
+			local paint = if on then Paint.Cyan else Paint.Navy
+			Kit.fill(tab, paint)
+			rim.Color = paint.line
+			label.TextColor3 = if on then Color.Text else Color.Muted
+			if icon then
+				Icons.tint(icon, label.TextColor3)
+			end
 		end
 		shown[item.id]()
 		tab.Activated:Connect(function()
@@ -965,25 +1225,23 @@ function Kit.toggle(parent: Instance?, value: boolean, onChange: (boolean) -> ()
 	}, nil) :: TextButton
 	Kit.set(root, props)
 	local track = Kit.frame(root, {
-		BackgroundColor3 = Color.Ink,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.fromScale(1, 0.5),
-		Size = UDim2.fromOffset(56, 28),
+		Position = UDim2.new(1, -3, 0.5, 0),
+		Size = UDim2.fromOffset(62, 30),
+		BackgroundColor3 = Color.White,
 	})
-	Kit.blade(track, 10)
-	local edge = Kit.stroke(track, Color.Line, 1.5)
-	local knob = Kit.diamond(track, 17, Color.Muted)
+	Kit.round(track)
+	Kit.stroke(track, Color.Edge, 2.5)
+	local knob = Kit.frame(track, { BackgroundColor3 = Color.White, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(24, 24) })
+	Kit.round(knob)
+	Kit.stroke(knob, Color.Edge, 2)
 	local ringFrame = Kit.frame(track, { Size = UDim2.fromScale(1, 1) })
-	Kit.blade(ringFrame, 10)
-	Kit.focusable(root, Kit.stroke(ringFrame, Color.Gold, 3))
+	Kit.round(ringFrame)
+	Kit.focusable(root, Kit.stroke(ringFrame, Color.Gold, 3.5))
 	local on = value
 	local function show(instant: boolean)
-		local goal: Props = {
-			Position = UDim2.new(if on then 1 else 0, if on then -15 else 15, 0.5, 0),
-			BackgroundColor3 = if on then Color.OnGold else Color.Muted,
-		}
-		track.BackgroundColor3 = if on then Color.Gold else Color.Ink
-		edge.Color = if on then Color.Gold else Color.Line
+		local goal: Props = { Position = UDim2.new(if on then 1 else 0, if on then -15 else 15, 0.5, 0) }
+		Kit.fill(track, if on then Paint.Green else Paint.Dark)
 		if instant then
 			Kit.set(knob, goal)
 		else
@@ -1016,26 +1274,32 @@ function Kit.slider(parent: Instance?, options: SliderOptions, props: Props?): (
 		Size = UDim2.fromOffset(260, 44),
 	}, nil) :: TextButton
 	Kit.set(root, props)
-	local readout = Kit.heading(root, "", 18, {
+	local readout = Kit.heading(root, "", 17, {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.fromScale(1, 0.5),
-		Size = UDim2.fromOffset(54, 24),
+		Size = UDim2.fromOffset(60, 24),
 		TextXAlignment = Enum.TextXAlignment.Right,
 	})
 	local track = Kit.frame(root, {
 		BackgroundColor3 = Color.Ink,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 12, 0.5, 0),
-		Size = UDim2.new(1, -86, 0, 8),
+		Size = UDim2.new(1, -92, 0, 14),
 	})
-	Kit.round(track, 4)
-	Kit.stroke(track, Color.Line, 1, 0.3)
-	local fill = Kit.frame(track, { BackgroundColor3 = Color.Gold, Size = UDim2.fromScale(0.5, 1) })
-	Kit.round(fill, 4)
-	local knob = Kit.diamond(track, 18, Color.Cream)
-	Kit.stroke(knob, Color.Ink, 2, 0.2)
-	local ring = Kit.stroke(track, Color.Gold, 3)
-	Kit.focusable(root, ring)
+	Kit.round(track)
+	Kit.stroke(track, Color.Edge, 2.5)
+	local fill = Kit.frame(track, { Name = "Fill", BackgroundColor3 = Color.White, Size = UDim2.fromScale(0.5, 1) })
+	Kit.round(fill)
+	Kit.fill(fill, Paint.Green)
+	local knob = Kit.frame(
+		track,
+		{ Name = "Knob", BackgroundColor3 = Color.White, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(24, 24) }
+	)
+	Kit.round(knob)
+	Kit.stroke(knob, Color.Edge, 2.5)
+	local around = Kit.frame(track, { Name = "Around", Size = UDim2.fromScale(1, 1) })
+	Kit.round(around)
+	Kit.focusable(root, Kit.stroke(around, Color.Gold, 4))
 
 	local value = math.clamp(options.value, options.min, options.max)
 	local function show()
@@ -1118,7 +1382,7 @@ function Kit.choice(
 	local size = if props then props.Size else nil
 	local tabs = Kit.tabs(parent, items, value, onChange, {
 		height = if size then size.Y.Offset else 44,
-		textSize = 17,
+		textSize = 15,
 		props = props,
 	})
 	-- lines up with the other controls, which all end at the right
