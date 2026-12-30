@@ -41,6 +41,13 @@
   {"name": "Vent4", "position": [-131, 100, -14], "radius": 4.5},
   {"name": "Vent5", "position": [14, 100, -131], "radius": 4.5}
  ],
+ "healthPads": [
+  {"name": "Health1", "position": [153, 100, -45], "radius": 3.6},
+  {"name": "Health2", "position": [-123, 100, -33], "radius": 3.6},
+  {"name": "Health3", "position": [-93, 100, -147], "radius": 3.6},
+  {"name": "Health4", "position": [99, 100, 153], "radius": 3.6},
+  {"name": "Health5", "position": [0, 142, 21.3], "radius": 2.7}
+ ],
  "pillars": [],
  "arches": [],
  "perches": [],

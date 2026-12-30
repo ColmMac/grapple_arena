@@ -30,6 +30,7 @@ local EffectsController = {}
 local FAR = 190 -- studs from the camera: small things further away are not made at all
 local WHITE = Color3.new(1, 1, 1)
 local GOLD = Color3.fromRGB(255, 226, 130)
+local HEAL = Color3.fromRGB(80, 255, 140)
 local GUARD = Color3.fromRGB(150, 205, 255)
 local BROKEN = Color3.fromRGB(255, 120, 96)
 local STEAM = Color3.fromRGB(255, 214, 150)
@@ -393,6 +394,19 @@ local function topOf(part: BasePart): Vector3
 end
 
 local ARENA: { [string]: (fx: any) -> () } = {
+	Heal = function(fx)
+		local pad = hitPart(find("HealthPads", fx.pad))
+		if pad and near(pad.Position) then
+			local top = topOf(pad)
+			Pieces.burst("Heal", top, HEAL)
+			Pieces.column(top, 12, pad.Size.Z * 0.7, HEAL, 0.5)
+		end
+		local entry = Roster.get(fx.id)
+		if entry then
+			Pieces.flash(entry.model, HEAL, 0.6, 0.45)
+		end
+	end,
+
 	Pad = function(fx)
 		local pad = hitPart(find("Pads", fx.pad))
 		if pad then

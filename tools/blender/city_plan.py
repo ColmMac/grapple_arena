@@ -693,6 +693,9 @@ def lay_out():
         pads=[dict(name=f"Pad{i + 1}", position=[x, TOP, z], radius=3.5, target=t)
               for i, (x, z, t) in enumerate(((60, 60, "High1"), (94, 94, "High1"), (-60, 60, "High2"), (-95, 95, "High2"), (-60, -60, "High3"), (-97, -96, "High3")))],
         vents=[dict(name=f"Vent{i + 1}", position=[x, TOP, z], radius=4.5) for i, (x, z) in enumerate(((0, 40), (131, 14), (-14, 131), (-131, -14), (14, -131)))],
+        # one for each district, away from the plazas, and one on the first gallery of the clock tower
+        healthPads=[dict(name=f"Health{i + 1}", position=[x, y, z], radius=r) for i, (x, y, z, r) in enumerate((
+            (153, TOP, -45, 3.6), (-123, TOP, -33, 3.6), (-93, TOP, -147, 3.6), (99, TOP, 153, 3.6), (0, 142, 21.3, 2.7)))],
         pillars=[], arches=[], perches=[],
         spawns=[dict(name=f"Spawn{i + 1}", position=[x, y, z]) for i, (x, y, z) in enumerate((
             (138, 100, -20), (138, 100, 21), (176, 100, 0), (0, 100, 166), (20, 100, 128), (0, 100, 208), (-138, 100, 20), (-150, 100, -20), (-176, 100, 0), (0, 100, -170), (20, 100, -138), (-20, 100, -128),

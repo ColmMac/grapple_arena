@@ -247,6 +247,7 @@ export type ArenaEventInfo = {
 }
 export type ArenaFx =
 	{ k: "Pad", pad: string, id: number }
+	| { k: "Heal", pad: string, id: number, amount: number }
 	| { k: "Plank", bridge: string, plank: string, state: "Crack" | "Break" | "Restore" }
 	| { k: "Vent", vent: string, state: "Warn" | "Erupt", at: number }
 	| { k: "Platform", name: string, state: "Shake" | "Fall" | "Restore", at: number }

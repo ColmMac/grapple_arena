@@ -421,6 +421,12 @@ local function partOf(folder: string, name: string): BasePart?
 end
 
 local ARENA: { [string]: (fx: any) -> () } = {
+	Heal = function(fx)
+		local pad = partOf("HealthPads", fx.pad)
+		if pad then
+			AudioController.playAt("Heal", pad.Position, if fx.id == me then 1 else 0.6)
+		end
+	end,
 	Pad = function(fx)
 		local pad = partOf("Pads", fx.pad)
 		if pad then

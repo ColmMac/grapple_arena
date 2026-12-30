@@ -93,6 +93,7 @@ add("Elimination", "Effects", 0.9, { fallback = BOOM, fallbackSpeed = 1.25, fall
 add("VentWarn", "Effects", 0.6, { fallback = WIND, fallbackSpeed = 0.8, cut = 1.2 })
 add("Vent", "Effects", 0.9, { vary = 0.04, fallback = SPLASH, fallbackSpeed = 0.8, cut = 1.2 })
 add("Pad", "Effects", 0.7, { vary = 0.03, fallback = JUMP, fallbackSpeed = 0.9, fallbackVolume = 1.6 })
+add("Heal", "Effects", 0.75, { vary = 0.03, fallback = TICK, fallbackSpeed = 1.75, fallbackVolume = 1.3 })
 add("PlankCrack", "Effects", 0.7, { vary = 0.1, fallback = THUD, fallbackSpeed = 1.9 })
 add("PlankBreak", "Effects", 0.8, { vary = 0.08, fallback = BOOM, fallbackSpeed = 2.3, fallbackVolume = 0.5, cut = 0.5 })
 add("PlatformShake", "Effects", 0.7, { fallback = BOOM, fallbackSpeed = 0.5, fallbackVolume = 0.4 })

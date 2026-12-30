@@ -160,6 +160,7 @@ On the server of a duel the menu has MAIN ARENA in place of DUELS; it asks for t
 | `Pads/PadN` | Model, PrimaryPart `Hit`, attribute `Target` |
 | `Movers/MoverN` | Model, PrimaryPart `Hit` |
 | `Vents/VentN` | Model, PrimaryPart `Hit` |
+| `HealthPads/HealthN` | Model, PrimaryPart `Hit`, attribute `ReadyAt` while it recharges |
 | `Spawns/SpawnN` | invisible part facing the centre |
 
 Made for the grapple hook, all in the layout (heights above the floor of the middle):
@@ -172,6 +173,17 @@ Made for the grapple hook, all in the layout (heights above the floor of the mid
 | `hooks`, high | 4 over the raised platforms at 50, one over the middle at 52 | sweeping people off the platforms, diving |
 | `arches` | over the inner end of each bridge | to swing through, hook, stand on and hide behind |
 | `perches` | 12 rocks round the outside, at +12, -3 and -14 | to land on; the low ones are a last chance after a fall |
+
+### Health pads
+
+`healthPads` in the layout, `ArenaConfig.HealthPad` for the numbers. `HealthPads.luau` builds them into `workspace.Arena.HealthPads/HealthN` when the server starts, so they need no `tools/build_assets.sh`. Whoever is hurt and steps on one gets `Heal` at once (`DamageService.heal`); of two people it takes the one who is worse off. Then the server writes the time it is ready again into the attribute `ReadyAt`, and `HealthPadController` draws the dark disc and the bar from that alone. `reset` fills them all before a match. Duels have none.
+
+| Map | Where |
+|---|---|
+| Islands | On two opposite outer islands, beside the landing of the moving platform, and on the two high rocks north and south, which need the hook |
+| Blackwater | Under the gantry crane, at the foot of a tower crane, in an alley of the Old Town, between the containers at the docks, and on the first gallery of the clock tower |
+
+Bots under `BotsBelow` health go to one on their own level when nobody is close. Tests: `tests/health.luau`.
 
 ### The flag islands
 

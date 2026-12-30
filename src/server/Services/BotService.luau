@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ArenaConfig = require(ReplicatedStorage.Shared.ArenaConfig)
 local ArenaPlaces = require(ReplicatedStorage.Shared.Util.ArenaPlaces)
 local BotFlight = require(script.Parent.Parent.BotFlight)
 local BotPilot = require(script.Parent.Parent.BotPilot)
@@ -1089,6 +1090,22 @@ local function think(brain: Brain, now: number)
 	end
 
 	local goal, urgent = ModeService.goal(fighter)
+	-- badly hurt and nobody close: to a health pad, unless there is something that cannot wait
+	if
+		not urgent
+		and not lesson
+		and fighter.humanoid.Health < ArenaConfig.HealthPad.BotsBelow
+		and not brain.releaseAt
+		and (fighter.state == "Idle" or fighter.state == "Dashing")
+		and arena
+		and arena.healthNear
+	then
+		local cure = arena.healthNear(position, ArenaConfig.HealthPad.BotsWithin)
+		if cure and (flat(cure - position).Magnitude < 8 or not nearest(fighter, position, 14)) then
+			march(brain, position, cure, now)
+			return
+		end
+	end
 	if goal and not brain.releaseAt and (fighter.state == "Idle" or fighter.state == "Dashing") then
 		local foe = nearest(fighter, position, if urgent then 7 else 18)
 		if not foe or (urgent and flat(goal - position).Magnitude > 6) then

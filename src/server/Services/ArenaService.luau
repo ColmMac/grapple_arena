@@ -1,13 +1,13 @@
 --!strict
 --[[
-	Everything the arena does by itself: ring-outs, launch pads, vents, bridges that break, platforms that fall, events.
+	Everything the arena does by itself: ring-outs, launch pads, health pads, vents, bridges that break, platforms that fall, events.
 
 	It is one state machine stepped every frame, with times written on the things they belong to and no threads, so a match can
 	stop at any moment and nothing is left half done. The server only decides and switches collision; clients do all the moving
 	and fading (ArenaController), told by ArenaFx.
 
 	Left on the instances for clients: `Fallen` and `Cracked` on models that can fall, `Home` on moving platforms (where `Hit`
-	was built), `Warning` on a vent that is about to erupt, and on Workspace `ArenaEvent` (id of the event, from its warning to
+	was built), `Warning` on a vent that is about to erupt, `ReadyAt` on a health pad that recharges, and on Workspace `ArenaEvent` (id of the event, from its warning to
 	its end), `Wind` (velocity while it blows), `WindDirection` (from the warning on) and `FlagIslands` (see extend).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +25,7 @@ local Types = require(Shared.Types)
 
 local ArenaFallback = require(script.Parent.Parent.ArenaFallback)
 local MapSetup = require(script.Parent.Parent.MapSetup)
+local HealthPads = require(script.Parent.Parent.HealthPads)
 local HookPoints = require(script.Parent.Parent.HookPoints)
 local DamageService = require(script.Parent.DamageService)
 local FighterService = require(script.Parent.FighterService)
@@ -59,6 +60,7 @@ type Pad = {
 	standing: { [number]: boolean },
 }
 type Vent = { model: Model, name: string, position: Vector3, radius: number, eruptAt: number, warned: boolean, hit: { [number]: boolean }? }
+type HealthPad = { model: Model, name: string, position: Vector3, radius: number, readyAt: number }
 type Mover = { hit: BasePart, motion: ArenaMotion.Mover, turn: CFrame, half: Vector3 }
 type Running = { def: ArenaConfig.EventDef, info: Types.ArenaEventInfo }
 
@@ -70,6 +72,7 @@ local highs: { Piece } = {}
 local core: { Piece } = {}
 local pads: { Pad } = {}
 local vents: { Vent } = {}
+local healthPads: { HealthPad } = {}
 local movers: { Mover } = {}
 local padReadyAt: { [number]: number } = {}
 
@@ -400,6 +403,53 @@ local function stepPads(time: number, fighters: { Types.Fighter })
 	end
 end
 
+-- Health pads ---------------------------------------------------------------------------------------------------
+local function stepHealthPads(time: number, fighters: { Types.Fighter })
+	local config = ArenaConfig.HealthPad
+	for _, pad in healthPads do
+		if time < pad.readyAt then
+			continue
+		end
+		-- if two stand on it, it goes to the one who needs it more
+		local neediest: Types.Fighter? = nil
+		for _, fighter in fighters do
+			local offset = fighter.root.Position - pad.position
+			local health = fighter.humanoid.Health
+			if
+				fighter.alive
+				and health > 0
+				and health < fighter.humanoid.MaxHealth
+				and offset.X * offset.X + offset.Z * offset.Z <= pad.radius * pad.radius
+				and offset.Y > 0
+				and offset.Y <= config.Reach
+				and (neediest == nil or health < neediest.humanoid.Health)
+			then
+				neediest = fighter
+			end
+		end
+		local amount = if neediest then DamageService.heal(neediest, config.Heal) else 0
+		if neediest and amount > 0 then
+			pad.readyAt = time + config.Recharge
+			pad.model:SetAttribute("ReadyAt", pad.readyAt)
+			Net.fireAll("ArenaFx", { k = "Heal", pad = pad.name, id = neediest.id, amount = amount })
+		end
+	end
+end
+
+-- The nearest health pad that is ready, on about the same level as this body. For bots.
+function ArenaService.healthNear(position: Vector3, within: number): Vector3?
+	local time = now()
+	local best: Vector3?, nearest = nil, within
+	for _, pad in healthPads do
+		local offset = pad.position - position
+		local distance = Vector3.new(offset.X, 0, offset.Z).Magnitude
+		if time >= pad.readyAt and math.abs(offset.Y) < 8 and distance < nearest then
+			best, nearest = pad.position, distance
+		end
+	end
+	return best
+end
+
 -- Vents ---------------------------------------------------------------------------------------------------------
 local function stepVents(time: number, fighters: { Types.Fighter })
 	local config = ArenaConfig.Vent
@@ -525,6 +575,7 @@ local function step(dt: number)
 	local fighters = FighterService.all()
 	stepRingOuts(fighters)
 	try("a launch pad", stepPads, time, fighters)
+	try("a health pad", stepHealthPads, time, fighters)
 	try("an event", stepEvents, time)
 	try("a falling piece", stepPieces, time, fighters)
 	try("the wind", stepWind, dt, fighters)
@@ -562,6 +613,10 @@ function ArenaService.reset()
 		table.clear(pad.standing)
 	end
 	table.clear(padReadyAt)
+	for _, pad in healthPads do
+		pad.readyAt = 0
+		pad.model:SetAttribute("ReadyAt", nil)
+	end
 	lastEvent, nextEventAt = nil, nil
 end
 
@@ -691,7 +746,7 @@ end
 -- Takes over the arena that is in Workspace now: everything in it that moves, falls or throws people
 local function adopt()
 	local arena = (workspace :: any).Arena
-	for _, list in { pieces, planks, highs, core, pads, vents, movers } :: { { any } } do
+	for _, list in { pieces, planks, highs, core, pads, healthPads, vents, movers } :: { { any } } do
 		table.clear(list)
 	end
 	-- the map itself, and what capture the flag adds to it
@@ -732,6 +787,15 @@ local function adopt()
 				standing = {},
 			})
 		end
+	end
+	for _, place in Layout.healthPads or {} do
+		table.insert(healthPads, {
+			model = arena.HealthPads[place.name],
+			name = place.name,
+			position = ArenaMotion.vector(place.position),
+			radius = place.radius,
+			readyAt = 0,
+		})
 	end
 	for _, place in Layout.vents do
 		table.insert(vents, {
@@ -779,7 +843,8 @@ function ArenaService.init()
 	for _, map in MapSetup.all() do
 		local layout = Layout.of(map:GetAttribute("MapId"))
 		ArenaFallback.ensure(map, layout)
-		HookPoints.add(map, layout.hooks)
+		HealthPads.add(map, layout.healthPads or {})
+		HookPoints.add(map, layout.hooks) -- last: clients take its folder as the sign that the map is complete
 		if layout.flagIslands then
 			local more = ArenaFallback.islands(layout)
 			HookPoints.add(more, layout.flagIslands.hooks)
