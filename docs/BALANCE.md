@@ -1,0 +1,94 @@
+# Balance
+
+What the numbers in `src/shared/WeaponConfig.luau` lead to. The tables are printed by `lune run tests/combat balance`; paste them here again after a change. `lune run tests/combat` checks the limits.
+
+## What each weapon is for
+
+| Weapon | Strong | Weak |
+|---|---|---|
+| Greatsword | Furthest launches, widest arc | Slowest. A miss costs 0.6 s |
+| Dual Daggers | Most damage a second, shortest dash cooldown, fastest feet | Rings out nobody by itself except right at the edge. It has to live on assists |
+| Spear | Reach: hits at 12.5 to 17 studs | The shaft does not cut: a light attack misses anybody closer than about 2.3 studs |
+| Battle Axe | Hardest single hits, breaks guards | Short reach for its speed, everybody sees it coming |
+
+## Limits (checked by the tests)
+
+- Light 12 to 18, heavy 25 to 32, special 20 to 35 in all. Health is 100.
+- Light attacks alone need 3 to 6 seconds to eliminate somebody who does nothing.
+- The stun of a light attack ends before the next one can land, so there is no endless combo. Stun also shrinks by 28% with each hit in a row, and one chain never holds longer than 1.6 s.
+- A heavy hit from the middle of the main platform never rings out at full health, but does from half way to the edge late in a fight.
+- Greatsword launches furthest and Dual Daggers least in light, heavy and charged. The Spear is the longest in all three.
+
+### Speed and damage
+
+| Weapon | Attack | Damage | Wind-up | Active | Recovery | Total s | Reach | Stun | Guard damage |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Greatsword | light | 17 | 0.26 | 0.20 | 0.40 | 0.86 | 9.5 | 0.32 | 26 |
+| Greatsword | heavy | 30 | 0.48 | 0.22 | 0.55 | 1.25 | 10.0 | 0.45 | 48 |
+| Greatsword | charged | 38 | 0.30 | 0.24 | 0.65 | 1.19 | 10.5 | 0.55 | 75 |
+| Greatsword | Groundbreaker | 26, ring 20 | 0.55 | 0.16 | 0.60 | 1.31 | 9.5 | 0.50 | 60 |
+| Dual Daggers | light | 12 | 0.11 | 0.12 | 0.18 | 0.41 | 6.6 | 0.20 | 11 |
+| Dual Daggers | heavy | 25 | 0.26 | 0.16 | 0.30 | 0.72 | 7.4 | 0.34 | 24 |
+| Dual Daggers | charged | 30 | 0.18 | 0.30 | 0.34 | 0.82 | 7.0 | 0.40 | 38 |
+| Dual Daggers | Flashstep | 20 | 0.06 | 0.20 | 0.12 | 0.38 | 5.5 | 0.45 | 20 |
+| Spear | light | 13 | 0.18 | 0.15 | 0.30 | 0.63 | 12.5 | 0.26 | 16 |
+| Spear | heavy | 27 | 0.36 | 0.17 | 0.46 | 0.99 | 15.5 | 0.40 | 34 |
+| Spear | charged | 34 | 0.24 | 0.20 | 0.50 | 0.94 | 17.0 | 0.50 | 55 |
+| Spear | Cyclone | 10 x 3 | 0.22 | 0.90 | 0.35 | 1.47 | 11.5 | 0.30 | 16 |
+| Battle Axe | light | 18 | 0.22 | 0.17 | 0.32 | 0.71 | 9.0 | 0.30 | 24 |
+| Battle Axe | heavy | 32 | 0.46 | 0.18 | 0.50 | 1.14 | 9.5 | 0.50 | 55 |
+| Battle Axe | charged | 40 | 0.30 | 0.20 | 0.62 | 1.12 | 10.0 | 0.60 | 80 |
+| Battle Axe | Executioner | 35, ring 12 | 0.80 | 0.16 | 0.70 | 1.66 | 10.0 | 0.70 | 100 |
+
+### Light attacks on a target that does nothing
+
+| Weapon | Damage a second | Hits to eliminate | Seconds to eliminate | Blocks until the guard breaks |
+| --- | --- | --- | --- | --- |
+| Greatsword | 20.5 | 6 | 4.6 | 4 |
+| Dual Daggers | 30.1 | 9 | 3.4 | 10 |
+| Spear | 21.2 | 8 | 4.6 | 7 |
+| Battle Axe | 26.3 | 6 | 3.8 | 5 |
+
+### Launches
+
+| Weapon | Attack | Flight at 100 / 60 / 20 health | Leaning against it | Out from 8 studs | From 24 | From the middle (48) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Greatsword | light | 13 / 18 / 25 | 12 / 17 / 23 | always | under 14 health | never |
+| Greatsword | heavy | 32 / 46 / 62 | 30 / 43 / 58 | always | always | under 46 health |
+| Greatsword | charged | 47 / 66 / 89 | 43 / 62 / 83 | always | always | under 89 health |
+| Greatsword | Groundbreaker | 29 / 42 / 56 | 26 / 38 / 51 | always | always | under 30 health |
+| Greatsword | Groundbreaker, ring | 26 / 37 / 50 | 23 / 34 / 45 | always | under 98 health | under 13 health |
+| Dual Daggers | light | 2 / 3 / 4 | 2 / 3 / 3 | never | never | never |
+| Dual Daggers | heavy | 10 / 14 / 19 | 9 / 13 / 18 | always | never | never |
+| Dual Daggers | charged | 13 / 18 / 25 | 12 / 17 / 23 | always | under 14 health | never |
+| Dual Daggers | Flashstep | 4 / 5 / 7 | 3 / 5 / 6 | never | never | never |
+| Spear | light | 7 / 10 / 14 | 7 / 10 / 13 | under 83 health | never | never |
+| Spear | heavy | 20 / 29 / 39 | 19 / 27 / 37 | always | under 75 health | never |
+| Spear | charged | 33 / 47 / 63 | 31 / 44 / 59 | always | always | under 49 health |
+| Spear | Cyclone | 19 / 27 / 37 | 18 / 25 / 34 | always | under 67 health | never |
+| Battle Axe | light | 11 / 16 / 21 | 10 / 15 / 20 | always | never | never |
+| Battle Axe | heavy | 28 / 39 / 53 | 25 / 36 / 49 | always | always | under 24 health |
+| Battle Axe | charged | 42 / 60 / 80 | 39 / 55 / 75 | always | always | under 77 health |
+| Battle Axe | Executioner | 38 / 54 / 73 | 35 / 51 / 68 | always | always | under 67 health |
+| Battle Axe | Executioner, ring | 16 / 23 / 31 | 14 / 20 / 28 | always | under 40 health | never |
+
+## How the launches are worked out
+
+- Gravity 130. A sideways swing at somebody straight ahead; slams come down and lose 45% of their own lift; rings at full strength (60% at the rim). No momentum bonus (up to 18% more), no Double Impact event (x1.6).
+- Push grows by up to 65% as health drops, lift by half of that. If both grew alike, distance would nearly triple instead of doubling.
+- "Leaning against it" is somebody who steers straight back for the whole flight, at 24 studs/s² (30% of an assumed 80 for full control). `MovementController` decides what it really is.
+- The main platform is 48 studs from the middle to a side. The outer ones are 22 and the high ones 13, so there a heavy hit of the Greatsword or the Battle Axe is a ring-out from anywhere.
+- An air dash is worth about 13 studs. Somebody thrown out by less than that, whose stun ends in time, can still save themselves.
+
+## Bots against each other
+
+Six simulated matches of 300 s with eight bots, two of each weapon, on a simplified stand-in for the engine (flat platforms, no pillars, walls, pads or events). It says how the weapons compare for somebody of middling skill, not how a good player does with them.
+
+| Weapon | Eliminations per loss | Damage dealt |
+|---|---|---|
+| Greatsword | 1.41 | 17452 |
+| Dual Daggers | 0.61 | 17934 |
+| Spear | 1.24 | 20533 |
+| Battle Axe | 0.77 | 12775 |
+
+957 eliminations: 62% ring-outs, 38% by health, 1% without anybody to credit. That is 32 a minute between eight, or a life of 12 to 13 s. Bots hardly run away, so people should live longer; if they do not, lower damage before knockback. Assists were not counted. Look at the Greatsword and the Dual Daggers first when real matches are played.

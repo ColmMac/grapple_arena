@@ -18,6 +18,7 @@ Swing.BODY_RADIUS = 1.35 -- a fighter's body for hits: an upright capsule
 Swing.BODY_HALF = 1.6
 
 local STEP = 1.2 -- longest distance the tip may move between two checks, in studs
+local GLANCE = 0.45 -- a thrust drives forwards; this much of its sideways travel still shows in where it pushes
 
 function Swing.yawOf(look: Vector3): number
 	return math.atan2(-look.X, -look.Z)
@@ -86,6 +87,18 @@ function Swing.segments(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3): (nu
 	return (on1 - (p2 + d2 * t)).Magnitude, on1
 end
 
+-- Which way the blade is moving at s, in aim space, length 1
+function Swing.travel(def: AttackDef, angle: number, s: number): Vector3
+	local ahead = Swing.blade(def, angle, math.min(s + 0.02, 1))
+	local behind = Swing.blade(def, angle, math.max(s - 0.02, 0))
+	local moving = ahead - behind
+	local way = if moving.Magnitude > 1e-4 then moving.Unit else Vector3.zero
+	if def.motion == "Thrust" then
+		return ((Swing.blade(def, angle, s)) + way * GLANCE).Unit
+	end
+	return if way ~= Vector3.zero then way else Swing.along(angle, math.pi / 2)
+end
+
 export type Contact = { index: number, point: Vector3, direction: Vector3, s: number }
 
 --[[
@@ -120,13 +133,10 @@ function Swing.sweep(def: AttackDef, angle: number, from: CFrame, to: CFrame, s0
 				local distance, point = Swing.segments(base, tip, body - up, body + up)
 				if distance <= reach then
 					touched[index] = true
-					local ahead = Swing.blade(def, angle, math.min(s + 0.02, 1))
-					local behind = Swing.blade(def, angle, math.max(s - 0.02, 0))
-					local moving = frame:VectorToWorldSpace(ahead - behind)
 					table.insert(contacts, {
 						index = index,
 						point = point,
-						direction = if moving.Magnitude > 1e-4 then moving.Unit else frame.LookVector,
+						direction = frame:VectorToWorldSpace(Swing.travel(def, angle, s)),
 						s = s,
 					})
 				end
@@ -134,6 +144,35 @@ function Swing.sweep(def: AttackDef, angle: number, from: CFrame, to: CFrame, s0
 		end
 	end
 	return contacts
+end
+
+-- What a swing has already hit: fighter id -> when it last did (seconds into the active phase) and how many times
+export type HitLog = { [number]: { at: number, count: number } }
+
+-- How many times one swing may hit the same target
+function Swing.maxHits(def: AttackDef): number
+	return if def.rehit then math.max(1, math.floor(def.active / def.rehit + 0.01)) else 1
+end
+
+--[[
+	Whether a touch counts as a hit: once per swing, or again after `rehit`. Notes it down when it does.
+	`last` is true for the last hit the target can get from this swing: spins hold people close until then and throw them with it.
+	Time is measured along the swing, not by the clock, so it does not depend on the frame rate.
+]]
+function Swing.counts(def: AttackDef, log: HitLog, id: number, s: number): (boolean, boolean)
+	local time = s * def.active
+	local entry = log[id]
+	local rehit = def.rehit
+	if not entry then
+		log[id] = { at = time, count = 1 }
+		return true, rehit == nil or Swing.maxHits(def) == 1 or def.active - time < rehit
+	end
+	if not rehit or entry.count >= Swing.maxHits(def) or time - entry.at < rehit then
+		return false, false
+	end
+	entry.at = time
+	entry.count += 1
+	return true, entry.count >= Swing.maxHits(def) or def.active - time < rehit
 end
 
 return Swing
