@@ -1339,10 +1339,47 @@ local function mount(path, name, parent)
 end
 
 --[[
-	Starts the client's UI with the other controllers as they are in src (stubs or real), without a server:
+	Starts the client's UI without a server:
 	E.receive("Match", {...}) plays the server's part, E.sent lists what the client sent, E.answer[name] answers Net.call.
+
+	Fighting, camera, sound and effects have their own tests and need far more of Roblox than there is here. So their controllers
+	are replaced by the few functions that the interface and TouchController call; E.calls lists those calls. Each must exist in
+	the real source, so a function that is renamed there fails here. realControllers = true loads everything as it is.
 ]]
 E.answer = {}
+E.calls = {}
+local REAL = { TouchController = true } -- draws, so it is on trial as well
+local USED = {
+	AudioController = { "play" },
+	CameraController = { "drag" },
+	InputController = { "dash", "show", "take" },
+	MovementController = { "holdJump", "stick" },
+}
+local ANSWERS = {
+	take = function(angle)
+		return angle or 0
+	end,
+}
+local function replaceControllers(folder)
+	for _, module in raw[folder].children do
+		local name = raw[module].props.Name
+		if raw[module].class ~= "ModuleScript" or REAL[name] then
+			continue
+		end
+		local stub = { init = function() end, start = function() end }
+		for _, used in USED[name] or {} do
+			assert(raw[module].source:find(`function {name}.{used}(`, 1, true), `{name}.{used} is used by the interface and is gone`)
+			stub[used] = function(...)
+				table.insert(E.calls, { name = `{name}.{used}`, args = table.pack(...) })
+				if ANSWERS[used] then
+					return ANSWERS[used](...)
+				end
+				return nil
+			end
+		end
+		raw[module].value = stub
+	end
+end
 function E.start(options)
 	options = options or {}
 	local shared = mount("src/shared", "Shared", service("ReplicatedStorage"))
@@ -1388,7 +1425,10 @@ function E.start(options)
 			assert(known("Requests", name), `no request called {name}`)
 			table.insert(E.sent, { name = name, args = table.pack(...) })
 			task.wait(0.1)
-			return if E.answer[name] then E.answer[name](...) else nil
+			if E.answer[name] then
+				return E.answer[name](...)
+			end
+			return nil
 		end,
 	}
 	function E.receive(name, ...)
@@ -1401,9 +1441,9 @@ function E.start(options)
 	end
 	local client = mount("src/client", "Client", scripts)
 	E.client = client
-	if not options.realControllers then -- only the interface is on trial here
-		local audio = requireModule(client.Controllers.AudioController)
-		audio.play = function(name)
+	if not options.realControllers then
+		replaceControllers(client.Controllers)
+		raw[client.Controllers.AudioController].value.play = function(name)
 			table.insert(E.sounds, name)
 		end
 	end

@@ -53,11 +53,11 @@ for the full scoreboard. "Edit layout" hides the menus and calls `TouchControlle
 ## Tests and pictures
 
 ```
-lune run tests/ui                     rules, then the real interface through a whole match on 7 screen sizes
-lune run tests/ui_preview [name ...]  writes build/ui/*.html
-node tests/ui_preview.js [name ...]   takes pictures of them (needs Playwright's Chromium; the HTML opens in any browser)
+lune run tests/ui [part]                    rules, then the real interface through a whole match on 7 screen sizes, then details
+lune run tests/ui_tools/preview [name ...]  writes build/ui/*.html
+node tests/ui_tools/preview.js [name ...]   takes pictures of them (needs Playwright's Chromium; the HTML opens in any browser)
 ```
 
-`tests/ui_engine.luau` stands in for Roblox: instances, layout, tweens, input. It is an approximation. Text is measured with the fonts
+`tests/ui_tools/engine.luau` stands in for Roblox: instances, layout, tweens, input. It is an approximation. Text is measured with the fonts
 of the installed Roblox, so widths are close but not exact. Real 3D previews, sound, gamepad navigation and speed must be checked in
 Studio or on a device.
