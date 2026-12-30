@@ -42,6 +42,7 @@ type Piece = {
 	fallAt: number?,
 	backAt: number?,
 	fallen: { [BasePart]: boolean }?, -- the parts that were solid; nil while it is standing
+	changed: boolean, -- clients show it shaking, cracked or gone, so they have to hear when that is over
 }
 type Pad = { name: string, position: Vector3, radius: number, target: Piece?, landing: Vector3, standing: { [number]: boolean } }
 type Vent = { model: Model, name: string, position: Vector3, radius: number, eruptAt: number, warned: boolean, hit: { [number]: boolean }? }
@@ -82,6 +83,7 @@ end
 
 -- Pieces that fall ----------------------------------------------------------------------------------------
 local function tell(piece: Piece, state: string, at: number)
+	piece.changed = state ~= "Restore"
 	if piece.bridge then
 		if state ~= "Shake" then
 			Net.fireAll(
@@ -110,9 +112,7 @@ local function fall(piece: Piece, time: number)
 end
 
 local function restore(piece: Piece, time: number)
-	local was = piece.fallen
-	local touched = was ~= nil or piece.cracked or piece.fallAt ~= nil
-	for part, query in was or {} :: { [BasePart]: boolean } do
+	for part, query in piece.fallen or {} :: { [BasePart]: boolean } do
 		part.CanCollide = true
 		part.CanQuery = query
 	end
@@ -120,7 +120,7 @@ local function restore(piece: Piece, time: number)
 	piece.health, piece.cracked = ArenaConfig.Bridge.PlankHealth, false
 	piece.model:SetAttribute("Fallen", nil)
 	piece.model:SetAttribute("Cracked", nil)
-	if touched then
+	if piece.changed then
 		tell(piece, "Restore", time)
 	end
 end
@@ -571,6 +571,7 @@ local function pieceOf(model: Instance, bridge: string?): Piece
 		fallAt = nil,
 		backAt = nil,
 		fallen = nil,
+		changed = false,
 	}
 	table.insert(pieces, piece)
 	return piece
