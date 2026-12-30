@@ -5,9 +5,12 @@
 
 	Speed:    a budget of studs that fills at the highest allowed speed and is spent by moving. A stalled connection saves up
 	          budget and spends it in one jump, which is fine. Moving too fast for long runs it dry.
-	Launches: whoever throws a fighter calls allow(), which hands out extra studs for a while.
+	Launches: whoever throws a fighter calls allow() with its speed, which hands out extra studs for a while.
 	Height:   without such a gift nobody gets higher above the last ground than a jump goes, or stays up longer than one lasts.
 	Teleport: a leap far beyond every budget is undone at once.
+
+	Placed:   the first samples after a placement may still show the old place, so they are not looked at. Where they led is:
+	          the first one after that is held against the spot the fighter was put on.
 
 	Enough strikes and the fighter is put back where it last stood honestly. Falling out of the arena is never undone: cheating
 	a little must not be a way to be saved.
@@ -32,9 +35,11 @@ local MovementService = {}
 local RULES = GameConfig.Movement
 local INTERVAL = 0.1
 local NORMAL_GRAVITY = 130
-local SAVED_SECONDS = 1.1 -- of movement the budget can hold: how long a connection may stall unpunished
+local SAVED_SECONDS = 0.8 -- of movement the budget can hold: how long a connection may stall unpunished
+local STRIKE_STUDS = 2.5 -- unpaid studs in one sample that make a whole strike
+local WORST_STRIKE = 2 -- one sample never counts for more, however far it leaps
 local GRACE = 0.6 -- an allowance starts late on the player's device and its last samples arrive late here
-local TELEPORT = 32 -- studs beyond every budget in one sample
+local TELEPORT = 16 -- studs beyond every budget in one sample; a sprinter whose connection stalls for 1.5 s stays below it
 local PLATFORM = 24 -- extra speed for riders of moving platforms
 local FORGIVE = 0.2 -- strikes forgotten per second
 local JUMP_MARGIN = 5 -- studs above a clean jump
@@ -51,7 +56,7 @@ type Record = {
 	airSince: number,
 	strikes: number,
 	safe: CFrame,
-	settling: number, -- after being placed: wait until the player's device agrees about the position
+	settling: number, -- after being placed, until the player's device agrees about the position; `position` stays the spot meanwhile
 }
 local records: { [Fighter]: Record } = {}
 
@@ -76,8 +81,9 @@ local function newRecord(fighter: Fighter): Record
 	}
 end
 
--- Expect the fighter to move this fast for a while (dash, launch, pad), so the speed check stays quiet
-function MovementService.allow(fighter: Fighter, speed: number, seconds: number)
+-- Expect the fighter to move this fast for a while (dash, launch, pad), so the speed check stays quiet. startsIn: seconds until it
+-- begins, for things with a wind-up.
+function MovementService.allow(fighter: Fighter, speed: number, seconds: number, startsIn: number?)
 	if not fighter.player then
 		return
 	end
@@ -86,11 +92,13 @@ function MovementService.allow(fighter: Fighter, speed: number, seconds: number)
 		record = newRecord(fighter)
 		records[fighter] = record
 	end
-	local untilTime = os.clock() + seconds + GRACE
+	local untilTime = os.clock() + (startsIn or 0) + seconds + GRACE
 	if #record.allowances >= 8 then
 		table.remove(record.allowances, 1)
 	end
-	table.insert(record.allowances, { studs = speed * seconds * RULES.SpeedTolerance + 4, untilTime = untilTime })
+	-- only what goes beyond running: that much is in the budget already, and swings would hand it out a second time
+	local extra = math.max(speed - RULES.Sprint, 0) * seconds * RULES.SpeedTolerance + 4
+	table.insert(record.allowances, { studs = extra, untilTime = untilTime })
 	record.flyUntil = math.max(record.flyUntil, untilTime)
 end
 
@@ -110,6 +118,11 @@ local function putBack(fighter: Fighter, record: Record)
 		Net.fire(player, "Correct", safe)
 	end
 	MovementService.placed(fighter)
+	-- no savings: being put back must not pay for the next leap
+	local fresh = records[fighter]
+	if fresh then
+		fresh.budget = 0
+	end
 end
 
 -- Takes `studs` from the budget, then from the allowances. Returns what could not be paid.
@@ -137,13 +150,16 @@ local function check(fighter: Fighter, record: Record, now: number)
 	if dt <= 0 then
 		return
 	end
-	local moved = position - record.position
-	record.position, record.at = position, now
-	record.strikes = math.max(record.strikes - FORGIVE * dt, 0)
 	if position ~= position then
 		putBack(fighter, record) -- not a number: nothing honest does that
 		return
 	end
+	if now < record.settling then
+		return
+	end
+	local moved = position - record.position
+	record.position, record.at = position, now
+	record.strikes = math.max(record.strikes - FORGIVE * dt, 0)
 
 	-- A wide ball, not a ray: feet stand on an edge while the middle of the body is over the drop
 	local down = fighter.humanoid.HipHeight + root.Size.Y / 2
@@ -156,17 +172,12 @@ local function check(fighter: Fighter, record: Record, now: number)
 		+ (if riding then PLATFORM else 0)
 	record.budget = math.min(record.budget + top * dt, top * SAVED_SECONDS)
 	local over = spend(record, Vector3.new(moved.X, 0, moved.Z).Magnitude, now)
-	if now < record.settling then
-		-- the first samples after a placement may still show the old place
-		record.budget = top * SAVED_SECONDS
-		return
-	end
 	local falling = position.Y < record.safe.Y - FALLING_OUT
 	if over > TELEPORT and not falling then
 		putBack(fighter, record)
 		return
 	end
-	local strike = over > 0.5
+	local strike = if over > 0.5 then math.clamp(over / STRIKE_STUDS, 1, WORST_STRIKE) else 0
 
 	-- height
 	local gravity = math.max(Workspace.Gravity, 10)
@@ -177,17 +188,17 @@ local function check(fighter: Fighter, record: Record, now: number)
 		record.groundY, record.airSince = math.max(record.groundY, position.Y), now
 	else
 		if position.Y > record.groundY + RULES.JumpHeight * lighter * 1.25 + JUMP_MARGIN then
-			strike = true
+			strike = math.max(strike, 1)
 		end
 		-- twice the time a jump takes, and still not coming down
 		local hang = 4 * math.sqrt(2 * RULES.JumpHeight / NORMAL_GRAVITY) * lighter + 0.3
 		if now - record.airSince > hang and moved.Y / dt > -12 then
-			strike = true
+			strike = math.max(strike, 1)
 		end
 	end
 
-	if strike then
-		record.strikes += 1
+	if strike > 0 then
+		record.strikes += strike
 		if record.strikes >= RULES.StrikesBeforeCorrection and not falling then
 			putBack(fighter, record)
 		end

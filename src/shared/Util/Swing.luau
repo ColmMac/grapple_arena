@@ -7,6 +7,7 @@
 	`angle` is the direction the blade travels on screen, any value: 0 = to the right, pi/2 = up, pi = left, -pi/2 = down.
 	`s` runs from 0 to 1 over the active phase.
 ]]
+local GameConfig = require(script.Parent.Parent.GameConfig)
 local Types = require(script.Parent.Parent.Types)
 type AttackDef = Types.AttackDef
 
@@ -17,7 +18,7 @@ Swing.PITCH_SHARE = 0.65 -- how much of the camera's tilt the swing follows
 Swing.BODY_RADIUS = 1.35 -- a fighter's body for hits: an upright capsule
 Swing.BODY_HALF = 1.6
 
-local STEP = 1.2 -- longest distance the tip may move between two checks, in studs
+local STEP = 0.8 -- longest distance the tip may move between two checks, in studs
 local GLANCE = 0.45 -- a thrust drives forwards; this much of its sideways travel still shows in where it pushes
 
 function Swing.yawOf(look: Vector3): number
@@ -99,53 +100,6 @@ function Swing.travel(def: AttackDef, angle: number, s: number): Vector3
 	return if way ~= Vector3.zero then way else Swing.along(angle, math.pi / 2)
 end
 
-export type Contact = { index: number, point: Vector3, direction: Vector3, s: number }
-
---[[
-	Everything the blade touches between two moments of a swing.
-	from/to:  the attacker's aim space at s0 and s1 (it may have moved in between)
-	bodies:   root positions of the possible targets
-	Returns one contact per body at most, in the order they are reached. `direction` is the way the blade was moving.
-]]
-function Swing.sweep(def: AttackDef, angle: number, from: CFrame, to: CFrame, s0: number, s1: number, bodies: { Vector3 }): { Contact }
-	local contacts: { Contact } = {}
-	local touched: { [number]: boolean } = {}
-	local travel = (to.Position - from.Position).Magnitude
-	if def.motion == "Spin" then
-		travel += math.rad(def.arc) * (s1 - s0) * def.range
-	else
-		travel += math.rad(def.arc) * math.abs(Swing.ease(s1) - Swing.ease(s0)) * def.range + (if def.motion == "Thrust"
-			then def.range * (s1 - s0)
-			else 0)
-	end
-	local steps = math.clamp(math.ceil(travel / STEP), 1, 64)
-	local reach = def.radius + Swing.BODY_RADIUS
-	local up = Vector3.new(0, Swing.BODY_HALF, 0)
-	for i = 0, steps do
-		local k = i / steps
-		local s = s0 + (s1 - s0) * k
-		local frame = from:Lerp(to, k)
-		local dir, inner, outer = Swing.blade(def, angle, s)
-		local world = frame:VectorToWorldSpace(dir)
-		local base, tip = frame.Position + world * inner, frame.Position + world * outer
-		for index, body in bodies do
-			if not touched[index] then
-				local distance, point = Swing.segments(base, tip, body - up, body + up)
-				if distance <= reach then
-					touched[index] = true
-					table.insert(contacts, {
-						index = index,
-						point = point,
-						direction = frame:VectorToWorldSpace(Swing.travel(def, angle, s)),
-						s = s,
-					})
-				end
-			end
-		end
-	end
-	return contacts
-end
-
 -- What a swing has already hit: fighter id -> when it last did (seconds into the active phase) and how many times
 export type HitLog = { [number]: { at: number, count: number } }
 
@@ -173,6 +127,81 @@ function Swing.counts(def: AttackDef, log: HitLog, id: number, s: number): (bool
 	entry.at = time
 	entry.count += 1
 	return true, entry.count >= Swing.maxHits(def) or def.active - time < rehit
+end
+
+-- Into how many equal parts of s a swing is cut for checking. Depends on the attack alone, see Swing.sweep.
+function Swing.steps(def: AttackDef): number
+	local travel
+	if def.motion == "Spin" then
+		travel = math.rad(def.arc) * def.range
+	else
+		-- an eased swing is half as fast again in the middle as on average; a thrust pushes its tip out within 0.6 of s
+		travel = math.rad(def.arc) * def.range * 1.5
+		if def.motion == "Thrust" then
+			travel += (def.range - def.inner) * 2.5
+		end
+	end
+	local dash = (def :: any).dash -- specials only
+	local speed = if dash then dash.speed else GameConfig.Movement.Sprint + def.lunge
+	return math.ceil((travel + speed * def.active) / STEP)
+end
+
+export type Contact = { index: number, point: Vector3, direction: Vector3, s: number, last: boolean }
+
+--[[
+	Everybody the blade hits between two moments of a swing, in the order it reaches them.
+	from, to: the attacker's aim space at s0 and s1. bodies, moved: root positions of the possible targets at s0 and s1.
+	ids, log: who they are and what this swing has hit so far. sees: is nothing solid in between? Asked only after a touch.
+	`direction` is the way the blade was moving; `last` as in Swing.counts.
+
+	The blade is checked at fixed points of the swing, the same ones however long a frame is. That is why it hits the same
+	people at 30 and at 144 frames a second. A frame checks the points it has passed: after s0, up to and including s1.
+]]
+function Swing.sweep(
+	def: AttackDef,
+	angle: number,
+	from: CFrame,
+	to: CFrame,
+	s0: number,
+	s1: number,
+	bodies: { Vector3 },
+	moved: { Vector3 }?,
+	ids: { number }?,
+	log: HitLog?,
+	sees: ((index: number) -> boolean)?
+): { Contact }
+	local contacts: { Contact } = {}
+	local seen: HitLog = log or {}
+	local ends = moved or bodies
+	local steps = Swing.steps(def)
+	local reach = def.radius + Swing.BODY_RADIUS
+	local up = Vector3.new(0, Swing.BODY_HALF, 0)
+	local first = if s0 <= 0 then 0 else math.floor(s0 * steps + 1e-6) + 1
+	for i = first, math.floor(s1 * steps + 1e-6) do
+		local s = i / steps
+		local k = if s1 > s0 then math.clamp((s - s0) / (s1 - s0), 0, 1) else 1
+		local frame = from:Lerp(to, k)
+		local dir, inner, outer = Swing.blade(def, angle, s)
+		local world = frame:VectorToWorldSpace(dir)
+		local base, tip = frame.Position + world * inner, frame.Position + world * outer
+		for index, start in bodies do
+			local body = start:Lerp(ends[index], k)
+			local distance, point = Swing.segments(base, tip, body - up, body + up)
+			if distance <= reach and (not sees or sees(index)) then
+				local counts, last = Swing.counts(def, seen, if ids then ids[index] else index, s)
+				if counts then
+					table.insert(contacts, {
+						index = index,
+						point = point,
+						direction = frame:VectorToWorldSpace(Swing.travel(def, angle, s)),
+						s = s,
+						last = last,
+					})
+				end
+			end
+		end
+	end
+	return contacts
 end
 
 return Swing

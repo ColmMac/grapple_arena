@@ -393,6 +393,39 @@ if part == "movement" then
 			end)
 			Engine.run(1.5)
 			check("a teleport is taken back", (f.root.Position - V(-20, H.STAND, 0)).Magnitude < 25, f.root.Position)
+			-- right after being put somewhere the samples are not trusted, which must not be a free ride either
+			H.place(f, V(-20, H.STAND, 0), EAST)
+			Engine.run(0.15)
+			eve:with(function()
+				f.root.CFrame = CF.new(76, H.STAND, 76)
+			end)
+			Engine.run(1.5)
+			check("nor is one right after a placement kept", (f.root.Position - V(-20, H.STAND, 0)).Magnitude < 25, f.root.Position)
+			-- swinging all the way must not pay for running faster
+			H.place(f, V(-35, H.STAND, 0), EAST)
+			Engine.run(1)
+			eve:forget()
+			local way = 1 -- to and fro, clear of the launch pads
+			for i = 1, 120 do
+				if i % 12 == 1 then
+					H.light(eve, 0, EAST)
+				end
+				way = if f.root.Position.X > 30 then -1 elseif f.root.Position.X < -34 then 1 else way
+				eve:with(function()
+					f.root.CFrame += V(way * 80 / 60, 0, 0)
+				end)
+				Engine.step()
+			end
+			check("swings do not hide speed", eve.inbox.Correct ~= nil, f.root.Position)
+			-- a sprinter whose connection stalls for a second and a half arrives in one jump
+			H.place(f, V(-20, H.STAND, 0), EAST)
+			Engine.run(1.5)
+			eve:forget()
+			eve:with(function()
+				f.root.CFrame += V(H.Game.Movement.Sprint * 1.5, 0, 0)
+			end)
+			Engine.run(1)
+			check("a stalled connection is forgiven", eve.inbox.Correct == nil and f.root.Position.X > 15, f.root.Position)
 			-- a client that stays where it is when it is hit
 			eve.obey = false
 			H.place(f, HERE, EAST)
