@@ -21,6 +21,7 @@ local ORDER = {
 	"GrappleController",
 	"EffectsController",
 	"ArenaController",
+	"MapController",
 }
 
 local parts: { { name: string, module: any } } = {}
