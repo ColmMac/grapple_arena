@@ -32,9 +32,22 @@ end
 
 -- options.patch: { GameConfig = "lua that runs before the module returns", ... }
 -- options.fast (default true): short waits between matches and no arena events, so that a test is about one thing
+-- options.poses (default 5): real clients pose the bodies only every so many frames. All of the code still runs, but its
+-- CFrames, native in Roblox and slow here, no longer take most of a test's time. 1 = every frame, as in the game.
 function H.boot(options: any?)
 	local o = options or {}
 	Engine.loadPlace(BUILD)
+	local every = o.poses or 5
+	if every > 1 then
+		Engine.patches.AnimationController = function(source)
+			local from, to = source:find("RunService.PreSimulation:Connect(update)", 1, true)
+			assert(from, "cannot slow down the poses: AnimationController.start has changed")
+			return source:sub(1, from - 1)
+				.. "local frames, passed = 0, 0 RunService.PreSimulation:Connect(function(dt) frames += 1 passed += dt "
+				.. `if frames % {every} == 0 then update(passed) passed = 0 end end)`
+				.. source:sub(to + 1)
+		end
+	end
 	local workspace = Engine.service("Workspace")
 	if not workspace:FindFirstChild("Arena") then
 		buildArena()

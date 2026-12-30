@@ -429,6 +429,17 @@ function Engine.join(name: string, userId: number, options: any?)
 			.. "function C:GetMoveVector() return Vector3.zero end local M = {} function M:GetControls() return C end function M:GetCameras() return {} end return M"
 		controls.Parent = scripts
 		client.controls = client.env.require(controls):GetControls()
+		client.controls.GetMoveVector = function(self)
+			local held = client.held
+			if not self.on or not held or client.textBox then
+				return M.vec(0, 0, 0)
+			end
+			return M.vec(
+				(if held.D or held.Right then 1 else 0) - (if held.A or held.Left then 1 else 0),
+				0,
+				(if held.S or held.Down then 1 else 0) - (if held.W or held.Up then 1 else 0)
+			)
+		end
 		client.playerModule = controls
 		Core.enter(before)
 	end
@@ -574,8 +585,8 @@ local function defaultControls(client)
 		return
 	end
 	local h = client.held
-	local x = (if h.D or h.Right then 1 else 0) - (if h.A or h.Left then 1 else 0)
-	local z = (if h.S or h.Down then 1 else 0) - (if h.W or h.Up then 1 else 0)
+	local move = client.controls:GetMoveVector()
+	local x, z = move.X, move.Z
 	local humanoid = client:character() and client:character():FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		local before = Core.enter(client)
