@@ -40,9 +40,9 @@ type Style = {
 }
 local STYLES: { [string]: Style } = {
 	Greatsword = { stand = 0.75, strings = { 1, 1, 2 }, rest = 1.4, heavy = 0.3, dashIn = 0.03, dashOut = 0.1, dodge = 0.14 },
-	DualDaggers = { stand = 0.6, strings = { 2, 3, 3 }, rest = 1.15, heavy = 0.12, dashIn = 0.3, dashOut = 0.7, dodge = 0.36 },
+	DualDaggers = { stand = 0.6, strings = { 2, 3, 3 }, rest = 1.05, heavy = 0.12, dashIn = 0.3, dashOut = 0.7, dodge = 0.36 },
 	Spear = { stand = 0.85, strings = { 1, 2, 2 }, rest = 1.45, heavy = 0.2, dashIn = 0.02, dashOut = 0.2, dodge = 0.16 },
-	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 0.95, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
+	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 1.05, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
 }
 local GUARD_UP = 0.8 -- times a bot's `block`: chance per thought to raise the guard while waiting within reach
 local HOP = 0.3 -- seconds before a shock ring that a jump over it has to begin
