@@ -6,17 +6,33 @@ ArenaConfig.Bridge = {
 	PlankHealth = 90, -- heavy, charged and special attacks and shockwaves damage planks they pass; lights do not
 	CrackAt = 0.5, -- share of health at which a plank looks cracked
 	FallDelay = 0.35,
-	RestoreAfter = 18,
+	RestoreAfter = 18, -- later if somebody is in the way
 }
 
-ArenaConfig.Pad = { FlightTime = 1.05, Cooldown = 0.6 } -- the launch speed follows from the target and gravity
+ArenaConfig.Pad = {
+	FlightTime = 1.05, -- at normal gravity; the launch speed follows from the target and gravity
+	Cooldown = 0.6, -- per fighter; it also has to step off a pad before the same one throws it again
+	Reach = 4.6, -- how far above the pad the middle of a body still counts as standing on it
+}
 
-ArenaConfig.Vent = { Every = 13, Warning = 1.4, Active = 0.7, Damage = 9, Lift = 78, Push = 12 }
+ArenaConfig.Vent = {
+	First = 9, -- seconds into the match; the vents take turns, a quarter of `Every` apart
+	Every = 13,
+	Warning = 1.4,
+	Active = 0.7,
+	Height = 9, -- how far up the blast reaches
+	Damage = 9,
+	Lift = 78,
+	Push = 12,
+	Stun = 0.25,
+}
+
+ArenaConfig.Mover = { ServerRate = 15 } -- times a second the server moves its copy; clients do it every frame
 
 export type EventDef = {
 	id: string,
 	name: string,
-	detail: string,
+	detail: string, -- {direction} is filled in for the wind
 	warning: number,
 	duration: number,
 	weight: number,
@@ -50,11 +66,11 @@ ArenaConfig.Events = {
 		{
 			id = "WindSurge",
 			name = "WIND SURGE",
-			detail = "Brace against the gust.",
+			detail = "A gale is blowing {direction}.",
 			warning = 4,
 			duration = 12,
 			weight = 2,
-			values = { push = 26 },
+			values = { push = 7, air = 11 }, -- studs a second it carries you on the ground and in the air; walking is 18
 		},
 		{
 			id = "DoubleImpact",
@@ -72,7 +88,7 @@ ArenaConfig.Events = {
 			warning = 5,
 			duration = 15,
 			weight = 2,
-			values = {},
+			values = { stagger = 0.12 }, -- the wedges shake through the warning, then go one after another
 		},
 	} :: { EventDef },
 }
