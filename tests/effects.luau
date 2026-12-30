@@ -254,6 +254,16 @@ if part == "shows" then
 		show(swing(me, "Light", { t0 = info.t0 + 0.04 }))
 		Engine.run(1)
 		check("predicted and confirmed, heard once", heard() - before == 1, heard() - before)
+		-- the pop at the start of a Flashstep would be seen twice
+		info = swing(me, "Special", { weapon = "DualDaggers" })
+		ann:with(function()
+			Effects.swing(me.id, info)
+		end)
+		Engine.run(0.1)
+		local particles = Engine.services.emitted
+		show(swing(me, "Special", { weapon = "DualDaggers", t0 = info.t0 + 0.04 }))
+		check("and shown once", Engine.services.emitted == particles, Engine.services.emitted - particles)
+		Engine.run(1)
 		show(swing(me, "Light"))
 		Engine.run(1)
 		check("one that was not predicted is shown when the server says so", heard() - before == 2, heard() - before)
@@ -564,17 +574,14 @@ if part == "sounds" then
 		local function phase(name: string, seconds: number?, inMatch: boolean?)
 			serial += 1
 			ann:with(function()
-				State.set(
-					"Match",
-					{
-						phase = name,
-						endsAt = seconds and Engine.serverTime() + seconds,
-						joined = 2,
-						needed = 2,
-						inMatch = inMatch ~= false,
-						matchId = serial,
-					}
-				)
+				State.set("Match", {
+					phase = name,
+					endsAt = seconds and Engine.serverTime() + seconds,
+					joined = 2,
+					needed = 2,
+					inMatch = inMatch ~= false,
+					matchId = serial,
+				})
 			end)
 		end
 		local function count(name: string, from: number): number
