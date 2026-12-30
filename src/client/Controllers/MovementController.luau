@@ -1,26 +1,560 @@
 --!strict
--- STUB. Owner: Movement and input. The functions below are the agreed interface (docs/ARCHITECTURE.md); replace the bodies, keep the signatures.
+--[[
+	Moves the own character. Nothing here is trusted by the server: MovementService and KnockbackService check the result.
+
+	The Humanoid still does the walking (hip height, slopes, walls, riding on platforms). What it gets wrong for this game is
+	everything fast: it brakes hard in the air and pulls a launched fighter back to walking speed. So in the air, in a dash and
+	while flying from a hit, this module works out the velocity itself and tells the Humanoid that this is exactly the speed it
+	wants. A Humanoid that already has the speed it wants applies no force. Because the real velocity is read back every step,
+	walls, wind and other pushes keep working.
+
+	Order in a frame: Roblox's control script sets a walking direction (RenderStep), then this module decides (PreSimulation),
+	then physics runs.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.GameConfig)
+local Maid = require(Shared.Util.Maid)
+local Net = require(Shared.Net)
+local Signal = require(Shared.Util.Signal)
+local Swing = require(Shared.Util.Swing)
+local WeaponConfig = require(Shared.WeaponConfig)
+local State = require(script.Parent.Parent.State)
+local Intents = require(script.Parent.Parent.Intents)
+local CameraController = require(script.Parent.CameraController)
 
 local MovementController = {}
+MovementController.Dashed = Signal.new() -- (direction, seconds): the own character set off, for its animation
 
-function MovementController.init() end
+local RULES = GameConfig.Movement
+local player = Players.LocalPlayer
 
-function MovementController.start() end
+-- The strength of a jump is worked out for normal gravity and kept, so jumps really go further when an event lowers it.
+local NORMAL_GRAVITY = 130
+local JUMP_SPEED = math.sqrt(2 * NORMAL_GRAVITY * RULES.JumpHeight)
+local COYOTE = 0.1 -- seconds after running off an edge in which a jump still counts
+local BUFFER = 0.13 -- a jump pressed this long before landing is kept
+local LIFT_OFF = 0.12 -- seconds in which the Humanoid may not decide that it is standing again
+local AIR_POWER = 150 -- studs per second per second with full control
+local AIR_DRAG = 0.22 -- share of that used to slow down when no key is held
+local SLIDE = 120 -- braking of a fighter that is thrown along the ground
+local LUNGE_TIME = 0.24
+local TURN_SPEED = 26 -- a second; the body follows the camera this quickly while aiming
+local SPRINT_RAMP, SLOW_RAMP = 45, 260 -- studs per second per second
+local HEAVY_STEP = 0.5 -- walking speed after a hard landing
+local FALL_IN_DASH = 10 -- a dash in the air slows the fall to this; it never lifts
+
+local rays = RaycastParams.new()
+rays.FilterType = Enum.RaycastFilterType.Exclude
+rays.RespectCanCollide = true
+
+type Body = { model: Model, root: BasePart, humanoid: Humanoid, maid: Maid.Maid }
+local own: Body? = nil
+
+-- input
+local controls: any = nil -- Roblox's ControlModule: keys, gamepad and accessibility devices
+local touchStick: Vector2? = nil
+local jumpWanted = -1e9 -- when a jump was last asked for
+local jumpHeld = false
+local sprintSwitch: boolean? = nil -- what Ctrl chose, until the fighter stops
+local steadySince: number? = nil
+local lastWay = Vector3.zero
+
+-- what the body is doing
+local grounded, groundedAt = true, 0
+local airDashes = 0
+local liftOffUntil = 0
+local statesOff = false
+local fallSpeed = 0
+local heavyUntil = 0
+local stunnedUntil = 0
+local launched, launchedAt = false, 0
+local sprinting = false
+local pace = RULES.Walk -- current walking speed, eased
+local attackScale = 1
+local facing = false
+local flatSpeed = 0
+
+type Dash = { way: Vector3, speed: number, left: number, untilTime: number, from: Vector3 }
+local dashing: Dash? = nil
+type Lunge = { way: Vector3, speed: number, at: number }
+local lunging: Lunge? = nil
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- Input -------------------------------------------------------------------------------------------
+-- The thumbstick of TouchController: x to the right, y ahead, length up to 1. Nil when no finger is on it.
+function MovementController.stick(tilt: Vector2?)
+	touchStick = tilt
+end
+
+-- Held jump keys jump again on every landing
+function MovementController.holdJump(held: boolean)
+	jumpHeld = held
+end
+
+function MovementController.toggleSprint()
+	sprintSwitch = not sprinting
+	if not sprintSwitch then
+		steadySince = nil
+	end
+end
+
+-- What the walking keys ask for, seen from the camera: x to the right, y ahead
+function MovementController.keys(): Vector2
+	local tilt = touchStick
+	if tilt then
+		return tilt
+	end
+	local x, y = 0, 0
+	if controls then
+		local move = controls:GetMoveVector()
+		x, y = move.X, -move.Z
+	elseif not UserInputService:GetFocusedTextBox() then
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			x += 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+			x -= 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+			y += 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+			y -= 1
+		end
+	end
+	local length = math.sqrt(x * x + y * y)
+	return if length > 1 then Vector2.new(x / length, y / length) else Vector2.new(x, y)
+end
+
+-- The same in the world: flat, length 0 to 1
+function MovementController.direction(): Vector3
+	local keys = MovementController.keys()
+	if keys.X == 0 and keys.Y == 0 then
+		return Vector3.zero
+	end
+	local yaw = CameraController.aim()
+	return CFrame.Angles(0, yaw, 0):VectorToWorldSpace(Vector3.new(keys.X, 0, -keys.Y))
+end
+
+local function aimWay(): Vector3
+	local yaw = CameraController.aim()
+	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+end
+
+-- Physics helpers ---------------------------------------------------------------------------------
+-- Tells the Humanoid to want exactly this flat velocity
+local function drive(body: Body, velocity: Vector3)
+	local speed = velocity.Magnitude
+	if speed < 0.05 then
+		body.humanoid.WalkSpeed = 0
+		body.humanoid:Move(Vector3.zero)
+	else
+		body.humanoid.WalkSpeed = speed
+		body.humanoid:Move(velocity / speed)
+	end
+end
+
+local function setFlat(body: Body, velocity: Vector3, up: number)
+	body.root.AssemblyLinearVelocity = Vector3.new(velocity.X, up, velocity.Z)
+end
+
+local GROUND_STATES = { Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed }
+local function allowGround(body: Body, on: boolean)
+	if statesOff == not on then
+		return
+	end
+	statesOff = not on
+	for _, state in GROUND_STATES do
+		body.humanoid:SetStateEnabled(state, on)
+	end
+end
+
+-- Leaves the ground for certain. Without this the Humanoid's hip spring holds a fighter down that is only just moving up.
+local function liftOff(body: Body)
+	allowGround(body, false)
+	liftOffUntil = os.clock() + LIFT_OFF
+	grounded = false
+	body.humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+end
+
+-- How fast the ground under the fighter moves. The Humanoid measures walking against it, so everything here must too.
+local function floorVelocity(body: Body): Vector3
+	local down = body.humanoid.HipHeight + body.root.Size.Y / 2 + 1
+	local hit = workspace:Raycast(body.root.Position, Vector3.new(0, -down, 0), rays)
+	return if hit then flat(hit.Instance.AssemblyLinearVelocity) else Vector3.zero
+end
+
+-- Actions -----------------------------------------------------------------------------------------
+-- May the fighter dash now, as far as movement goes? Cooldowns are the business of CombatController.
+function MovementController.canDash(): boolean
+	return own ~= nil and not dashing and os.clock() >= stunnedUntil and (grounded or airDashes < RULES.AirDashes)
+end
 
 -- Moves the own character. CombatController decides whether a dash is allowed.
-function MovementController.dash(direction: Vector3, speed: number, seconds: number) end
+function MovementController.dash(direction: Vector3, speed: number, seconds: number)
+	local body = own
+	if not body or os.clock() < stunnedUntil then
+		return
+	end
+	-- the dash of a special is always granted, its long cooldown is limit enough
+	local special = speed > RULES.DashSpeed + 1
+	if not grounded and not special then
+		if airDashes >= RULES.AirDashes then
+			return
+		end
+		airDashes += 1
+	end
+	local way = flat(direction)
+	way = if way.Magnitude > 0.05 then way.Unit else aimWay()
+	launched = false -- a dash catches a fighter that was thrown
+	lunging = nil
+	dashing = { way = way, speed = speed, left = speed * seconds, untilTime = os.clock() + seconds + 0.06, from = body.root.Position }
+	local up = body.root.AssemblyLinearVelocity.Y
+	setFlat(body, way * speed, if grounded then up else math.clamp(up, -FALL_IN_DASH, 0))
+	MovementController.Dashed:Fire(way, seconds)
+end
 
 -- A push along the aim at the start of a swing
-function MovementController.lunge(speed: number) end
+function MovementController.lunge(speed: number)
+	if speed > 0 and own and not dashing and not launched then
+		lunging = { way = aimWay(), speed = speed, at = os.clock() }
+	end
+end
 
 -- Walking speed while attacking or blocking; 1 is normal
-function MovementController.setAttackScale(scale: number) end
+function MovementController.setAttackScale(scale: number)
+	attackScale = math.clamp(scale, 0, 2)
+end
 
 -- Turn the body to where the camera looks
-function MovementController.faceAim(on: boolean) end
+function MovementController.faceAim(on: boolean)
+	facing = on
+end
 
 function MovementController.state(): { grounded: boolean, sprinting: boolean, launched: boolean, speed: number }
-	return { grounded = true, sprinting = false, launched = false, speed = 0 }
+	return { grounded = grounded, sprinting = sprinting, launched = launched, speed = flatSpeed }
+end
+
+-- Sets the own character flying. Called by the server's Knockback message.
+local function launch(velocity: Vector3, stun: number)
+	local body = own
+	if not body then
+		return
+	end
+	local now = os.clock()
+	dashing, lunging = nil, nil
+	launched, launchedAt = true, now
+	stunnedUntil = math.max(stunnedUntil, now + stun)
+	sprintSwitch, steadySince = nil, nil
+	if velocity.Y > 5 then
+		liftOff(body)
+	end
+	body.root.AssemblyLinearVelocity = velocity
+	drive(body, flat(velocity))
+end
+
+local function correct(cframe: CFrame)
+	local body = own
+	if not body then
+		return
+	end
+	dashing, lunging, launched = nil, nil, false
+	body.root.CFrame = cframe
+	body.root.AssemblyLinearVelocity = Vector3.zero
+end
+
+-- Every step --------------------------------------------------------------------------------------
+local function updateGround(body: Body, now: number)
+	if statesOff and now >= liftOffUntil then
+		allowGround(body, true)
+	end
+	local was = grounded
+	grounded = not statesOff and body.humanoid.FloorMaterial ~= Enum.Material.Air
+	if grounded then
+		groundedAt = now
+		airDashes = 0
+		if not was and fallSpeed > RULES.HardLanding then
+			heavyUntil = now + RULES.HardLandingSlow
+		end
+		fallSpeed = 0
+	else
+		fallSpeed = math.max(-body.root.AssemblyLinearVelocity.Y, 0)
+	end
+end
+
+local function updateSprint(way: Vector3, now: number)
+	local running = way.Magnitude > 0.85
+	if not running then
+		steadySince, sprintSwitch, sprinting = nil, nil, false
+		return
+	end
+	-- a sharp turn starts the count again
+	if not steadySince or way:Dot(lastWay) < 0.35 or attackScale < 0.99 or now < stunnedUntil then
+		steadySince = now
+	end
+	if sprintSwitch ~= nil then
+		sprinting = sprintSwitch
+	else
+		sprinting = State.setting("AutoSprint") == true and now - (steadySince :: number) >= RULES.SprintAfter
+	end
+end
+
+local function weaponScale(body: Body): number
+	local weapon = WeaponConfig.Weapons[body.model:GetAttribute("Weapon") :: any]
+	return if weapon then weapon.walkScale else 1
+end
+
+-- Turns the body to the camera without touching its velocity
+local function turnToAim(body: Body, dt: number)
+	local yaw = CameraController.aim()
+	local root = body.root
+	local off = (yaw - Swing.yawOf(root.CFrame.LookVector) + math.pi) % (2 * math.pi) - math.pi
+	if math.abs(off) < 0.004 then
+		return
+	end
+	local step = off * (1 - math.exp(-TURN_SPEED * dt))
+	-- a last little bit is done at once instead of creeping up on it
+	if math.abs(off) < 0.03 then
+		step = off
+	end
+	root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, Swing.yawOf(root.CFrame.LookVector) + step, 0)
+end
+
+local function tryJump(body: Body, now: number): boolean
+	if jumpHeld and grounded then
+		jumpWanted = now
+	end
+	if now - jumpWanted > BUFFER or now - groundedAt > COYOTE or statesOff then
+		return false
+	end
+	jumpWanted, groundedAt = -1e9, -1e9
+	local velocity = body.root.AssemblyLinearVelocity
+	liftOff(body)
+	body.root.AssemblyLinearVelocity = Vector3.new(velocity.X, JUMP_SPEED, velocity.Z)
+	return true
+end
+
+-- Steers a body in the air. control: share of full control.
+local function steer(velocity: Vector3, wanted: Vector3, control: number, dt: number): Vector3
+	local power = AIR_POWER * control * dt
+	if wanted.Magnitude < 0.5 then
+		local speed = velocity.Magnitude
+		return if speed < 0.1 then velocity else velocity * (math.max(speed - power * AIR_DRAG, 0) / speed)
+	end
+	local change = wanted - velocity
+	return if change.Magnitude <= power then wanted else velocity + change.Unit * power
+end
+
+-- Flying from a hit: keys bend the path a little, but letting go of them never brakes
+local function steerLaunched(velocity: Vector3, wanted: Vector3, dt: number): Vector3
+	local speed = wanted.Magnitude
+	if speed < 0.5 then
+		return velocity
+	end
+	local way = wanted / speed
+	local room = speed - velocity:Dot(way)
+	return velocity + way * math.clamp(room, 0, AIR_POWER * RULES.LaunchedControl * dt)
+end
+
+local function step(body: Body, dt: number)
+	local now = os.clock()
+	local humanoid, root = body.humanoid, body.root
+	if humanoid.Health <= 0 then
+		return
+	end
+	updateGround(body, now)
+	local way = MovementController.direction()
+	updateSprint(way, now)
+	lastWay = if way.Magnitude > 0.1 then way.Unit else Vector3.zero
+
+	-- `moving` is over the ground while standing on it, and through the world in the air
+	local velocity = root.AssemblyLinearVelocity
+	local floor = if grounded then floorVelocity(body) else Vector3.zero
+	local moving = flat(velocity) - floor
+	flatSpeed = moving.Magnitude
+	local stunned = now < stunnedUntil
+
+	-- Which way the body faces
+	local turning = facing and not stunned
+	if not turning and (launched or dashing) then
+		humanoid.AutoRotate = false
+	else
+		humanoid.AutoRotate = not turning and not stunned
+	end
+	if turning then
+		turnToAim(body, dt)
+	end
+
+	-- 1. Dash: a straight line of an exact length
+	local dash = dashing
+	if dash then
+		dash.from += floor * dt
+		local done = flat(root.Position - dash.from):Dot(dash.way)
+		local left = dash.left - done
+		if left <= 0.05 or now >= dash.untilTime then
+			dashing = nil
+			-- go on at walking speed if a key is held, else stop on the spot
+			moving = if stunned then Vector3.zero else way * RULES.Walk
+			setFlat(body, moving + floor, math.min(velocity.Y, if grounded then 8 else 0))
+		else
+			local speed = math.min(dash.speed, left / math.max(dt, 1 / 240))
+			local up = if grounded then math.min(velocity.Y, 12) else math.clamp(velocity.Y, -FALL_IN_DASH, 0)
+			setFlat(body, dash.way * speed + floor, up)
+			drive(body, dash.way * speed)
+			return
+		end
+	end
+
+	-- 2. Flying from a hit, until the ground has stopped it
+	if launched then
+		if grounded and now - launchedAt > 0.08 then
+			local speed = flatSpeed - SLIDE * dt
+			if not stunned and speed <= RULES.Sprint then
+				launched = false
+				pace = math.clamp(speed, RULES.Walk * 0.5, RULES.Sprint)
+			else
+				drive(body, if speed > 0 and flatSpeed > 0.1 then moving * (speed / flatSpeed) else Vector3.zero)
+				return
+			end
+		else
+			drive(body, if stunned then moving else steerLaunched(moving, way * RULES.Walk, dt))
+			return
+		end
+	end
+
+	if stunned then
+		if grounded then
+			drive(body, Vector3.zero)
+		else
+			drive(body, moving)
+		end
+		return
+	end
+
+	-- 3. Walking, running, jumping
+	local jumped = tryJump(body, now)
+	local target = (if sprinting then RULES.Sprint else RULES.Walk) * weaponScale(body) * attackScale
+	if now < heavyUntil then
+		target *= HEAVY_STEP
+	end
+	pace = if target > pace then math.min(pace + SPRINT_RAMP * dt, target) else math.max(pace - SLOW_RAMP * dt, target)
+	pace = math.max(pace, math.min(target, RULES.Walk * attackScale * 0.9)) -- setting off is immediate, only sprinting builds up
+	local wanted = way * pace
+
+	local lunge = lunging
+	if lunge then
+		local k = (now - lunge.at) / LUNGE_TIME
+		if k >= 1 then
+			lunging = nil
+		else
+			wanted += lunge.way * lunge.speed * (1 - k) * (if grounded then 1 else 0.5)
+		end
+	end
+
+	if grounded and not jumped then
+		drive(body, wanted)
+	else
+		drive(body, steer(moving, wanted, RULES.AirControl, dt))
+	end
+end
+
+-- Characters --------------------------------------------------------------------------------------
+local OFF = {
+	Enum.HumanoidStateType.FallingDown, -- tripping
+	Enum.HumanoidStateType.Ragdoll,
+	Enum.HumanoidStateType.Climbing,
+	Enum.HumanoidStateType.Swimming,
+	Enum.HumanoidStateType.Seated,
+	Enum.HumanoidStateType.Jumping, -- jumps are made here, with coyote time and buffer
+}
+
+local function reset()
+	grounded, groundedAt, airDashes = true, 0, 0
+	liftOffUntil, statesOff, fallSpeed = 0, false, 0
+	heavyUntil, stunnedUntil = 0, 0
+	launched, sprinting, dashing, lunging = false, false, nil, nil
+	sprintSwitch, steadySince, jumpWanted = nil, nil, -1e9
+	pace, attackScale, facing, flatSpeed = RULES.Walk, 1, false, 0
+end
+
+local function release()
+	local body = own
+	own = nil
+	if body then
+		body.maid:clean()
+	end
+	reset()
+end
+
+local function adopt(model: Model)
+	release()
+	local humanoid = model:WaitForChild("Humanoid", 10)
+	local root = model:WaitForChild("HumanoidRootPart", 10)
+	if not humanoid or not root or player.Character ~= model then
+		return
+	end
+	local body: Body = { model = model, root = root :: BasePart, humanoid = humanoid :: Humanoid, maid = Maid.new() }
+	body.humanoid.UseJumpPower = false
+	for _, state in OFF do
+		body.humanoid:SetStateEnabled(state, false)
+	end
+	body.maid:give(body.humanoid.Died:Connect(function()
+		dashing, lunging, launched = nil, nil, false
+	end))
+	own = body
+end
+
+local function findControls()
+	local scripts = player:WaitForChild("PlayerScripts")
+	local module = scripts:WaitForChild("PlayerModule", 15)
+	if module then
+		local ok, result = pcall(function()
+			return (require :: any)(module):GetControls()
+		end)
+		if ok then
+			controls = result
+		else
+			warn(`[Movement] Roblox's controls are not available, using plain keys: {result}`)
+		end
+	end
+end
+
+function MovementController.init()
+	Intents.Jump:Connect(function()
+		jumpWanted = os.clock()
+	end)
+	Net.on("Knockback", launch)
+	Net.on("Correct", correct)
+	player.CharacterAdded:Connect(adopt)
+	player.CharacterRemoving:Connect(function(model)
+		if own and own.model == model then
+			release()
+		end
+	end)
+	if player.Character then
+		task.spawn(adopt, player.Character)
+	end
+end
+
+function MovementController.start()
+	task.spawn(findControls)
+	task.spawn(function()
+		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters") }
+	end)
+	RunService.PreSimulation:Connect(function(dt: number)
+		local body = own
+		if body and body.root.Parent then
+			step(body, dt)
+		end
+	end)
 end
 
 return MovementController

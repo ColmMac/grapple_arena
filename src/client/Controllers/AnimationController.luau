@@ -1,15 +1,704 @@
 --!strict
--- STUB. Owner: Movement and input. The functions below are the agreed interface (docs/ARCHITECTURE.md); replace the bodies, keep the signatures.
+--[[
+	Animates every fighter on this client, players and bots alike, by writing joint transforms before each physics step.
+	There are no recorded animations: poses come from Animation/Poses, limbs from Animation/Skeleton, joints from Animation/Rig.
+
+	Each fighter has a Puppet that remembers what it is doing. Every frame the poses are laid over each other from calm to urgent:
+	standing and running, guard, dash, stun, flying, attack. When something new begins, the pose of that moment is frozen and
+	blended away, so no change is ever a jump. While a blade can hit, its attack pose is used whole and undiluted.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.GameConfig)
+local Maid = require(Shared.Util.Maid)
+local Swing = require(Shared.Util.Swing)
+local WeaponConfig = require(Shared.WeaponConfig)
+local State = require(script.Parent.Parent.State)
+local Intents = require(script.Parent.Parent.Intents)
+local Skeleton = require(script.Parent.Animation.Skeleton)
+local Poses = require(script.Parent.Animation.Poses)
+local Rig = require(script.Parent.Animation.Rig)
+local Ragdoll = require(script.Parent.Animation.Ragdoll)
+local CameraController = require(script.Parent.CameraController)
+local MovementController = require(script.Parent.MovementController)
 
 local AnimationController = {}
 
-function AnimationController.init() end
+local player = Players.LocalPlayer
 
-function AnimationController.start() end
+type Strike = { attack: Poses.Attack, t0: number, yaw: number, pitch: number, length: number }
+type Hold = { attack: Poses.Attack, t0: number }
+type Fall = { at: number, dir: Vector3, over: boolean }
+type Puppet = {
+	id: number,
+	model: Model,
+	root: BasePart,
+	humanoid: Humanoid,
+	maid: Maid.Maid,
+	rig: Rig.Rig?,
+	readAt: number, -- when to read the joints again: weapons and sizes change
+	weapon: string,
+	own: boolean,
+	order: number, -- spreads the work of far fighters over the frames
+	waited: number, -- time since the last pose
+	throttle: Animator?,
 
--- Plays a CombatFx "Swing" at once: used to predict the own swing before the server confirms it
-function AnimationController.swing(fighterId: number, info: any) end
+	motion: Poses.Motion,
+	body: Skeleton.Body, -- the pose on screen
+	frozen: Skeleton.Body, -- the pose something new started from
+	frozenLeft: number,
+	frozenTime: number,
 
-function AnimationController.cancel(fighterId: number) end
+	strike: Strike?,
+	hold: Hold?,
+	predicted: { number }, -- when own swings were played ahead of the server
+	guard: number, -- weights, 0 to 1
+	stun: number,
+	flying: number,
+	dashAt: number,
+	dashTime: number,
+	dashWay: Vector3, -- in the world
+	hitAt: number,
+	thrown: boolean, -- flying from a hit, until it lands
+	flinchPitch: number, -- a spring that hits push
+	flinchPitchSpeed: number,
+	flinchRoll: number,
+	flinchRollSpeed: number,
+	squashSpeed: number,
+	fastest: number, -- falling speed before the landing
+	grounded: boolean,
+	yaw: number, -- where it aims, eased
+	hitDir: Vector3,
+	fall: Fall?,
+	inspectAt: number?,
+	winner: boolean,
+}
+
+local puppets: { [Model]: Puppet } = {}
+local layer = Skeleton.body() -- the pose being laid on top, shared by all
+local frame = 0
+local ownAngle = math.pi -- the direction the player is choosing, for the held pose
+local guarding = false -- the own block button
+local HOLD_ANGLE = math.pi -- others are drawn back to the right until their direction is known
+
+local rays = RaycastParams.new()
+rays.FilterType = Enum.RaycastFilterType.Exclude
+rays.RespectCanCollide = true
+
+local function wrap(angle: number): number
+	return (angle + math.pi) % (2 * math.pi) - math.pi
+end
+
+local function approach(value: number, target: number, rate: number, dt: number): number
+	local next_ = value + (target - value) * (1 - math.exp(-rate * dt))
+	return if math.abs(target - next_) < 0.002 then target else next_
+end
+
+local function find(id: number): Puppet?
+	local fallen: Puppet? = nil
+	for _, puppet in puppets do
+		if puppet.id == id then
+			if not puppet.fall then
+				return puppet
+			end
+			fallen = puppet -- the body of the last life may still lie there while the next one has begun
+		end
+	end
+	return fallen
+end
+
+-- Keeps the pose of this moment and lets it fade
+local function freeze(puppet: Puppet, seconds: number)
+	Skeleton.copy(puppet.body, puppet.frozen)
+	puppet.frozenLeft, puppet.frozenTime = seconds, seconds
+end
+
+-- What happens to a fighter -----------------------------------------------------------------------
+local function begin(puppet: Puppet, info: any)
+	local weapon, kind = info.weapon or puppet.weapon, info.attack or "Light"
+	if not WeaponConfig.Weapons[weapon :: any] then
+		return
+	end
+	local def = WeaponConfig.attack(weapon :: any, kind :: any, info.charge)
+	local t0 = info.t0 or workspace:GetServerTimeNow()
+	local left = t0 + def.windup - workspace:GetServerTimeNow()
+	-- fully blended before the blade can hit; a swing that arrives late has less time for it
+	freeze(puppet, math.clamp(math.min(def.windup * 0.6, left * 0.9), 0.04, 0.18))
+	puppet.strike = {
+		attack = Poses.newAttack(weapon, kind, def, info.angle or 0, info.combo or 1),
+		t0 = t0,
+		yaw = info.yaw or puppet.yaw,
+		pitch = info.pitch or 0,
+		length = Poses.duration(def),
+	}
+	puppet.hold, puppet.inspectAt = nil, nil
+end
+
+local function beginHold(puppet: Puppet, t0: number)
+	local weapon = puppet.weapon
+	local def = WeaponConfig.Weapons[weapon :: any]
+	if not def or puppet.hold then
+		return
+	end
+	freeze(puppet, 0.16)
+	puppet.strike, puppet.inspectAt = nil, nil
+	puppet.hold = {
+		attack = Poses.newAttack(weapon, "Charged", def.charged, if puppet.own then ownAngle else HOLD_ANGLE, 1),
+		t0 = t0,
+	}
+end
+
+local function stop(puppet: Puppet, seconds: number)
+	if puppet.strike or puppet.hold then
+		freeze(puppet, seconds)
+		puppet.strike, puppet.hold = nil, nil
+	end
+end
+
+-- Pushes the body the way it was hit
+local function flinch(puppet: Puppet, dir: Vector3, strength: number)
+	local way = puppet.root.CFrame:VectorToObjectSpace(dir)
+	puppet.flinchPitchSpeed += way.Z * strength
+	puppet.flinchRollSpeed -= way.X * strength
+end
+
+-- Plays a CombatFx "Swing" at once: used to predict the own swing before the server confirms it.
+-- Also takes a "Charge", for the moment the heavy button goes down.
+function AnimationController.swing(fighterId: number, info: any)
+	local puppet = find(fighterId)
+	if not puppet then
+		return
+	end
+	if info.k == "Charge" then
+		beginHold(puppet, info.t0 or workspace:GetServerTimeNow())
+		return
+	end
+	table.insert(puppet.predicted, os.clock())
+	if #puppet.predicted > 6 then
+		table.remove(puppet.predicted, 1)
+	end
+	begin(puppet, info)
+end
+
+function AnimationController.cancel(fighterId: number)
+	local puppet = find(fighterId)
+	if puppet then
+		table.remove(puppet.predicted) -- the server will not send this one
+		stop(puppet, 0.14)
+	end
+end
+
+-- Which hand cuts in the running attack: "Right", "Left" or "Both". For trails; only the daggers ever use the left.
+function AnimationController.activeHand(fighterId: number): string
+	local puppet = find(fighterId)
+	local strike = puppet and puppet.strike
+	return if strike then strike.attack.hand else "Right"
+end
+
+-- True if this swing of the own fighter is already on screen
+local function alreadyPlayed(puppet: Puppet, fx: any): boolean
+	local now = os.clock()
+	while puppet.predicted[1] and now - puppet.predicted[1] > 1.5 do
+		table.remove(puppet.predicted, 1)
+	end
+	if not puppet.predicted[1] then
+		return false
+	end
+	table.remove(puppet.predicted, 1)
+	local strike = puppet.strike
+	if strike and #puppet.predicted == 0 and strike.attack.kind ~= fx.attack then
+		return false -- the server measured the hold differently: heavy became charged, or the other way round
+	end
+	return true
+end
+
+local HANDLERS: { [string]: (fx: any) -> () } = {
+	Swing = function(fx)
+		local puppet = find(fx.id)
+		if puppet and not (puppet.own and alreadyPlayed(puppet, fx)) then
+			begin(puppet, fx)
+		end
+	end,
+	Charge = function(fx)
+		local puppet = find(fx.id)
+		if puppet and not (puppet.own and puppet.strike) then
+			beginHold(puppet, fx.t0)
+		end
+	end,
+	Cancel = function(fx)
+		local puppet = find(fx.id)
+		if puppet then
+			stop(puppet, 0.14)
+		end
+	end,
+	Hit = function(fx)
+		local puppet = find(fx.to)
+		if not puppet then
+			return
+		end
+		local strength = math.clamp(4 + fx.damage * 0.35, 5, 18)
+		flinch(puppet, fx.dir, if fx.blocked then strength * 0.4 else strength)
+		puppet.hitDir = fx.dir
+		if not fx.blocked and fx.stun > 0 then
+			puppet.hitAt = os.clock()
+			puppet.inspectAt = nil
+		end
+	end,
+	Parry = function(fx)
+		local by, against = find(fx.by), find(fx.against)
+		if by then
+			flinch(by, by.root.CFrame.LookVector, 7) -- shoves the blade away
+		end
+		if against then
+			stop(against, 0.08)
+			flinch(against, -against.root.CFrame.LookVector, 16)
+		end
+	end,
+	GuardBreak = function(fx)
+		local puppet = find(fx.id)
+		if puppet then
+			stop(puppet, 0.08)
+			flinch(puppet, -puppet.root.CFrame.LookVector, 18)
+		end
+	end,
+	Dash = function(fx)
+		local puppet = find(fx.id)
+		if puppet and not puppet.own then
+			puppet.dashAt, puppet.dashTime, puppet.dashWay = os.clock(), GameConfig.Movement.DashTime, fx.dir
+		end
+	end,
+	Elim = function(fx)
+		local puppet = find(fx.victim)
+		if not puppet or puppet.fall then
+			return
+		end
+		puppet.strike, puppet.hold = nil, nil
+		freeze(puppet, 0.12)
+		local push = puppet.hitDir
+		if fx.killer == nil and puppet.root.AssemblyLinearVelocity.Magnitude > 5 then
+			push = puppet.root.AssemblyLinearVelocity
+		end
+		local flat = Vector3.new(push.X, 0, push.Z)
+		local dir = if flat.Magnitude > 0.05 then flat.Unit else -puppet.root.CFrame.LookVector
+		local over = fx.cause == "RingOut"
+		puppet.fall = { at = os.clock(), dir = dir, over = over }
+
+		local speed = puppet.root.AssemblyLinearVelocity
+		local throw = if over then speed else speed * 0.6 + dir * 26 + Vector3.new(0, 20, 0)
+		local turn = Vector3.new(dir.Z, 0.3, -dir.X) * (if over then 7 else 5)
+		local ok, corpse = pcall(Ragdoll.spawn, puppet.model, throw, turn)
+		if not ok then
+			warn(`[Animation] ragdoll failed: {corpse}`)
+		end
+	end,
+	Spawn = function(fx)
+		local puppet = find(fx.id)
+		if puppet and puppet.fall then
+			puppet.fall = nil
+			Ragdoll.show(puppet.model)
+		end
+	end,
+}
+
+-- Every frame -------------------------------------------------------------------------------------
+local function senseGround(puppet: Puppet): (boolean, Vector3, number)
+	local down = puppet.humanoid.HipHeight + puppet.root.Size.Y / 2
+	local hit = workspace:Raycast(puppet.root.Position, Vector3.new(0, -down - 14, 0), rays)
+	if not hit then
+		return false, Vector3.zero, 100
+	end
+	return hit.Distance < down + 0.9, hit.Instance.AssemblyLinearVelocity, hit.Distance
+end
+
+local function updateMotion(puppet: Puppet, dt: number): number
+	local motion, root = puppet.motion, puppet.root
+	local velocity = root.AssemblyLinearVelocity
+	local grounded, floor, drop = senseGround(puppet)
+	if puppet.own then
+		grounded = MovementController.state().grounded
+	elseif grounded and velocity.Y > 12 then
+		grounded = false -- on the way up, though still close to the ground
+	end
+	local over = if grounded then velocity - floor else velocity
+	local wanted = root.CFrame:VectorToObjectSpace(Vector3.new(over.X, 0, over.Z))
+	motion.velocity = motion.velocity:Lerp(wanted, 1 - math.exp(-16 * dt))
+	motion.speed = motion.velocity.Magnitude
+	motion.time += dt
+	motion.rise = velocity.Y
+	motion.phase = (motion.phase + Poses.cadence(motion.speed) * dt) % (2 * math.pi)
+	local walk, sprint = GameConfig.Movement.Walk, GameConfig.Movement.Sprint
+	motion.run = approach(motion.run, math.clamp((motion.speed - walk * 1.06) / (sprint * 0.94 - walk * 1.06), 0, 1), 9, dt)
+	motion.air = approach(motion.air, if grounded then 0 else 1, if grounded then 22 else 13, dt)
+
+	-- knees give in after a fall and spring back
+	if grounded and not puppet.grounded then
+		puppet.squashSpeed += math.clamp((puppet.fastest - 12) * 0.16, 0, 11)
+		puppet.fastest = 0
+	elseif not grounded then
+		puppet.fastest = math.max(puppet.fastest, -velocity.Y)
+	end
+	puppet.grounded = grounded
+	-- Springs in small steps: far fighters are updated rarely, and a big step would make them explode
+	local steps = math.clamp(math.ceil(dt * 90), 1, 8)
+	local h = math.min(dt, 0.1) / steps
+	for _ = 1, steps do
+		puppet.squashSpeed += (-210 * motion.squash - 21 * puppet.squashSpeed) * h
+		motion.squash = math.clamp(motion.squash + puppet.squashSpeed * h, -0.15, 1)
+		puppet.flinchPitchSpeed += (-260 * puppet.flinchPitch - 17 * puppet.flinchPitchSpeed) * h
+		puppet.flinchPitch = math.clamp(puppet.flinchPitch + puppet.flinchPitchSpeed * h, -0.8, 0.8)
+		puppet.flinchRollSpeed += (-260 * puppet.flinchRoll - 17 * puppet.flinchRollSpeed) * h
+		puppet.flinchRoll = math.clamp(puppet.flinchRoll + puppet.flinchRollSpeed * h, -0.8, 0.8)
+	end
+
+	-- where it looks
+	local bodyYaw = Swing.yawOf(root.CFrame.LookVector)
+	if puppet.own then
+		local yaw, pitch = CameraController.aim()
+		puppet.yaw, motion.aimPitch = yaw, pitch
+	else
+		local told = puppet.model:GetAttribute("AimYaw")
+		local target = if typeof(told) == "number" then told else bodyYaw
+		puppet.yaw = wrap(puppet.yaw + wrap(target - puppet.yaw) * (1 - math.exp(-15 * dt)))
+		motion.aimPitch = approach(motion.aimPitch, if puppet.strike then puppet.strike.pitch else 0, 8, dt)
+	end
+	local off = wrap(puppet.yaw - bodyYaw)
+	-- running away from what it looks at: a head cannot turn that far, so it gives up gradually
+	motion.aimYaw = off * (1 - Swing.ease((math.abs(off) - 1.7) / 0.9))
+	return drop
+end
+
+-- Rotation from aim space to the space of the root part
+local function aimFrame(puppet: Puppet, yaw: number, pitch: number): CFrame
+	return puppet.root.CFrame.Rotation:Inverse() * CFrame.fromOrientation(pitch * Swing.PITCH_SHARE, yaw, 0)
+end
+
+local function compose(puppet: Puppet, dt: number, drop: number)
+	local body, motion, weapon = puppet.body, puppet.motion, puppet.weapon
+	local clock, serverNow = os.clock(), workspace:GetServerTimeNow()
+	local state = puppet.model:GetAttribute("State")
+
+	local fall = puppet.fall
+	if fall then
+		local dir = puppet.root.CFrame:VectorToObjectSpace(fall.dir)
+		dir = Vector3.new(dir.X, 0, dir.Z)
+		if fall.over then
+			Poses.launched(puppet.root.CFrame:VectorToObjectSpace(puppet.root.AssemblyLinearVelocity), 1, motion.time, body)
+		else
+			Poses.fallen(dir, (clock - fall.at) / 0.6, math.min(drop, 6) - 0.8, body)
+		end
+		return
+	end
+
+	-- weights
+	local strike, hold = puppet.strike, puppet.hold
+	local stunned = state == "Stunned"
+	if stunned and (strike or hold) and clock - puppet.hitAt < 0.5 then
+		stop(puppet, 0.08)
+		strike, hold = nil, nil
+	end
+	local blocking = if puppet.own then guarding and not stunned else state == "Blocking"
+	puppet.guard = approach(puppet.guard, if blocking and not strike and not hold then 1 else 0, if blocking then 30 else 16, dt)
+
+	local thrown = puppet.thrown
+	if puppet.own then
+		thrown = MovementController.state().launched and not puppet.grounded and clock - puppet.hitAt < 4
+	elseif thrown then
+		thrown = not puppet.grounded
+	else
+		-- a launch pad throws people too, but only a hit makes them tumble
+		thrown = not puppet.grounded and clock - puppet.hitAt < 0.6 and puppet.root.AssemblyLinearVelocity.Magnitude > 20
+	end
+	puppet.thrown = thrown
+	puppet.flying = approach(puppet.flying, if thrown then 1 else 0, if thrown then 20 else 11, dt)
+	puppet.stun = approach(puppet.stun, if stunned and not thrown then 1 else 0, if stunned then 16 else 9, dt)
+
+	-- from calm to urgent
+	Poses.stand(weapon, motion, body)
+	local inspect = puppet.inspectAt
+	if inspect then
+		local t = clock - inspect
+		if t > Poses.INSPECT_TIME or motion.speed > 20 or blocking or stunned or strike or hold then
+			puppet.inspectAt = nil
+			freeze(puppet, 0.2)
+		else
+			local weight = Poses.inspect(weapon, t, layer)
+			Skeleton.mix(body, layer, weight, weight * (1 - math.clamp(motion.speed / 6, 0, 1)))
+		end
+	elseif puppet.winner and not strike and motion.speed < 6 then
+		Poses.victory(weapon, motion.time, layer)
+		Skeleton.mix(body, layer, 1 - motion.speed / 6)
+	end
+	if puppet.guard > 0 then
+		Poses.block(weapon, motion, layer)
+		Skeleton.mix(body, layer, puppet.guard, puppet.guard * (1 - math.clamp(motion.speed / 5, 0, 1)) * (1 - motion.air))
+	end
+	local dashAge = clock - puppet.dashAt
+	if dashAge < puppet.dashTime + 0.14 then
+		local way = puppet.root.CFrame:VectorToObjectSpace(puppet.dashWay)
+		local weight = if dashAge < puppet.dashTime then Swing.ease(dashAge / 0.05) else 1 - Swing.ease((dashAge - puppet.dashTime) / 0.14)
+		Poses.dash(weapon, Vector3.new(way.X, 0, way.Z), dashAge / puppet.dashTime, layer)
+		Skeleton.mix(body, layer, weight)
+	end
+	if puppet.stun > 0 then
+		Poses.stun(weapon, motion.time, layer)
+		Skeleton.mix(body, layer, puppet.stun, puppet.stun * (1 - motion.air))
+	end
+	if puppet.flying > 0 then
+		local velocity = puppet.root.CFrame:VectorToObjectSpace(puppet.root.AssemblyLinearVelocity)
+		Poses.launched(velocity, math.clamp((velocity.Magnitude - 40) / 50, 0, 1), motion.time, layer)
+		Skeleton.mix(body, layer, puppet.flying)
+	end
+
+	if hold then
+		local held = serverNow - hold.t0
+		if held > GameConfig.Fighter.ChargeMax + 0.6 or state == "Blocking" or state == "Dead" then
+			stop(puppet, 0.15) -- the message that ends it must have been lost
+		else
+			if puppet.own and math.abs(wrap(ownAngle - hold.attack.angle)) > 0.35 then
+				freeze(puppet, 0.14)
+				hold.attack = Poses.newAttack(weapon, "Charged", hold.attack.def, ownAngle, 1)
+			end
+			Poses.hold(hold.attack, held, motion.time, aimFrame(puppet, puppet.yaw, motion.aimPitch), motion.speed, layer)
+			Skeleton.mix(body, layer, 1, 1 - math.clamp((motion.speed - 4) / 6, 0, 1))
+		end
+	elseif strike then
+		local t = math.max(serverNow - strike.t0, 0)
+		if t >= strike.length then
+			puppet.strike = nil
+		else
+			local pitch = if puppet.own then motion.aimPitch else strike.pitch
+			local weight, legs = Poses.attack(strike.attack, t, motion.time, aimFrame(puppet, puppet.yaw, pitch), motion.speed, layer)
+			Skeleton.mix(body, layer, weight, legs * (1 - 0.7 * motion.air))
+		end
+	end
+
+	if puppet.frozenLeft > 0 then
+		puppet.frozenLeft -= dt
+		if puppet.frozenLeft > 0 then
+			Skeleton.mix(body, puppet.frozen, Swing.ease(puppet.frozenLeft / puppet.frozenTime))
+		end
+	end
+
+	body.waistPitch += puppet.flinchPitch * 0.7
+	body.rootPitch += puppet.flinchPitch * 0.4
+	body.waistRoll += puppet.flinchRoll * 0.7
+	body.rootRoll += puppet.flinchRoll * 0.4
+	body.neckPitch -= puppet.flinchPitch * 0.5
+end
+
+-- How many frames a fighter may skip, given how well it can be seen
+local function interval(puppet: Puppet, camera: Camera?): number
+	if puppet.own or not camera then
+		return 1
+	end
+	local away = puppet.root.Position - camera.CFrame.Position
+	local distance = away.Magnitude
+	if distance > 25 and away:Dot(camera.CFrame.LookVector) < 0 then
+		return 5 -- behind the camera
+	end
+	local animator = puppet.throttle
+	if animator then
+		local ok, throttled = pcall(function()
+			return (animator :: any).EvaluationThrottled
+		end)
+		if ok and throttled and distance > 60 then
+			return 4
+		end
+	end
+	return if distance < 80 then 1 elseif distance < 150 then 2 else 3
+end
+
+local function update(dt: number)
+	frame += 1
+	local camera = workspace.CurrentCamera
+	for model, puppet in puppets do
+		puppet.waited += dt
+		if not model.Parent or not puppet.root.Parent or (frame + puppet.order) % interval(puppet, camera) ~= 0 then
+			continue
+		end
+		local passed = puppet.waited
+		puppet.waited = 0
+		local now = os.clock()
+		if now >= puppet.readAt then
+			puppet.readAt = now + 2 + puppet.order * 0.07
+			puppet.rig = Rig.read(model)
+			puppet.weapon = (model:GetAttribute("Weapon") :: string?) or puppet.weapon
+		end
+		local rig = puppet.rig
+		if rig then
+			local drop = updateMotion(puppet, passed)
+			compose(puppet, passed, drop)
+			Skeleton.solve(rig.spec, puppet.body, Poses.style(puppet.weapon).dual, rig.transforms)
+			Rig.apply(rig)
+		else
+			puppet.readAt = math.min(puppet.readAt, now + 0.1) -- still loading
+		end
+	end
+end
+
+-- Fighters come and go ----------------------------------------------------------------------------
+-- Nothing else may move the joints: neither the default script of the own character nor tracks that other clients replicate
+local function silence(puppet: Puppet)
+	local model, maid = puppet.model, puppet.maid
+	local function check(item: Instance)
+		if item.Name == "Animate" and item:IsA("LocalScript") then
+			item.Enabled = false
+		elseif item:IsA("Animator") then
+			puppet.throttle = item
+			for _, track in item:GetPlayingAnimationTracks() do
+				track:Stop(0)
+			end
+			maid:give(item.AnimationPlayed:Connect(function(track)
+				track:Stop(0)
+			end))
+		end
+	end
+	for _, item in model:GetDescendants() do
+		check(item)
+	end
+	maid:give(model.DescendantAdded:Connect(function(item)
+		check(item)
+		if item:IsA("JointInstance") or item:IsA("Constraint") then
+			puppet.readAt = math.min(puppet.readAt, os.clock() + 0.05) -- a weapon was put in its hands
+		end
+	end))
+end
+
+local function remove(model: Model)
+	local puppet = puppets[model]
+	if puppet then
+		puppets[model] = nil
+		puppet.maid:clean()
+	end
+end
+
+local function add(model: Instance)
+	if not model:IsA("Model") or puppets[model] then
+		return
+	end
+	local id = model:GetAttribute("FighterId")
+	local humanoid = model:WaitForChild("Humanoid", 10)
+	local root = model:WaitForChild("HumanoidRootPart", 10)
+	if id == nil and model.Parent then
+		-- the model can arrive a moment before its attributes
+		local from = os.clock()
+		while model.Parent and id == nil and os.clock() - from < 10 do
+			task.wait(0.1)
+			id = model:GetAttribute("FighterId")
+		end
+	end
+	if typeof(id) ~= "number" or not humanoid or not root or not model.Parent or puppets[model] then
+		return
+	end
+	local weapon = model:GetAttribute("Weapon")
+	local puppet: Puppet = {
+		id = id,
+		model = model,
+		root = root :: BasePart,
+		humanoid = humanoid :: Humanoid,
+		maid = Maid.new(),
+		rig = nil,
+		readAt = 0,
+		weapon = if typeof(weapon) == "string" then weapon else "Greatsword",
+		own = id == player.UserId,
+		order = math.abs(id) % 7,
+		waited = 0,
+		throttle = nil,
+		motion = Poses.motion(),
+		body = Skeleton.body(),
+		frozen = Skeleton.body(),
+		frozenLeft = 0,
+		frozenTime = 1,
+		strike = nil,
+		hold = nil,
+		predicted = {},
+		guard = 0,
+		stun = 0,
+		flying = 0,
+		dashAt = -1e9,
+		dashTime = GameConfig.Movement.DashTime,
+		dashWay = Vector3.zAxis,
+		hitAt = -1e9,
+		thrown = false,
+		flinchPitch = 0,
+		flinchPitchSpeed = 0,
+		flinchRoll = 0,
+		flinchRollSpeed = 0,
+		squashSpeed = 0,
+		fastest = 0,
+		grounded = true,
+		yaw = Swing.yawOf((root :: BasePart).CFrame.LookVector),
+		hitDir = Vector3.zAxis,
+		fall = nil,
+		inspectAt = nil,
+		winner = false,
+	}
+	puppets[model] = puppet
+	Poses.stand(puppet.weapon, puppet.motion, puppet.body)
+	silence(puppet)
+	puppet.maid:give(model:GetAttributeChangedSignal("Weapon"):Connect(function()
+		puppet.readAt = 0
+	end))
+	-- An eliminated character may stay for a while; its joints must stay together until the ragdoll takes over
+	puppet.humanoid.BreakJointsOnDeath = false
+end
+
+local function crown(phase: string?)
+	local first = (State.get("Scoreboard") or {})[1]
+	local id = if (phase == "Ending" or phase == "Results") and first then first.id else nil
+	for _, puppet in puppets do
+		puppet.winner = id ~= nil and puppet.id == id
+	end
+end
+
+function AnimationController.init()
+	State.CombatFx:Connect(function(fx: any)
+		local handler = HANDLERS[fx.k]
+		if handler then
+			handler(fx)
+		end
+	end)
+	State.on("Match", function(match: any)
+		crown(match and match.phase)
+	end)
+	Intents.Aiming:Connect(function(angle: number)
+		ownAngle = angle
+	end)
+	Intents.Block:Connect(function(down: boolean)
+		guarding = down
+	end)
+	Intents.Inspect:Connect(function()
+		local puppet = find(player.UserId)
+		if puppet and not puppet.strike and not puppet.hold and not puppet.fall then
+			freeze(puppet, 0.15)
+			puppet.inspectAt = os.clock()
+		end
+	end)
+	MovementController.Dashed:Connect(function(way: Vector3, seconds: number)
+		local puppet = find(player.UserId)
+		if puppet then
+			puppet.dashAt, puppet.dashTime, puppet.dashWay = os.clock(), seconds, way
+		end
+	end)
+end
+
+function AnimationController.start()
+	task.spawn(function()
+		local folder = workspace:WaitForChild("Fighters")
+		rays.FilterDescendantsInstances = { folder }
+		folder.ChildAdded:Connect(add)
+		folder.ChildRemoved:Connect(function(model)
+			remove(model :: Model)
+		end)
+		for _, model in folder:GetChildren() do
+			task.spawn(add, model)
+		end
+	end)
+	-- After the Animator and before physics: the last word on every joint
+	RunService.PreSimulation:Connect(update)
+end
 
 return AnimationController
