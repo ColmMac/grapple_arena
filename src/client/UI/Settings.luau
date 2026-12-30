@@ -15,7 +15,6 @@ local Format = require(script.Parent.Format)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
-local Root = require(script.Parent.Root)
 local Router = require(script.Parent.Router)
 local Theme = require(script.Parent.Theme)
 
@@ -163,83 +162,44 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 	},
 }
 
--- Hides the menus, lets the buttons be dragged, and shows a bar with Reset and Done
+-- Hides the menus while TouchController lets the buttons be dragged. It shows the bar with Reset and Done, and says through the
+-- state key EditingTouch when the player has finished.
 local editing = false
 function Settings.editTouch()
 	if editing then
 		return
 	end
+	TouchController.editLayout(true)
+	if State.get("EditingTouch") ~= true then
+		return
+	end
 	editing = true
 	Router.hold(true)
-	local layer = Root.layer("TouchLayout", Theme.Order.Curtain)
 	local maid = Maid.new()
-	maid:give(layer.Parent)
 	local function finish()
 		if not editing then
 			return
 		end
 		editing = false
 		maid:clean()
-		Root.forget(layer)
-		TouchController.editLayout(false)
-		-- the layout was written by TouchController; make sure it reaches the server
+		if State.get("EditingTouch") then
+			TouchController.editLayout(false)
+		end
+		-- so that a profile already on its way does not bring back the old places
 		Settings.change("TouchLayout", State.setting("TouchLayout"))
 		Router.hold(false)
 	end
-	local bar: Frame? = nil
-	local function draw()
-		if bar then
-			bar:Destroy()
+	maid:give(State.on("EditingTouch", function(on)
+		if not on then
+			finish()
 		end
-		local canvas = Root.canvas()
-		local compact = canvas.compact
-		local height = if compact then math.max(canvas.target, 44) else 64
-		local new = Kit.panel(layer, {
-			Name = "EditBar",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, math.max(canvas.barHeight, 10) + 4),
-			Size = UDim2.fromOffset(if compact then 430 else 640, height + 16),
-		})
-		bar = new
-		Kit.pad(new, 14, 8)
-		Kit.text(
-			new,
-			"Drag the buttons to where you want them",
-			if compact then 14 else 20,
-			{ Size = UDim2.new(1, if compact then -196 else -290, 1, 0), TextWrapped = true }
-		)
-		local width = if compact then 90 else 134
-		Kit.button(new, {
-			text = "RESET",
-			style = "Secondary",
-			textSize = if compact then 17 else 22,
-			onActivate = function()
-				Settings.change("TouchLayout", {})
-			end,
-			props = {
-				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -width - 8, 0.5, 0),
-				Size = UDim2.fromOffset(width, height),
-			},
-		})
-		Kit.button(new, {
-			text = "DONE",
-			style = "Primary",
-			textSize = if compact then 17 else 22,
-			sound = "UIConfirm",
-			onActivate = finish,
-			props = { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(width, height) },
-		})
-	end
-	draw()
-	maid:give(Root.Changed:Connect(draw))
+	end))
 	-- the match may move on while the buttons are being placed
 	maid:give(Router.Changed:Connect(function()
 		if not Router.isHeld() then
 			finish()
 		end
 	end))
-	TouchController.editLayout(true)
 end
 
 function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?

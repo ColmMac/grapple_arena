@@ -45,24 +45,4 @@ function Flow.countdown(left: number): string
 	return tostring(math.max(whole, 1))
 end
 
-local MULTI = { [2] = "DOUBLE", [3] = "TRIPLE", [4] = "QUADRUPLE" }
--- Words for several eliminations in quick succession, nil for one
-function Flow.multi(count: number): string?
-	return if count >= 5 then "RAMPAGE" else MULTI[count]
-end
-
--- Words for eliminations in a row without falling; only at the steps, so that they stay special
-function Flow.streak(count: number): string?
-	if count == 3 then
-		return "ON A ROLL"
-	elseif count == 5 then
-		return "UNSTOPPABLE"
-	elseif count == 8 then
-		return "RULING THE CROWN"
-	elseif count > 8 and count % 4 == 0 then
-		return "LEGENDARY"
-	end
-	return nil
-end
-
 return Flow

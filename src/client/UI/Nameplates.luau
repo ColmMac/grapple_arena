@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local Format = require(script.Parent.Format)
+local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Own = require(script.Parent.Own)
 local Root = require(script.Parent.Root)
@@ -69,11 +70,20 @@ local function add(model: Model)
 	}, nil) :: BillboardGui
 	maid:give(gui)
 	local isBot = (model:GetAttribute("FighterId") or 0) < 0
-	local name = Kit.text(gui, "", 17 * k, {
+	local line = Kit.frame(gui, { Name = "Line", Position = UDim2.fromScale(0, 0.36), Size = UDim2.fromScale(1, 0.36) })
+	Kit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 4 * k),
+	}, line)
+	local badge: Frame? = nil
+	local name = Kit.text(line, "", 17 * k, {
 		FontFace = Font.Strong,
-		Position = UDim2.fromScale(0, 0.36),
-		Size = UDim2.fromScale(1, 0.36),
-		TextXAlignment = Enum.TextXAlignment.Center,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 2,
 		TextColor3 = if isBot then Color.Muted else Color.Cream,
 	})
 	local title = Kit.heading(gui, "", 14 * k, {
@@ -103,6 +113,9 @@ local function add(model: Model)
 			gui.Enabled = transparency < 0.97
 			name.TextTransparency = transparency
 			title.TextTransparency = transparency
+			if badge then
+				badge.Visible = transparency < 0.5 -- too small to be read from there anyway
+			end
 			for _, stroke in strokes do
 				stroke.Transparency = 0.2 + 0.8 * transparency
 			end
@@ -121,6 +134,21 @@ local function add(model: Model)
 		local item = if typeof(id) == "string" and id ~= "" then ProgressionConfig.Cosmetics[id] else nil
 		title.Text = if item then item.name else ""
 	end
+	local function showBadge()
+		if badge then
+			badge:Destroy()
+			badge = nil
+		end
+		local id = model:GetAttribute("Badge")
+		local item = if typeof(id) == "string" then ProgressionConfig.Cosmetics[id] else nil
+		if item and item.style then
+			badge = Icons.make(line, item.style, 15 * k, if item.colors then item.colors[1] else Color.Gold, {
+				Name = "Badge",
+				LayoutOrder = 1,
+				Visible = plate.shown < 0.5,
+			})
+		end
+	end
 	local function showHealth()
 		local share = humanoid.Health / math.max(humanoid.MaxHealth, 1)
 		bar.set(share)
@@ -128,9 +156,11 @@ local function add(model: Model)
 	end
 	showName()
 	showTitle()
+	showBadge()
 	showHealth()
 	maid:give(model:GetAttributeChangedSignal("DisplayName"):Connect(showName))
 	maid:give(model:GetAttributeChangedSignal("Title"):Connect(showTitle))
+	maid:give(model:GetAttributeChangedSignal("Badge"):Connect(showBadge))
 	maid:give(humanoid.HealthChanged:Connect(showHealth))
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end

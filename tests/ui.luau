@@ -3,6 +3,7 @@
 	First the plain maths (layout zones, formatting, table rows, which screen is on top), then the real interface: it is started
 	against a stand-in for Roblox (ui_engine.luau) and taken through a whole match on every screen size. Exit code 1 on failure.
 ]]
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 local Board = require("../src/client/UI/Board")
 local Flow = require("../src/client/UI/Flow")
@@ -70,6 +71,29 @@ for _, size in SIZES do
 		end
 	end
 end
+do -- the corners kept free for thumbs are as large as the real buttons (skipped while that module is missing)
+	if fs.isFile("src/client/Controllers/Animation/TouchLayout.luau") then
+		local Touch = (require :: any)("../src/client/Controllers/Animation/TouchLayout")
+		for _, size in SIZES do
+			for _, wish in { 0.7, 1, 1.4 } do
+				local canvas = Layout.canvas(size[1], size[2], true, 0, 0)
+				local zones, s = Layout.touchZones(canvas, wish), canvas.scale
+				local real = Touch.compute(size[1], size[2], wish)
+				local spots = table.clone(real.buttons)
+				spots.Stick = real.stick
+				for name, spot in spots do
+					local zone = if name == "Stick" then zones.stick else zones.buttons
+					check(
+						spot.x - spot.size / 2 >= zone.x * s - 1
+							and spot.x + spot.size / 2 <= (zone.x + zone.w) * s + 1
+							and spot.y - spot.size / 2 >= zone.y * s - 1,
+						`{size[1]}x{size[2]} at {wish}: the touch control {name} is outside its corner`
+					)
+				end
+			end
+		end
+	end
+end
 check(Layout.canvas(0, 0, false, 0, 0).scale > 0, "a window without size does not divide by zero")
 do
 	local count, width = Layout.columns(500, 150, 10)
@@ -102,6 +126,9 @@ for _, case in
 		{ Format.cooldown(0), "" },
 		{ Format.cooldown(0.44), "0.4" },
 		{ Format.cooldown(6.1), "7" },
+		{ Format.place(0), "–" },
+		{ Format.place(3), "3" },
+		{ Format.ordinal(0), "–" },
 		{ Format.ordinal(1), "1st" },
 		{ Format.ordinal(2), "2nd" },
 		{ Format.ordinal(3), "3rd" },
@@ -151,8 +178,9 @@ do
 	equal(picture(Board.top(rows, 5, 4)), "1:2 2:6 3:3 3:4 6:5*", "me in last place")
 	equal(picture(Board.top(rows, 99, 4)), "1:2 2:6 3:3 3:4", "me not taking part")
 	equal(picture(Board.top({}, 1, 4)), "", "nobody there yet")
-	equal(picture(Board.top({ row(1, 0) }, 1, 4)), "1:1*", "alone")
-	equal(picture(Board.places({ row(1, 0), row(2, 0), row(3, 0) }, 3)), "1:1 1:2 1:3*", "everybody level at the start")
+	equal(picture(Board.top({ row(1, 0) }, 1, 4)), "0:1*", "alone, nothing scored")
+	equal(picture(Board.top({ row(1, 10) }, 1, 4)), "1:1*", "alone in the lead")
+	equal(picture(Board.places({ row(1, 0), row(2, 0), row(3, 0) }, 3)), "0:1 0:2 0:3*", "nobody has a place before somebody scores")
 	equal(rows[1].id, 1, "the given table keeps its order")
 	local mine = Board.find(rows, 4)
 	check(mine ~= nil and mine.place == 3, "finding my place in a tie")
@@ -183,12 +211,6 @@ equal(Flow.countdown(3.7), "GET READY", "countdown 4")
 equal(Flow.countdown(3), "3", "countdown 3")
 equal(Flow.countdown(0.2), "1", "countdown 1")
 equal(Flow.countdown(-1), "1", "countdown never shows 0")
-equal(Flow.multi(1), nil, "one elimination is not special")
-equal(Flow.multi(2), "DOUBLE", "two")
-equal(Flow.multi(9), "RAMPAGE", "many")
-equal(Flow.streak(2), nil, "no streak yet")
-equal(Flow.streak(4), nil, "between the steps")
-equal(Flow.streak(5), "UNSTOPPABLE", "streak")
 
 -- Mastery ------------------------------------------------------------------------------------------------
 do
@@ -360,6 +382,24 @@ local function playThrough(size, touch)
 
 	match("WeaponSelect", 18, true, round)
 	equal(Router.top(), "WeaponSelect", `{where}: the weapon choice`)
+	local cards = find("Cards")
+	if cards then -- side by side: everything must line up
+		local heading = E.rect(find("WeaponSelect"):FindFirstChild("Title", true))
+		local first, last = E.rect(cards.Greatsword), E.rect(cards.BattleAxe)
+		local clock = E.rect(find("WeaponSelect"):FindFirstChild("Clock", true))
+		check(math.abs(heading.x - first.x) <= 1, `{where}: the title starts at {heading.x}, the first card at {first.x}`)
+		check(
+			math.abs(clock.x + clock.w - last.x - last.w) <= 1,
+			`{where}: the clock ends at {clock.x + clock.w}, the last card at {last.x + last.w}`
+		)
+		local wanted = nil
+		for _, id in { "Greatsword", "DualDaggers", "Spear", "BattleAxe" } do
+			local special = E.rect(cards[id]:FindFirstChild("Special", true))
+			local top = special.y - E.rect(cards[id]).y
+			wanted = wanted or top
+			check(math.abs(top - wanted) <= 1, `{where}: the special of {id} starts at {top}, not {wanted}`)
+		end
+	end
 	inspect(`{where} weapon choice`, touch)
 	table.clear(E.sent)
 	E.press(find("DualDaggers"))
@@ -423,7 +463,9 @@ local function playThrough(size, touch)
 
 	-- the parts of the display as they really are
 	local parts = {}
-	for _, name in { "Top", "Board", "Health", "Dials", "MenuButton" } do
+	check(touch or find("Dials") ~= nil, `{where}: Dials is not shown`)
+	check(not touch or find("Dials") == nil, `{where}: the touch buttons show the cooldowns already`)
+	for _, name in if touch then { "Top", "Board", "Health", "MenuButton" } else { "Top", "Board", "Health", "Dials", "MenuButton" } do
 		local object = gui:FindFirstChild("Hud", true):FindFirstChild("Hud", true)
 		object = (object or gui):FindFirstChild(name, true)
 		check(object ~= nil and E.shown(object), `{where}: {name} is not shown`)
@@ -562,6 +604,47 @@ do -- buying takes two presses and asks the server
 	check(#worn == 1 and worn[1][1] == "TrailDawn" and worn[1][2] == true, "putting on what I own")
 	Router.back()
 end
+do -- the menu says so when nothing is saved, and the challenges fill their panel
+	match("Waiting", nil, false, 80)
+	local profile = Samples.profile()
+	E.receive("Profile", profile)
+	E.run(0.3)
+	check(not E.shown(find("NotSaved")), "nothing is said while saving works")
+	profile.saving = false
+	for amount = 3, 0, -1 do
+		profile.challenges = table.move(profile.challenges, 1, amount, 1, {})
+		E.receive("Profile", profile)
+		E.run(0.3)
+		local panel, bottom = E.rect(find("Challenges")), 0
+		for _, child in find("Challenges"):GetDescendants() do
+			if child.Name == "Challenge" then
+				local at = E.rect(child)
+				bottom = math.max(bottom, at.y + at.h)
+			end
+		end
+		local spare = panel.y + panel.h - bottom
+		check(amount == 0 or (spare > 10 and spare < 34), `{amount} challenges leave {spare} pixels below them`)
+	end
+	check(E.shown(find("NotSaved")), "it is said when nothing is saved")
+	E.receive("Profile", Samples.profile())
+end
+do -- a badge and a title over a head
+	local fighter = E.addFighter(150, "Kestrel", V3.new(4, 3, -8), { Weapon = "Spear", Title = "TitleDuelist" }, 90)
+	match("Active", 200, true, 81)
+	E.addFighter(1, "Rowan", V3.new(0, 3, 0), { Weapon = "Spear" }, 100)
+	E.run(0.6)
+	check(find("Nameplate") ~= nil and find("Nameplate"):FindFirstChild("Badge", true) == nil, "no badge, none shown")
+	fighter:SetAttribute("Badge", "BadgeCrown")
+	E.run(0.3)
+	check(find("Nameplate"):FindFirstChild("Badge", true) ~= nil, "a badge appears beside the name")
+	fighter:SetAttribute("Badge", "NoSuchThing")
+	E.run(0.3)
+	check(find("Nameplate"):FindFirstChild("Badge", true) == nil, "an unknown badge is left out")
+	for _, model in E.service("Workspace").Fighters:GetChildren() do
+		model:Destroy()
+	end
+	match("Intermission", 20, false, 82)
+end
 do -- sliders: with the mouse, and step by step with a gamepad
 	local Input = E.roblox.Enum.UserInputType
 	local mouse = E.service("UserInputService")
@@ -595,27 +678,32 @@ end
 do -- moving the touch buttons about hides the menus; the match has the last word
 	local editing = {}
 	local TouchController = E.require(E.client.Controllers.TouchController)
+	local real = TouchController.editLayout
 	TouchController.editLayout = function(on)
 		table.insert(editing, on)
+		State.set("EditingTouch", on) -- as the real one does
 	end
 	local Settings = E.require(E.client.UI.Settings)
 	Router.push("Settings")
 	Settings.editTouch()
 	E.run(0.3)
-	check(find("Settings") == nil and find("EditBar") ~= nil, "editing hides the settings")
+	check(find("Settings") == nil, "editing hides the settings")
 	equal(State.get("MenuOpen"), false, "the touch buttons are live while they are moved")
-	E.press(find("DONE"))
-	check(find("EditBar") == nil and find("Settings") ~= nil, "DONE returns to the settings")
+	TouchController.editLayout(false)
+	E.run(0.3)
+	check(find("Settings") ~= nil, "Done returns to the settings")
+	equal(State.get("MenuOpen"), true, "with the mouse free again")
 	Settings.editTouch()
 	E.run(0.3)
 	match("WeaponSelect", 20, true, 91)
-	check(find("EditBar") == nil, "the weapon choice ends the editing")
+	equal(State.get("EditingTouch"), false, "the weapon choice ends the editing")
 	equal(Router.top(), "WeaponSelect", "and is on top")
 	equal(
 		table.concat({ tostring(editing[1]), tostring(editing[2]), tostring(editing[3]), tostring(editing[4]), tostring(editing[5]) }, " "),
 		"true false true false nil",
 		"the buttons are told"
 	)
+	TouchController.editLayout = real
 	match("Intermission", 20, false, 92)
 end
 do -- icons in a list must not stick out of it

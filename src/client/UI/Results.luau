@@ -118,7 +118,7 @@ function Results.table(parent: Instance, compact: boolean, props: { [string]: an
 			entry.line.Visible = true
 			entry.line.BackgroundTransparency = if item.mine then 0.15 else 0.55
 			entry.edge.Enabled = item.mine
-			entry.place.Text = tostring(item.place)
+			entry.place.Text = Format.place(item.place)
 			entry.place.TextColor3 = if item.place == 1 then Color.Gold else Color.Muted
 			entry.name.Text = item.row.name
 			entry.name.TextColor3 = if item.mine then Color.Gold elseif item.row.isBot then Color.Muted else Color.Cream

@@ -658,9 +658,21 @@ function Kit.ring(parent: Instance?, size: number, thick: number, color: Color3,
 		table.insert(strokes, stroke)
 		table.insert(turns, Kit.new("UIGradient", { Transparency = RING }, stroke))
 	end
+	-- two halves show a seam where they meet, so a full ring is a third circle
+	local whole = Kit.frame(root, {
+		Name = "Whole",
+		Visible = false,
+		Position = UDim2.fromOffset(thick, thick),
+		Size = UDim2.new(1, -2 * thick, 1, -2 * thick),
+	})
+	Kit.round(whole)
+	table.insert(strokes, Kit.stroke(whole, color, thick))
+	local right, left = root:FindFirstChild("Right") :: Frame, root:FindFirstChild("Left") :: Frame
 	return {
 		root = root,
 		setShare = function(share: number)
+			whole.Visible = share >= 1
+			right.Visible, left.Visible = share < 1, share < 1
 			local angle = math.clamp(share, 0, 1) * 360
 			turns[1].Rotation = math.min(angle, 180)
 			turns[2].Rotation = math.max(angle, 180)

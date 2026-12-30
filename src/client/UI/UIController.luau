@@ -160,7 +160,8 @@ function UIController.start()
 		local code = input.KeyCode
 		if code == Enum.KeyCode.ButtonB and Router.pageCount() > 0 then
 			Kit.sound("UIBack")
-			Router.back()
+			-- a moment later: B is also dash, and InputController must still see the menu open when it hears this press
+			task.defer(Router.back)
 		elseif handled or UserInputService:GetFocusedTextBox() then
 			return
 		elseif code == Enum.KeyCode.M or code == Enum.KeyCode.ButtonSelect then

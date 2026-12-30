@@ -59,10 +59,12 @@ function Parts.page(frame: Frame, canvas: Layout.Canvas, title: string, note: st
 	local compact = canvas.compact
 	local margin = if compact then 14 else 48
 	local height = if compact then math.max(canvas.target, 44) else math.max(canvas.target, 56)
-	local left = math.max(margin, canvas.barLeft + 10)
+	-- on a phone beside Roblox's buttons, elsewhere below them and in line with the page
+	local left = if compact then math.max(margin, canvas.barLeft + 10) else margin
+	local headTop = if compact then 6 else math.max(canvas.barHeight + 2, 18)
 	local head = Kit.frame(frame, {
 		Name = "Header",
-		Position = UDim2.fromOffset(left, if compact then 6 else 18),
+		Position = UDim2.fromOffset(left, headTop),
 		Size = UDim2.new(1, -left - margin, 0, height),
 	})
 	local back = Kit.button(head, {
@@ -91,7 +93,7 @@ function Parts.page(frame: Frame, canvas: Layout.Canvas, title: string, note: st
 		{ Name = "Right", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.5, 0, 1, 0) }
 	)
 	Kit.list(right, "X", 12, { HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center })
-	local top = math.max(if compact then height + 14 else height + 34, canvas.barHeight + 4)
+	local top = math.max(headTop + height + (if compact then 8 else 16), canvas.barHeight + 4)
 	local body = Kit.frame(frame, {
 		Name = "Body",
 		Position = UDim2.fromOffset(margin, top),
@@ -134,8 +136,9 @@ function Parts.difficulty(parent: Instance, def: Types.WeaponDef, size: number, 
 	return Kit.set(row, props)
 end
 
--- Special ability: icon, name, waiting time, and what it does
-function Parts.special(parent: Instance, def: Types.WeaponDef, size: number, props: { [string]: any }?): Frame
+-- Special ability: icon, name, waiting time, and what it does.
+-- lines: room for this many lines of text, whatever the text needs, so that boxes side by side are equally high
+function Parts.special(parent: Instance, def: Types.WeaponDef, size: number, lines: number?, props: { [string]: any }?): Frame
 	local box = Kit.frame(parent, {
 		Name = "Special",
 		BackgroundColor3 = Color.Ink,
@@ -166,9 +169,10 @@ function Parts.special(parent: Instance, def: Types.WeaponDef, size: number, pro
 		TextColor3 = Color.Muted,
 	})
 	Kit.text(box, def.special.description, size, {
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, if lines then math.ceil(size * 1.12 * lines) else 0),
+		AutomaticSize = if lines then Enum.AutomaticSize.None else Enum.AutomaticSize.Y,
 		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		TextColor3 = Color.Cream,
 		LayoutOrder = 2,
 	})
@@ -255,7 +259,7 @@ function Parts.weaponInfo(
 		Parts.mastery(list, weapon, size, { LayoutOrder = 4 })
 	end
 	Parts.stats(list, def, size, if compact then 17 else 26, { LayoutOrder = 5 })
-	Parts.special(list, def, size, { LayoutOrder = 6 })
+	Parts.special(list, def, size, nil, { LayoutOrder = 6 })
 	if withMastery then
 		local level = Parts.masteryOf(weapon)
 		local rewards = Parts.masteryRewards(weapon)

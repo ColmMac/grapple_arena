@@ -82,7 +82,7 @@ local function wideCard(
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
 	Parts.stats(body, def, 15, 21, { Position = UDim2.fromOffset(0, 137) })
-	Parts.special(body, def, 14, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
+	Parts.special(body, def, 14, 3, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
 
 	return card,
 		function(on: boolean)
@@ -111,16 +111,21 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 
 	-- header: what to do, and how long there is for it
 	local margin = if compact then 12 else 48
-	local left = math.max(margin, canvas.barLeft + 10)
+	local gap = 18
+	local width = math.floor(math.min((canvas.width - 2 * margin - 3 * gap) / 4, 340))
+	local across = width * 4 + gap * 3
+	-- On a phone the title stands beside Roblox's buttons, elsewhere below them, in line with the first card
+	local left = if compact then math.max(margin, canvas.barLeft + 10) else (canvas.width - across) / 2
+	local titleTop = if compact then 10 else math.max(canvas.barHeight + 2, 22)
 	local title = Kit.heading(frame, "CHOOSE YOUR WEAPON", if compact then 24 else 40, {
 		Name = "Title",
-		Position = UDim2.fromOffset(left, if compact then 10 else 22),
+		Position = UDim2.fromOffset(left, titleTop),
 		Size = UDim2.new(1, -left - 150, 0, if compact then 34 else 50),
 	})
 	local clock = Kit.heading(frame, "", if compact then 30 else 48, {
 		Name = "Clock",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -margin, 0, if compact then 8 else 18),
+		Position = UDim2.new(1, if compact then -margin else -left, 0, titleTop - (if compact then 2 else 3)),
 		Size = UDim2.fromOffset(130, if compact then 38 else 56),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Color.Gold,
@@ -203,10 +208,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		end
 		showInfo(chosen :: string)
 	else
-		local gap = 18
-		local width = math.min((canvas.width - 2 * margin - 3 * gap) / 4, 340)
-		local across = width * 4 + gap * 3
-		local top = math.max(canvas.barHeight, 84) + 12
+		local top = math.max(titleTop + 50, 84)
 		local height = math.min(canvas.height - top - 106, 640)
 		top += (canvas.height - top - 106 - height) / 2
 		local row = Kit.frame(frame, {

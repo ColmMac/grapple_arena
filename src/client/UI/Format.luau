@@ -47,7 +47,15 @@ function Format.cooldown(seconds: number): string
 	return tostring(math.ceil(seconds))
 end
 
+-- 0 means there is no place yet
+function Format.place(place: number): string
+	return if place > 0 then tostring(place) else "–"
+end
+
 function Format.ordinal(place: number): string
+	if place <= 0 then
+		return "–"
+	end
 	local last, two = place % 10, place % 100
 	local ending = if two >= 11 and two <= 13
 		then "th"

@@ -104,52 +104,72 @@ local function build()
 
 	-- direction: the whole square turns, the arrow sits at its right side (angle 0 = right)
 	local turner = Kit.frame(centre, { Name = "Direction", Size = UDim2.fromScale(1, 1) })
-	local parts: { Frame } = {}
-	local arrow =
-		Icons.make(turner, "Play", size * 0.24, Color.Gold, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.5) })
-	for _, part in arrow:GetDescendants() do
-		if part:IsA("Frame") then
-			table.insert(parts, part)
+	local bright: { Frame } = {}
+	local dark: { Frame } = {}
+	local grown = 1.55 -- the dark copy; its middle, not its corner, must stay on the arrow's: see the shape in Icons
+	local side = size * 0.24
+	local function pointer(color: Color3, scale: number, into: { Frame }): Frame
+		local icon = Icons.make(turner, "Play", side * scale, color, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.86, side * 0.025 * (scale - 1), 0.5, 0),
+		})
+		for _, part in icon:GetDescendants() do
+			if part:IsA("Frame") then
+				table.insert(into, part)
+			end
 		end
+		return icon
 	end
-	local path = Kit.frame(turner, {
-		Name = "Path",
-		BackgroundColor3 = Color.Gold,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.45, 0.5),
-		Size = UDim2.new(0.62, 0, 0, if small then 2.5 else 3),
-	})
-	Kit.new("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.45, 0.6),
-			NumberSequenceKeypoint.new(0.46, 1),
-			NumberSequenceKeypoint.new(0.6, 1),
-			NumberSequenceKeypoint.new(0.61, 0.4),
-			NumberSequenceKeypoint.new(1, 0),
-		}),
-	}, path)
-	table.insert(parts, path)
+	local function line(color: Color3, thick: number, into: { Frame }): Frame
+		local path = Kit.frame(turner, {
+			Name = "Path",
+			BackgroundColor3 = color,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.45, 0.5),
+			Size = UDim2.new(0.62, 0, 0, thick),
+		})
+		Kit.new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.45, 0.6),
+				NumberSequenceKeypoint.new(0.46, 1),
+				NumberSequenceKeypoint.new(0.6, 1),
+				NumberSequenceKeypoint.new(0.61, 0.3),
+				NumberSequenceKeypoint.new(1, 0),
+			}),
+		}, path)
+		table.insert(into, path)
+		return path
+	end
+	local thick = if small then 3 else 4
+	line(Color.Ink, thick + 4, dark)
+	pointer(Color.Ink, grown, dark)
+	local path = line(Color.Gold, thick, bright)
+	local arrow = pointer(Color.Gold, 1, bright)
 	local dim: thread? = nil
-	local bright = -1
+	local now = -1
 	local function brightness(transparency: number, seconds: number)
-		if transparency ~= bright then
-			bright = transparency
-			for _, part in parts do
+		if transparency ~= now then
+			now = transparency
+			for _, part in bright do
 				Kit.tween(part, seconds, { BackgroundTransparency = transparency })
+			end
+			for _, part in dark do
+				Kit.tween(part, seconds, { BackgroundTransparency = 0.25 + 0.75 * transparency })
 			end
 		end
 	end
-	brightness(0.6, 0)
-	maid:give(Intents.Aiming:Connect(function(angle, holding)
+	local REST = 0.35
+	brightness(REST, 0)
+	maid:give(Intents.Aiming:Connect(function(angle)
 		turner.Rotation = -math.deg(angle)
-		brightness(if holding then 0 else 0.25, 0.08)
+		brightness(0, 0.08)
 		if dim then
 			task.cancel(dim)
 		end
 		dim = task.delay(0.7, function()
 			dim = nil
-			brightness(0.6, 0.3)
+			brightness(REST, 0.3)
 		end)
 	end))
 	maid:give(function()
@@ -243,8 +263,9 @@ local function build()
 	local function showWeapon()
 		local def = Parts.weapon(Own.weapon)
 		if def then
-			Icons.tint(arrow, def.color)
-			path.BackgroundColor3 = def.color
+			local color = def.color:Lerp(Color.White, 0.2)
+			Icons.tint(arrow, color)
+			path.BackgroundColor3 = color
 		end
 	end
 	showWeapon()

@@ -138,7 +138,7 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 		end
 		if mine.place ~= lastPlace then
 			place.Text = Format.ordinal(mine.place)
-			if lastPlace >= 0 then
+			if lastPlace > 0 then
 				Kit.pop(place, 1.3)
 			end
 			lastPlace = mine.place
@@ -193,7 +193,7 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 end
 
 local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid)
-	local box = plate(frame, "Board", zones.board, if compact then 10 else 14, 0.45)
+	local box = plate(frame, "Board", zones.board, if compact then 10 else 14, 0.3)
 	local rowHeight = if compact then 17 else 27
 	local size = if compact then 13 else 18
 	Kit.pad(box, if compact then 5 else 8, if compact then 3 else 5)
@@ -249,7 +249,7 @@ local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, mai
 			if placed then
 				local mine = placed.mine
 				row.line.BackgroundTransparency = if mine then 0.12 else 1
-				row.place.Text = tostring(placed.place)
+				row.place.Text = Format.place(placed.place)
 				row.name.Text = placed.row.name
 				row.score.Text = Format.short(placed.row.score)
 				row.place.TextColor3 = if mine then Color.OnGold elseif placed.place == 1 then Color.Gold else Color.Muted
@@ -386,8 +386,8 @@ local function buildHealth(frame: Frame, zones: Layout.Hud, compact: boolean, ma
 	end))
 end
 
-local function buildDials(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid): () -> ()
-	local position, size = at(zones.dials)
+local function buildDials(frame: Frame, zone: Layout.Rect, compact: boolean, maid: Maid.Maid): () -> ()
+	local position, size = at(zone)
 	local box = Kit.frame(frame, { Name = "Dials", Position = position, Size = size })
 	local side = if compact then 42 else 70
 	local special =
@@ -549,7 +549,7 @@ local function build()
 	local tickTop = buildTop(frame, zones, compact, maid)
 	buildBoard(frame, zones, compact, maid)
 	buildHealth(frame, zones, compact, maid)
-	local tickDials = buildDials(frame, zones, compact, maid)
+	local tickDials = if zones.dials then buildDials(frame, zones.dials, compact, maid) else nil
 	local tickRespawn = buildRespawn(frame, canvas, maid)
 	Kit.button(frame, {
 		icon = "Menu",
@@ -568,7 +568,9 @@ local function build()
 	})
 	local slow = 0
 	maid:give(RunService.Heartbeat:Connect(function(dt)
-		tickDials()
+		if tickDials then
+			tickDials()
+		end
 		slow += dt
 		if slow >= 0.1 then
 			slow = 0

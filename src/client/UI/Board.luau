@@ -14,7 +14,7 @@ export type Row = {
 	deaths: number,
 	streak: number,
 }
-export type Placed = { place: number, row: Row, mine: boolean }
+export type Placed = { place: number, row: Row, mine: boolean } -- place 0: nobody has scored yet
 
 -- Best first. Equal scores: more eliminations, then fewer deaths, then the lower id so that the order never flickers.
 local function better(a: Row, b: Row): boolean
@@ -33,10 +33,11 @@ function Board.places(rows: { Row }, me: number?): { Placed }
 	local sorted = table.clone(rows)
 	table.sort(sorted, better)
 	local out: { Placed } = {}
+	local begun = sorted[1] ~= nil and sorted[1].score > 0
 	for i, row in sorted do
 		local before = sorted[i - 1]
 		local tied = before ~= nil and before.score == row.score and before.eliminations == row.eliminations and before.deaths == row.deaths
-		table.insert(out, { place = if tied then out[i - 1].place else i, row = row, mine = row.id == me })
+		table.insert(out, { place = if not begun then 0 elseif tied then out[i - 1].place else i, row = row, mine = row.id == me })
 	end
 	return out
 end

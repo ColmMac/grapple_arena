@@ -253,35 +253,24 @@ function Notices.callout(text: string, detail: string?, color: Color3, seconds: 
 end
 
 -- What the feed and the fight mean for me --------------------------------------------------------------
-local chain, chainUntil = 0, 0
+-- Streaks and several eliminations in quick succession are announced by the server (ScoreService), so not here as well.
 local function onKill(entry: any)
 	local score = GameConfig.Score
-	if entry.killerId == Own.id and entry.victimId ~= Own.id then
-		local now = os.clock()
-		chain = if now < chainUntil then chain + 1 else 1
-		chainUntil = now + score.MultiKillWindow
-		local points = (if entry.cause == "RingOut" then score.RingOut else score.Elimination) + (if chain > 1 then score.MultiKill else 0)
-		local multi, streak = Flow.multi(chain), Flow.streak(entry.streak or 0)
-		if streak then
-			Notices.callout(streak, `{entry.streak} in a row`, Color.Gold, 2)
-		elseif multi then
-			Notices.callout(multi, `+{points}`, Color.Gold, 1.8)
-		else
-			Notices.callout(if entry.cause == "RingOut" then "RING-OUT" else "ELIMINATED", `{entry.victim}  +{points}`, Color.Gold)
+	if entry.victimId == Own.id then
+		return -- the respawn panel tells that story
+	end
+	local ringOut = entry.cause == "RingOut"
+	if entry.killerId == Own.id then
+		local points = if ringOut then score.RingOut else score.Elimination
+		Notices.callout(if ringOut then "RING-OUT" else "ELIMINATED", `{entry.victim}  +{points}`, Color.Gold)
+		return
+	end
+	local me = Players.LocalPlayer
+	for _, name in entry.assists or {} do
+		if name == me.DisplayName or name == me.Name then
+			Notices.callout("ASSIST", `+{score.Assist}`, Color.Info, 1.2)
+			return
 		end
-	elseif entry.victimId ~= Own.id then
-		local me = Players.LocalPlayer
-		for _, name in entry.assists or {} do
-			if name == me.DisplayName or name == me.Name then
-				Notices.callout("ASSIST", `+{score.Assist}`, Color.Info, 1.2)
-				return
-			end
-		end
-		if (entry.streak or 0) >= 5 and entry.streak % 5 == 0 and entry.killer then
-			Notices.show({ text = `{entry.killer} has {entry.streak} in a row`, style = "Info", detail = "Stop them" })
-		end
-	else
-		chain = 0
 	end
 end
 

@@ -82,6 +82,12 @@ local function screens(size, tag)
 	shot(`{tag}_home`)
 	match("Intermission", 9, true, 6)
 	shot(`{tag}_home_queued`)
+	local unsaved = Samples.profile()
+	unsaved.saving = false
+	E.receive("Profile", unsaved)
+	match("Waiting", nil, false, 6)
+	shot(`{tag}_home_unsaved`)
+	E.receive("Profile", Samples.profile())
 	for _, page in { "Weapons", "Cosmetics", "Statistics", "Settings", "Controls" } do
 		Router.push(page)
 		E.run(0.6)
@@ -92,6 +98,10 @@ local function screens(size, tag)
 			E.press(E.player.PlayerGui:FindFirstChild("TitleEdge", true))
 			E.press(E.player.PlayerGui:FindFirstChild("TrailVoid", true))
 			shot(`{tag}_cosmetics_trail`)
+			E.press(E.player.PlayerGui:FindFirstChild("TabBadge", true))
+			E.run(0.4)
+			shot(`{tag}_cosmetics_badge`)
+			E.press(E.player.PlayerGui:FindFirstChild("TabAll", true))
 		elseif page == "Settings" then
 			for _, tab in { "Sound", "Touch" } do
 				local button = E.player.PlayerGui:FindFirstChild("Tab" .. tab, true)
@@ -112,13 +122,19 @@ local function screens(size, tag)
 
 	-- the fight
 	local me = E.addFighter(1, "Rowan", V3.new(0, 3, 0), { Weapon = "Greatsword", Guard = 62, Protected = true }, 100)
-	E.addFighter(102, "Mirabel_77", V3.new(9, 4, -14), { Weapon = "Spear", Title = "TitleDuelist" }, 64)
+	E.addFighter(102, "Mirabel_77", V3.new(9, 4, -14), { Weapon = "Spear", Title = "TitleDuelist", Badge = "BadgeCrown" }, 64)
 	E.addFighter(-3, "Ash", V3.new(-14, 3, -30), { Weapon = "BattleAxe" }, 30)
 	E.run(0.3)
 	match("Countdown", 2.6, true)
 	shot(`{tag}_countdown`)
+	local rows = Samples.rows(6)
+	for _, row in rows do
+		row.score, row.eliminations, row.ringOuts, row.deaths = 0, 0, 0, 0
+	end
+	E.receive("Scoreboard", rows)
 	match("Active", 300, true)
 	shot(`{tag}_fight_go`)
+	E.receive("Scoreboard", Samples.rows(8))
 	E.run(1.4)
 	me:SetAttribute("Protected", false)
 	State.set(

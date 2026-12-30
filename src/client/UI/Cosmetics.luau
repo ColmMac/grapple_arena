@@ -112,7 +112,7 @@ local function sample(parent: Instance, item: Cosmetic, size: number)
 	elseif item.kind == "Badge" then
 		local badge = Kit.diamond(parent, size * 0.56, colors[1], { Position = UDim2.fromScale(0.5, 0.5) })
 		Kit.stroke(badge, Color.Cream, 2)
-		Icons.make(parent, weaponOf(item) or "Trophy", size * 0.46, Color.Ink, middle)
+		Icons.make(parent, item.style or weaponOf(item) or "Trophy", size * 0.42, Color.Ink, middle)
 	else
 		Icons.make(parent, weaponOf(item) or "Weapons", size, colors[1], middle)
 	end

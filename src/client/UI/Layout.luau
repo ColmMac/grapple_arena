@@ -51,15 +51,20 @@ end
 
 --[[
 	The corners a player's thumbs own on a touch screen: the stick on the left, the action buttons on the right.
-	Nothing of ours goes there. Sizes in pixels because fingers do not scale with the screen.
+	Nothing of ours goes there. The sizes follow Controllers/Animation/TouchLayout, which works in pixels because fingers do
+	not scale with the screen; tests/ui.luau compares the two. touchScale: the player's setting, 1 unless given.
 ]]
-function Layout.touchZones(canvas: Canvas): { stick: Rect, buttons: Rect }
+function Layout.touchZones(canvas: Canvas, touchScale: number?): { stick: Rect, buttons: Rect }
 	local w, h, s = canvas.width, canvas.height, canvas.scale
-	local stickWidth, stickHeight = math.min(w * 0.36, 260 / s), math.min(h * 0.5, 200 / s)
-	local buttonsWidth, buttonsHeight = math.min(w * 0.44, 250 / s), math.min(h * 0.6, 190 / s)
+	local width, height = w * s, h * s
+	local wish = math.clamp(touchScale or 1, 0.6, 1.6)
+	local unit = math.min(math.max(math.clamp(height * 0.25, 72, 126) * wish, 64), (width * 0.5 - 10) / 2.2, (height * 0.92 - 10) / 2.2)
+	local buttons = (unit * 2.2 + 10) / s
+	local stick = math.min(math.clamp(height * 0.36, 100, 180) * wish, width * 0.36, height * 0.6)
+	local stickWidth, stickHeight = (stick * 1.22 + 10) / s, (stick * 1.16 + 10) / s
 	return {
 		stick = rect(0, h - stickHeight, stickWidth, stickHeight),
-		buttons = rect(w - buttonsWidth, h - buttonsHeight, buttonsWidth, buttonsHeight),
+		buttons = rect(w - buttons, h - buttons, buttons, buttons),
 	}
 end
 
@@ -70,7 +75,7 @@ export type Hud = {
 	board: Rect,
 	feed: Rect,
 	health: Rect,
-	dials: Rect, -- special and dash
+	dials: Rect?, -- special and dash; not on a touch screen, where the buttons themselves show it
 	banner: Rect, -- announcements
 	callout: Rect, -- what you just did
 }
@@ -97,11 +102,6 @@ function Layout.hud(canvas: Canvas): Hud
 		local bannerWidth = math.min(360, 2 * (mid - side), 2 * (board.x - 8 - mid))
 		local bannerY = 72
 		local dialsWidth, dialsHeight = 92, 42
-		local dialsMid = mid
-		if canvas.touch then
-			local zones = Layout.touchZones(canvas)
-			dialsMid = (zones.stick.x + zones.stick.w + zones.buttons.x) / 2
-		end
 		return {
 			timer = timer,
 			event = event,
@@ -109,7 +109,7 @@ function Layout.hud(canvas: Canvas): Hud
 			board = board,
 			feed = rect(m, healthY + 44, columnWidth, 3 * 19 + 2),
 			health = health,
-			dials = rect(dialsMid - dialsWidth / 2, h - 10 - dialsHeight, dialsWidth, dialsHeight),
+			dials = if canvas.touch then nil else rect(mid - dialsWidth / 2, h - 10 - dialsHeight, dialsWidth, dialsHeight),
 			banner = rect(mid - bannerWidth / 2, bannerY, bannerWidth, 42),
 			callout = rect(mid - bannerWidth / 2, bannerY + 44, bannerWidth, 26),
 		}
@@ -119,15 +119,21 @@ function Layout.hud(canvas: Canvas): Hud
 	local board = rect(w - m - boardWidth, 16, boardWidth, 5 * 27 + 10)
 	local healthWidth, dialsWidth, low = 460, 148, 78
 	local left = mid - (healthWidth + 18 + dialsWidth) / 2
+	local health = rect(left, h - m - low, healthWidth, low)
+	local bannerY = 122
+	if canvas.touch then -- thumbs cover the bottom of a tablet, so health moves up to where a phone has it
+		health = rect(m, math.max(canvas.barHeight + 8, 84), 430, low)
+		bannerY = health.y + health.h + 12
+	end
 	return {
 		timer = rect(mid - 150, 12, 300, 58),
 		event = rect(mid - 170, 76, 340, 32),
 		menu = rect(board.x - 12 - target, 16, target, target),
 		board = board,
 		feed = rect(w - m - 300, board.y + board.h + 12, 300, 5 * 32),
-		health = rect(left, h - m - low, healthWidth, low),
-		dials = rect(left + healthWidth + 18, h - m - low, dialsWidth, low),
-		banner = rect(mid - 300, 122, 600, 118),
+		health = health,
+		dials = if canvas.touch then nil else rect(left + healthWidth + 18, h - m - low, dialsWidth, low),
+		banner = rect(mid - 300, bannerY, 600, 118),
 		callout = rect(mid - 220, h * 0.5 + 84, 440, 74),
 	}
 end

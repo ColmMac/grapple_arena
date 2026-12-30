@@ -4,6 +4,7 @@
 	While signed up for a match the button leaves again and the card above it counts down.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
@@ -43,7 +44,9 @@ local function describe(match: any): (string, string, number?)
 	end
 	local headline = PHASES[match.phase] or "Next match"
 	local detail
-	if match.phase == "Waiting" then
+	if match.phase == "Waiting" and GameConfig.Bots.Enabled then
+		detail = if match.inMatch then "Bots take the empty places" else "Press Play to start"
+	elseif match.phase == "Waiting" then
 		local missing = math.max(0, (match.needed or 0) - (match.joined or 0))
 		detail = if missing > 0 then `{missing} more to start` else "Starting soon"
 	else
@@ -100,13 +103,17 @@ local function matchCard(parent: Instance, compact: boolean, maid: Maid.Maid, pr
 	return card
 end
 
-local function challenges(parent: Instance, compact: boolean, maid: Maid.Maid)
+-- Fits the panel to what is in it, up to `most` high
+local function challenges(parent: GuiObject, compact: boolean, most: number, maid: Maid.Maid)
+	local edge = if compact then 10 else 18
+	Kit.pad(parent, if compact then 12 else 20, edge)
 	local head = Kit.section(parent, "CHALLENGES", if compact then 18 else 24)
 	local top = head.Size.Y.Offset + (if compact then 4 else 10)
 	local size = if compact then 14 else 17
-	local list = Kit.scroll(parent, if compact then 6 else 10, {
-		Position = UDim2.fromOffset(0, top),
-		Size = UDim2.new(1, 0, 1, -top),
+	local gap, rowHeight = if compact then 6 else 10, if compact then 48 else 64
+	local list = Kit.scroll(parent, gap, {
+		Position = UDim2.fromOffset(-3, top),
+		Size = UDim2.new(1, 12, 1, -top), -- the room a list keeps for its scroll bar lies in the edge of the panel
 	})
 	maid:give(State.on("Profile", function(profile)
 		for _, child in list:GetChildren() do
@@ -115,12 +122,14 @@ local function challenges(parent: Instance, compact: boolean, maid: Maid.Maid)
 			end
 		end
 		local entries = profile.challenges or {}
+		local content = if #entries > 0 then #entries * (rowHeight + gap) - gap else size * 4
+		parent.Size = UDim2.new(parent.Size.X, UDim.new(0, math.min(most, 2 * edge + top + content + 9))) -- 9: above and below in the list
 		for i, entry in entries do
 			local row = Kit.frame(list, {
 				Name = "Challenge",
 				BackgroundColor3 = Color.Ink,
 				BackgroundTransparency = 0.45,
-				Size = UDim2.new(1, 0, 0, if compact then 48 else 64),
+				Size = UDim2.new(1, 0, 0, rowHeight),
 				LayoutOrder = i,
 			})
 			Kit.blade(row, 10)
@@ -296,23 +305,33 @@ function MainMenu.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		Name = "Challenges",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -margin, 0, top),
-		Size = UDim2.fromOffset(right, if compact then canvas.height - top - 12 else 330),
+		Size = UDim2.fromOffset(right, if compact then 200 else 300),
 	})
-	Kit.pad(panel, if compact then 12 else 20, if compact then 10 else 18)
-	challenges(panel, compact, maid)
+	local noteHeight = if compact then 26 else 40
+	challenges(panel, compact, canvas.height - top - noteHeight - (if compact then 18 else 60), maid)
 
-	-- said once, plainly: nothing earned now will be there next time
-	local warning = Kit.text(frame, "Your progress could not be loaded, so this session will not be saved.", if compact then 13 else 16, {
+	-- Said once, plainly: nothing earned now will be there next time. In Studio that is normal, elsewhere something went wrong.
+	local note = Kit.panel(frame, {
+		Name = "NotSaved",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -margin, 1, if compact then -1 else -28),
-		Size = UDim2.fromOffset(if compact then right else 380, if compact then 14 else 40),
-		TextWrapped = not compact,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = Color.Bad,
+		Position = UDim2.new(1, -margin, 1, if compact then -10 else -28),
+		Size = UDim2.fromOffset(0, noteHeight),
+		AutomaticSize = Enum.AutomaticSize.X,
 		Visible = false,
-	})
+	}, { radius = if compact then 8 else 12, plain = true })
+	Kit.pad(note, if compact then 9 else 14, 0)
+	Kit.list(note, "X", if compact then 6 else 10, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	Icons.make(note, "Hazard", if compact then 14 else 20, Color.Gold, { LayoutOrder = 1 })
+	Kit.text(
+		note,
+		if RunService:IsStudio()
+			then "Progress is not saved in this session."
+			else "Your progress could not be loaded. Nothing is saved in this session.",
+		if compact then 12 else 16,
+		{ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2 }
+	)
 	maid:give(State.on("Profile", function(profile)
-		warning.Visible = profile.saving == false
+		note.Visible = profile.saving == false
 	end))
 	return play.root
 end

@@ -24,16 +24,19 @@ type Shape = {
 	parts: { Shape }?,
 }
 
+-- A point is made of two bars that lean against each other
 local SWORD: { Shape } = {
-	{ x = 12, y = 7, w = 3.4, h = 17, r = 0.3 },
-	{ x = 12, y = -1.5, w = 2.4, h = 2.4, rot = 45 },
+	{ x = 12, y = 8, w = 3.6, h = 15, r = 0.3 },
+	{ x = 11.5, y = -0.6, w = 1.6, h = 5.6, rot = 13, r = 0.3 },
+	{ x = 12.5, y = -0.6, w = 1.6, h = 5.6, rot = -13, r = 0.3 },
 	{ x = 12, y = 16.6, w = 11, h = 2.2, r = 1 },
 	{ x = 12, y = 20.6, w = 2, h = 6, dark = 0.3 },
 	{ x = 12, y = 24.4, w = 3.4, h = 3.4, r = 99 },
 }
 local DAGGER: { Shape } = {
-	{ x = 12, y = 6.6, w = 2.8, h = 11.4, r = 0.3 },
-	{ x = 12, y = 0.9, w = 2, h = 2, rot = 45 },
+	{ x = 12, y = 7.6, w = 3, h = 9.4, r = 0.3 },
+	{ x = 11.6, y = 1.4, w = 1.4, h = 5, rot = 12, r = 0.3 },
+	{ x = 12.4, y = 1.4, w = 1.4, h = 5, rot = -12, r = 0.3 },
 	{ x = 12, y = 13.2, w = 7.4, h = 1.8, r = 0.9 },
 	{ x = 12, y = 17, w = 2, h = 6, r = 1, dark = 0.3 },
 }
@@ -46,11 +49,10 @@ local SHAPES: { [string]: { Shape } } = {
 			rot = 45,
 			parts = {
 				{ x = 12, y = 16, w = 1.9, h = 23, dark = 0.3, r = 0.9 },
-				{ x = 12, y = 1.4, w = 4, h = 4, rot = 45, r = 0.3 },
-				{ x = 12, y = -1.4, w = 2.7, h = 2.7, rot = 45, r = 0.2 },
-				{ x = 12, y = -3.6, w = 1.5, h = 1.5, rot = 45, r = 0.2 },
-				{ x = 12, y = 3.6, w = 2.6, h = 3.6 },
-				{ x = 12, y = 5.8, w = 7, h = 1.8, r = 0.8 },
+				{ x = 10.8, y = -0.6, w = 2.4, h = 9, rot = 15, r = 0.4 },
+				{ x = 13.2, y = -0.6, w = 2.4, h = 9, rot = -15, r = 0.4 },
+				{ x = 12, y = 2.4, w = 4.4, h = 4.4, rot = 45, r = 0.4 },
+				{ x = 12, y = 6, w = 7, h = 1.8, r = 0.8 },
 			},
 		},
 	},
@@ -58,10 +60,10 @@ local SHAPES: { [string]: { Shape } } = {
 		{
 			rot = 45,
 			parts = {
-				{ x = 12, y = 12.4, w = 2.1, h = 29, dark = 0.3, r = 1 },
-				{ x = 9.6, y = 4.4, w = 14, h = 14, r = 99, cut = 180 },
-				{ x = 14.4, y = 4.4, w = 14, h = 14, r = 99, cut = 0 },
-				{ x = 12, y = 4.4, w = 5.4, h = 4 },
+				{ x = 12, y = 12.4, w = 2.1, h = 26, dark = 0.3, r = 1 },
+				{ x = 12, y = 6, w = 9, h = 3.6 },
+				{ x = 8.2, y = 6, w = 12, h = 12, r = 99, cut = 180 },
+				{ x = 15.8, y = 6, w = 12, h = 12, r = 99, cut = 0 },
 			},
 		},
 	},
@@ -179,7 +181,31 @@ local SHAPES: { [string]: { Shape } } = {
 		{ x = 12, y = 17.6, w = 16, h = 9, r = 4.4 },
 	},
 	Diamond = { { x = 12, y = 12, w = 15, h = 15, rot = 45, r = 1 } },
+	-- badges beside a name (`style` in ProgressionConfig)
+	Spark = {
+		{ x = 12, y = 12, w = 3, h = 23, r = 1.5 },
+		{ x = 12, y = 12, w = 23, h = 3, r = 1.5 },
+		{ x = 12, y = 12, w = 9, h = 9, rot = 45, r = 1 },
+	},
+	Anchor = {
+		{ x = 12, y = 4.2, w = 7, h = 7, r = 99, line = 2.2 },
+		{ x = 12, y = 14, w = 3, h = 15, r = 1 },
+		{ x = 12, y = 10, w = 11, h = 2.6, r = 1.2 },
+		{ x = 7.8, y = 18.6, w = 3, h = 11, rot = -54, r = 1.4 },
+		{ x = 16.2, y = 18.6, w = 3, h = 11, rot = 54, r = 1.4 },
+	},
+	Crown = {
+		{ x = 12, y = 19.4, w = 19, h = 4, r = 1 },
+		{ x = 12, y = 15, w = 17, h = 5 },
+		{ x = 5.6, y = 12, w = 6, h = 6, rot = 45, r = 0.4 },
+		{ x = 12, y = 11, w = 7.4, h = 7.4, rot = 45, r = 0.4 },
+		{ x = 18.4, y = 12, w = 6, h = 6, rot = 45, r = 0.4 },
+		{ x = 3.6, y = 7, w = 3, h = 3, r = 99 },
+		{ x = 12, y = 4, w = 3.4, h = 3.4, r = 99 },
+		{ x = 20.4, y = 7, w = 3, h = 3, r = 99 },
+	},
 }
+SHAPES.Blade, SHAPES.Fang, SHAPES.Point, SHAPES.Cleaver = SHAPES.Greatsword, SHAPES.DualDaggers, SHAPES.Spear, SHAPES.BattleAxe
 
 local HALF = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 1),
