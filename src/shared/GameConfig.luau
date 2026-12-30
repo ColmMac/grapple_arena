@@ -139,8 +139,7 @@ GameConfig.Grapple = {
 
 	-- over the edge the hook is in
 	Arrive = 5, -- studs from the target where the rope lets go
-	OverFlat = 16, -- at least this fast onto it
-	OverFlatMost = 42, -- and no faster, or they would fly off again on the other side. Letting go before that keeps everything.
+	OverFlat = 16, -- at least this fast onto it, and as fast as they came if there is ground enough to land and stop on
 	OverLeast = 24, -- upwards
 	OverMost = 40,
 
@@ -150,6 +149,12 @@ GameConfig.Grapple = {
 	JumpFlat = 0.12, -- and that share of the flat speed
 	LeaveUp = 72, -- those two never make it more than this
 	HopAfter = 0.35, -- seconds on the rope until letting go gives all of that
+
+	-- on the ground again: the speed goes on
+	Glide = 30, -- braking while the keys lean the way they fly; any other way or none stops them as quickly as a hit does
+	GlideTurn = 3, -- how quickly the keys bend it
+	Bounce = 0.85, -- share of the speed that a jump out of it keeps
+	FlyOn = 3.5, -- seconds the server lets that speed last after the rope, at normal gravity
 
 	-- hooking a fighter: somebody who stands is flown to, somebody who is stunned or in the air is pulled in
 	FighterRange = 50,

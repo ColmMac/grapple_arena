@@ -87,7 +87,7 @@ It is meant to be a large part of the game: used all the time, for getting about
 | `Steer`, `PullAside` | 200, 0.15 | looking aside does not bend the way enough (more `Steer`, less `PullAside`) or too much |
 | `MaxSpeed` | 100 studs/s | people lose control or fly out of the arena (lower it) |
 | `Hop`, `JumpHop`, `JumpFlat` | 14, 34, 12% | letting go or jumping off gives too little or too much |
-| `OverFlatMost` | 42 studs/s | people fly over a platform instead of landing on it (lower it) |
+| `Glide`, `Bounce` | 30 studs/s², 85% | the speed of a rope is gone too soon after landing (lower `Glide`, raise `Bounce`) or carries people off the islands (the other way) |
 
 What keeps ring-outs worth something: a stunned fighter cannot throw it, a stun cuts the rope, and then it takes 6 seconds to come back, longer than a fall. Measured in the tests with 80 ms of delay: 45 studs to a floating hook point in 0.8 s at up to 91 studs/s, onto a raised platform in 0.6 s, back from a fall close by in 0.3 s and from a deep one in 0.9 s.
 

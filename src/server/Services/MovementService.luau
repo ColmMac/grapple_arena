@@ -44,7 +44,6 @@ local WORST_STRIKE = 2 -- one sample never counts for more, however far it leaps
 local GRACE = 0.6 -- an allowance starts late on the player's device and its last samples arrive late here
 local TELEPORT = 16 -- studs beyond every budget in one sample; a sprinter whose connection stalls for 1.5 s stays below it
 local PLATFORM = 24 -- extra speed for riders of moving platforms
-local FLY_ON = 1.6 -- seconds of flight at full speed after letting go of a rope
 local FORGIVE = 0.2 -- strikes forgotten per second
 local JUMP_MARGIN = 5 -- studs above a clean jump
 local FALLING_OUT = 18 -- below the last safe place: a ring-out in progress
@@ -109,6 +108,12 @@ function MovementService.allow(fighter: Fighter, speed: number, seconds: number,
 	record.flyUntil = math.max(record.flyUntil, untilTime)
 end
 
+-- The speed of a rope, which goes on in the air and over the ground after it. before: seconds until the flight begins.
+function MovementService.flyOn(fighter: Fighter, before: number)
+	local longer = math.sqrt(math.max(NORMAL_GRAVITY / math.max(Workspace.Gravity, 10), 1)) -- an event may keep them up
+	MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, before + GameConfig.Grapple.FlyOn * longer)
+end
+
 -- On a grapple rope from now on, or no longer. fliesOn: whoever lets go keeps the speed for a while.
 function MovementService.rope(fighter: Fighter, on: boolean, fliesOn: boolean?)
 	if not fighter.player or (roped[fighter] == true) == on then
@@ -116,7 +121,7 @@ function MovementService.rope(fighter: Fighter, on: boolean, fliesOn: boolean?)
 	end
 	roped[fighter] = if on then true else nil
 	if not on and fliesOn then
-		MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, FLY_ON)
+		MovementService.flyOn(fighter, 0)
 	end
 end
 

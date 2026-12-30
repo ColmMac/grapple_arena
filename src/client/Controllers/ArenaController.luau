@@ -34,7 +34,9 @@ type Mark = { part: Part, kind: "Warn" | "Erupt" | "Pulse", from: number, to: nu
 
 local player = Players.LocalPlayer
 local arena: Instance
-local looks: { [BasePart]: Look } = setmetatable({}, { __mode = "k" }) :: any -- how things are when nothing is happening
+-- How things are when nothing is happening. Not a weak table: Roblox forgets an Instance in one as soon as no script holds it,
+-- even while it is in the world, and then a piece that fell comes back solid but never visible.
+local looks: { [BasePart]: Look } = {}
 local acts: { [Instance]: Act } = {}
 local movers: { Mover } = {}
 local marks: { [string]: Mark } = {}
@@ -381,6 +383,9 @@ function ArenaController.start()
 		for _, name in { "High", "Core", "Bridges", "Movers" } do
 			arena:WaitForChild(name)
 		end
+		arena.DescendantRemoving:Connect(function(part: Instance)
+			looks[part :: BasePart] = nil -- a mesh took its place
+		end)
 		catchUp()
 		for _, place in Layout.movers do
 			addMover(place)

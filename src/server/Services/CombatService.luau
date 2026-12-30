@@ -36,7 +36,6 @@ type Fighter = Types.Fighter
 local FIGHTER, MOVEMENT, RUSH = GameConfig.Fighter, GameConfig.Movement, GameConfig.Rush
 local BUFFER = 0.2 -- seconds before the end of a recovery, dash or stun in which the next attack is kept
 local SLACK = 0.1 -- a request may be this early for its cooldown: the network does not deliver evenly
-local FLY_ON = 1.6 -- seconds the speed of a rope move may last after it
 local LUNGE_TIME = 0.14 -- bots: how long the step forward lasts
 local GROUND_DEPTH = 7 -- a slam needs ground this close under it to send out a ring
 local ROPE_SLACK = 0.25 -- seconds the end of a rope may be known here before the attack that still belongs to it
@@ -257,7 +256,7 @@ local function begin(c: Combatant, kind: Types.AttackKind, request: Request, cha
 	if dash then
 		MovementService.allow(fighter, dash.speed, dash.duration + 0.1, def.windup)
 	elseif kind == "RopeMove" then
-		MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, def.windup + def.active + FLY_ON)
+		MovementService.flyOn(fighter, def.windup + def.active)
 	elseif def.lunge > 0 then
 		MovementService.allow(fighter, MOVEMENT.Sprint + def.lunge, LUNGE_TIME, def.windup)
 	end
