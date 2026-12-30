@@ -122,7 +122,7 @@ rack.Name = "Weapons"
 for _, id in sorted(weapons.weapons) do
 	local model = weapon(id, id, CFrame.new())
 	if id == "DualDaggers" then -- shown side by side, edges outwards; WeaponService moves this one to the left hand
-		weapon(id, "Offhand", CFrame.new(0, 0, 1.5) * CFrame.Angles(0, math.pi, 0)).Parent = model
+		weapon(id, "Offhand", CFrame.new(0, 0, 2) * CFrame.Angles(0, math.pi, 0)).Parent = model
 	end
 	model.Parent = rack
 end
