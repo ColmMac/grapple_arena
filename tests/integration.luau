@@ -279,6 +279,14 @@ if part:match("^weapons%-%d$") then
 		local a, b, c = H.fighter(ann), H.fighter(bob), H.fighter(cat)
 		-- a at HERE looking east; b in front of it, c behind it
 		local function set(distance: number, side: number?)
+			-- a strong hit can throw somebody off the island; whoever comes back is a new fighter
+			local all = Engine.untilTrue(H.Game.Match.RespawnDelay + 6, function()
+				a, b, c = H.fighter(ann), H.fighter(bob), H.fighter(cat)
+				return a ~= nil and b ~= nil and c ~= nil and a.alive and b.alive and c.alive
+			end)
+			if not all then
+				check("everybody is there for the next attack", false)
+			end
 			H.fresh(a, b, c)
 			Engine.run(H.Game.Fighter.StunReset + 0.1)
 			H.fresh(a, b, c)
@@ -606,19 +614,19 @@ if part == "rules" then
 		H.light(ann, 0, EAST)
 		Engine.run(0.1)
 		H.press(bob, "ChargeStart", 0, -EAST)
-		Engine.run(light.windup + light.active)
-		check("being hit stuns", b.state == "Stunned", b.state)
-		check(
-			"and stops the own attack",
-			(function()
-				Engine.run(0.02)
-				H.press(bob, "ChargeRelease", 0, -EAST)
-				Engine.run(0.1)
-				return b.state == "Stunned" and #H.fx(ann, "Swing", function(fx)
-					return fx.id == b.id
-				end) == 0
-			end)()
-		)
+		local stunned = Engine.untilTrue(light.windup + light.active, function()
+			return b.state == "Stunned"
+		end)
+		check("being hit stuns", stunned, b.state)
+		-- letting go of the button while stunned: the charge is gone, now and when the stun is over
+		H.press(bob, "ChargeRelease", 0, -EAST)
+		Engine.run(light.hitstun * 0.6)
+		check("for as long as it should", b.state == "Stunned", b.state)
+		Engine.run(light.hitstun)
+		local own = #H.fx(ann, "Swing", function(fx)
+			return fx.id == b.id
+		end)
+		check("and stops the own attack", own == 0, own)
 		check(
 			"stun ends",
 			Engine.untilTrue(1.5, function()
@@ -858,6 +866,7 @@ end
 
 -- saving --------------------------------------------------------------------------------------------------------------------------
 if part == "data" then
+	Engine.services.studio = false -- a live server: in Studio one failed load switches saving off for good
 	H.boot()
 	local stores = Engine.stores
 	local function saved(id: number): any
@@ -946,8 +955,11 @@ if part == "data" then
 		Engine.call(H.S.Data.waitFor, eve.player, 10)
 		eve:send("SaveSettings", { Sensitivity = 1.7, ReducedEffects = true })
 		Engine.run(2)
-		local view = eve:last("Profile")
-		check("settings are kept", view and view.settings.Sensitivity == 1.7 and view.settings.ReducedEffects == true)
+		-- the server does not send them back (the client has them already), so ask the server
+		local function kept(): any
+			return H.S.Data.get(eve.player).settings
+		end
+		check("settings are kept", kept().Sensitivity == 1.7 and kept().ReducedEffects == true)
 		Engine.net.hostile = true
 		eve:send(
 			"SaveSettings",
@@ -955,11 +967,19 @@ if part == "data" then
 		)
 		Engine.net.hostile = false
 		Engine.run(2)
-		view = eve:last("Profile")
 		check(
 			"nonsense is not",
-			view.settings.Sensitivity == view.settings.Sensitivity and view.settings.Junk == nil and view.settings.ReducedEffects == true
+			kept().Sensitivity == kept().Sensitivity and kept().Junk == nil and kept().ReducedEffects == true,
+			`{kept().Sensitivity} {kept().Junk} {kept().ReducedEffects}`
 		)
+		eve:leave()
+		Engine.run(5)
+		local again = Engine.join("Eve", eve.id, {})
+		again.id, again.seq = eve.id, 0
+		Engine.call(H.S.Data.waitFor, again.player, 15)
+		Engine.run(1)
+		local view = again:last("Profile")
+		check("and they are there the next time", view ~= nil and view.settings.Sensitivity == 1.7 and view.settings.ReducedEffects == true)
 	end)
 	group("junk in the store", { "DataService", "ProfileSchema" }, function()
 		local _, key = saved(101)
