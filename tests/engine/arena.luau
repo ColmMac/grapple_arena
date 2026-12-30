@@ -1,5 +1,5 @@
 --[[
-	workspace.Arena as docs/ARCHITECTURE.md describes it, made of plain boxes from ArenaLayout.json. Used only while
+	workspace.Arena as docs/ARCHITECTURE.md describes it, made of plain boxes from Layouts/Main.json. Used only while
 	assets/roblox/Arena.rbxm is not part of the build, so that everything else can be tested without the models.
 ]]
 local fs = require("@lune/fs")
@@ -8,7 +8,7 @@ local Engine = require("../engine") :: any
 local V, CF, E = Engine.Vector3.new, Engine.CFrame, Engine.Enum
 
 return function()
-	local layout = serde.decode("json", fs.readFile("src/shared/ArenaLayout.json"))
+	local layout = serde.decode("json", fs.readFile("src/shared/Layouts/Main.json"))
 	local function folder(name, parent)
 		local made = Engine.make("Folder", name)
 		made.Parent = parent

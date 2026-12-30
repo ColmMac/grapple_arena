@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeaponConfig = require(Shared.WeaponConfig)
 local WeaponModels = require(Shared.WeaponModels)
+local CosmeticShow = require(script.Parent.CosmeticShow)
 local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
@@ -21,9 +22,11 @@ local RAYS = 7
 
 local WeaponPreview = {}
 
+-- What to show besides or instead of the plain weapon
+export type Show = { kind: string, colors: { Color3 }, style: string? }
 export type Preview = {
 	root: Frame,
-	set: (weapon: string, skin: string?) -> (),
+	set: (weapon: string, skin: string?, show: Show?) -> (),
 	focus: (on: boolean) -> (), -- does the right stick of a gamepad turn this one?
 }
 type Live = {
@@ -40,6 +43,12 @@ type Live = {
 	length: number, -- of the weapon, and how far it reaches sideways
 	across: number,
 	focused: boolean,
+	within: ScrollingFrame?, -- a small one on a card in this list
+	pending: (() -> ())?, -- builds the model, when it is seen for the first time
+	waited: number, -- time that is still to be shown
+	play: CosmeticShow.Play?,
+	time: number,
+	upright: boolean,
 }
 
 local live: { [Live]: boolean } = {}
@@ -51,7 +60,7 @@ local function aim(entry: Live)
 	local size = entry.viewport.AbsoluteSize
 	local aspect = if size.Y > 1 then size.X / size.Y else 1
 	-- the wider the frame, the flatter the weapon lies in it
-	entry.lean = -math.clamp(math.atan(aspect) - 0.12, math.rad(24), math.rad(66))
+	entry.lean = if entry.upright then 0 else -math.clamp(math.atan(aspect) - 0.12, math.rad(24), math.rad(66))
 	local s, c = math.sin(-entry.lean), math.cos(entry.lean)
 	local height, width = entry.length * c + entry.across * s, entry.length * s + entry.across * c
 	local distance = Layout.cameraDistance(height * 1.06, width * 1.06, FIELD_OF_VIEW, aspect) + entry.across / 2
@@ -61,11 +70,42 @@ local function aim(entry: Live)
 	entry.viewport.LightDirection = turn:VectorToWorldSpace(Vector3.new(0.6, -0.7, -0.8))
 end
 
-local function step(dt: number)
+local function inSight(entry: Live): boolean
+	local list = entry.within
+	if not list then
+		return true
+	end
+	local top, height = entry.viewport.AbsolutePosition.Y, entry.viewport.AbsoluteSize.Y
+	return height > 1 and top + height > list.AbsolutePosition.Y and top < list.AbsolutePosition.Y + list.AbsoluteWindowSize.Y
+end
+
+local frames = 0
+local function step(real: number)
 	local now = os.clock()
 	local calm = Theme.calm()
+	frames += 1
+	local place = 0
 	for entry in live do
-		if entry.model and entry.viewport.Visible then
+		place += 1
+		local dt = real
+		if entry.within then -- there are many of these: every second frame will do, and only for those in sight
+			entry.waited += real
+			if (frames + place) % 2 == 0 or not inSight(entry) then
+				continue
+			end
+			dt = math.min(entry.waited, 0.1)
+			entry.waited = 0
+			local build = entry.pending
+			if build then
+				entry.pending = nil
+				build()
+			end
+		end
+		if entry.play and entry.viewport.Visible then
+			entry.time += dt
+			entry.play(entry.time)
+		end
+		if (entry.model or entry.play) and entry.viewport.Visible then
 			if entry.focused and math.abs(stick) > 0.2 then
 				entry.rest = now + 1.6
 				entry.speed = stick * 3.5
@@ -79,7 +119,7 @@ local function step(dt: number)
 			entry.yaw += entry.speed * dt
 			aim(entry)
 		end
-		if not calm then
+		if not calm and not entry.within then
 			entry.rays.Rotation = now * 9 % 360
 		end
 	end
@@ -118,11 +158,11 @@ local function arrange(model: Model)
 	end
 end
 
--- pedestal: a stand this high under the weapon
+-- pedestal: a stand this high under the weapon. within: this is a small one on a card in that list, without the rays
 function WeaponPreview.new(
 	parent: Instance?,
 	props: { [string]: any }?,
-	options: { drag: boolean?, icon: number?, pedestal: number? }?
+	options: { drag: boolean?, icon: number?, pedestal: number?, within: ScrollingFrame? }?
 ): Preview
 	local want = options or {} :: any
 	local root = Kit.frame(parent, { Name = "Preview", Size = UDim2.fromScale(1, 1) })
@@ -137,7 +177,7 @@ function WeaponPreview.new(
 	Kit.new("UIAspectRatioConstraint", { AspectRatio = 1 }, stand)
 	local rays = Kit.frame(stand, { Name = "Rays", Size = UDim2.fromScale(1, 1) })
 	local lit: { Frame } = {}
-	for i = 1, RAYS do
+	for i = 1, if want.within then 0 else RAYS do
 		local ray = Kit.frame(rays, {
 			BackgroundTransparency = 0.45,
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -155,9 +195,11 @@ function WeaponPreview.new(
 		}, ray)
 		table.insert(lit, ray)
 	end
-	local glow = Kit.glow(stand, 0, Theme.Color.White, 0.16, { Size = UDim2.fromScale(0.72, 0.72) })
-	for _, circle in glow:GetChildren() do
-		table.insert(lit, circle :: Frame)
+	if not want.within then
+		local glow = Kit.glow(stand, 0, Theme.Color.White, 0.16, { Size = UDim2.fromScale(0.72, 0.72) })
+		for _, circle in glow:GetChildren() do
+			table.insert(lit, circle :: Frame)
+		end
 	end
 	if want.pedestal then
 		-- two steps of white stone under it
@@ -201,10 +243,22 @@ function WeaponPreview.new(
 		length = 6,
 		across = 2,
 		focused = want.drag == true,
+		within = want.within,
+		pending = nil,
+		waited = 0,
+		play = nil,
+		time = 0,
+		upright = false,
 	}
 	local drawn: Frame? = nil
+	local pieces: Folder? = nil -- what is shown besides the weapon
 
-	local function set(weapon: string, skin: string?)
+	local function make(weapon: string, skin: string?, show: Show?)
+		entry.play = nil
+		if pieces then
+			pieces:Destroy()
+			pieces = nil
+		end
 		if entry.model then
 			entry.model:Destroy()
 			entry.model = nil
@@ -214,9 +268,24 @@ function WeaponPreview.new(
 			drawn = nil
 		end
 		local def = (WeaponConfig.Weapons :: any)[weapon]
-		local color = if def then def.color else Theme.Color.Gold
+		local color = if show
+				and show.colors[1]
+				and show.kind ~= "Inspect"
+			then show.colors[1]
+			elseif def then def.color
+			else Theme.Color.Gold
 		for _, part in lit do
 			part.BackgroundColor3 = color:Lerp(Theme.Color.White, 0.25)
+		end
+		local folder = Instance.new("Folder")
+		folder.Parent = viewport
+		pieces = folder
+		entry.upright = show ~= nil and show.kind == "ElimEffect"
+		if show and entry.upright then
+			entry.centre, entry.length, entry.across = Vector3.zero, 5.6, 5.2
+			entry.play = CosmeticShow.burst(folder, show.style, show.colors, Theme.calm())
+			aim(entry)
+			return
 		end
 		local ok, model = pcall(WeaponModels.create, weapon :: any, skin)
 		if ok and typeof(model) == "Instance" and model:IsA("Model") then
@@ -226,10 +295,27 @@ function WeaponPreview.new(
 			entry.centre = middle.Position
 			entry.length, entry.across = size.Y, math.max(size.X, size.Z)
 			model.Parent = viewport
+			if show and show.kind == "Trail" then
+				entry.play = CosmeticShow.trail(folder, show.colors, middle.Position, size.Y)
+				entry.across = math.max(entry.across, size.Y * 0.5)
+			elseif show and show.kind == "Inspect" then
+				entry.play = CosmeticShow.inspect(model, show.style, middle.Position, size.Y, Theme.calm())
+				entry.across = math.max(entry.across, size.Y * 0.6)
+			end
 			aim(entry)
 		else
 			local place = { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 2 }
 			drawn = Icons.make(root, weapon, want.icon or 110, color, place)
+		end
+	end
+
+	local function set(weapon: string, skin: string?, show: Show?)
+		if want.within then
+			entry.pending = function()
+				make(weapon, skin, show)
+			end
+		else
+			make(weapon, skin, show)
 		end
 	end
 

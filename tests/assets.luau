@@ -1,7 +1,7 @@
 --[[ rojo build -o build/GrappleArena.rbxl && lune run tests/assets
 	Opens the built place and checks everything the asset pipeline promises: the arena is complete and at the right
 	heights, every mesh has sound geometry that faces outwards, the weapons can be held, and nothing is over budget.
-	Positions are worked out here from ArenaLayout.json again, not taken from the tools that built the arena.
+	Positions are worked out here from src/shared/Layouts again, not taken from the tools that built the arena.
 ]]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -27,7 +27,6 @@ local function near(a: number, b: number, slack: number?)
 end
 
 local game = roblox.deserializePlace(fs.readFile(PLACE))
-local layout = serde.decode("json", fs.readFile("src/shared/ArenaLayout.json"))
 local workspace, storage = game:GetService("Workspace"), game:GetService("ServerStorage")
 local replicated = game:GetService("ReplicatedStorage")
 
@@ -51,6 +50,7 @@ end
 
 -- Geometry ------------------------------------------------------------------------------------------------------
 local meshes = {}
+local here = {} -- the meshes a server with the big arena needs
 local store = storage:FindFirstChild("Meshes")
 check(store, "ServerStorage.Meshes exists")
 for _, value in store:GetDescendants() do
@@ -134,6 +134,7 @@ local function checkPlaceholder(part, where: string)
 	local mesh = meshes[key]
 	if check(mesh, `{where}: there is no geometry called {key}`) then
 		mesh.used += 1
+		here[key] = here[key] or not where:find("Duel ", 1, true) or nil
 		local k = Vector3.new(part.Size.X / mesh.size.X, part.Size.Y / mesh.size.Y, part.Size.Z / mesh.size.Z)
 		check(k.X > 0 and near(k.X, k.Z, 0.02 * k.X), `{where}: {key} is squashed sideways ({k})`)
 		return mesh.triangles, k
@@ -142,222 +143,248 @@ local function checkPlaceholder(part, where: string)
 end
 
 -- Arena ---------------------------------------------------------------------------------------------------------------
-local arena = workspace:FindFirstChild("Arena")
-check(arena, "workspace.Arena exists")
-local parts, drawn = 0, 0
-for _, part in arena:GetDescendants() do
-	if part:IsA("BasePart") then
-		parts += 1
-		local where = `{part.Parent.Name}/{part.Name}`
-		check(part.Anchored, `{where} is anchored`)
-		if part:GetAttribute("Mesh") then
-			drawn += (checkPlaceholder(part, where))
-			check(not part.CanCollide and not part.CanTouch and not part.CanQuery, `{where} is only for looks and must not collide`)
-			check(part.Transparency == 1 or not part:GetAttribute("MeshOnly"), `{where}: MeshOnly parts stay hidden until the mesh exists`)
-		elseif part:GetAttribute("StandIn") then
-			check(meshes[part:GetAttribute("StandIn")], `{where}: covered by a mesh that exists`)
-			check(part.Transparency == 1, `{where} is invisible`)
+for _, each in
+	{
+		{ file = "Main", arena = workspace:FindFirstChild("Arena") },
+		{ file = "Duel", arena = storage:FindFirstChild("DuelArena") },
+	}
+do
+	local layout, arena = serde.decode("json", fs.readFile(`src/shared/Layouts/{each.file}.json`)), each.arena
+	if not check(arena, `the arena {each.file} exists`) then
+		continue
+	end
+	local parts, drawn = 0, 0
+	for _, part in arena:GetDescendants() do
+		if part:IsA("BasePart") then
+			parts += 1
+			local where = `{part.Parent.Name}/{part.Name}`
+			check(part.Anchored, `{where} is anchored`)
+			if part:GetAttribute("Mesh") then
+				drawn += (checkPlaceholder(part, if each.file == "Duel" then "Duel " .. where else where))
+				check(not part.CanCollide and not part.CanTouch and not part.CanQuery, `{where} is only for looks and must not collide`)
+				check(
+					part.Transparency == 1 or not part:GetAttribute("MeshOnly"),
+					`{where}: MeshOnly parts stay hidden until the mesh exists`
+				)
+			elseif part:GetAttribute("StandIn") then
+				check(meshes[part:GetAttribute("StandIn")], `{where}: covered by a mesh that exists`)
+				check(part.Transparency == 1, `{where} is invisible`)
+			end
 		end
 	end
-end
-check(parts <= BUDGET.parts, `arena has {parts} parts`)
-check(drawn <= BUDGET.drawn, `arena draws {drawn} triangles`)
+	check(parts <= BUDGET.parts, `arena has {parts} parts`)
+	check(drawn <= BUDGET.drawn, `arena draws {drawn} triangles`)
 
-for _, name in { "Static", "Collision", "Core", "Bridges", "High", "Pads", "Movers", "Vents", "Spawns" } do
-	check(find(arena, name), `Arena.{name} exists`)
-end
-
--- A model with a colliding PrimaryPart called Hit, whose pivot is the given point
-local function model(path: string, top: number, pivot: { number }?)
-	local m = find(arena, path)
-	if not check(m and m.ClassName == "Model", `Arena.{path} is a Model`) then
-		return nil
+	for _, name in { "Static", "Collision", "Core", "Bridges", "High", "Pads", "Movers", "Vents", "Spawns" } do
+		check(find(arena, name), `Arena.{name} exists`)
 	end
-	local hit = m.PrimaryPart
-	if check(hit and hit.Name == "Hit", `{path}: PrimaryPart is Hit`) then
-		check(near(topOf(hit), top), `{path}: top at {topOf(hit)}, should be {top}`)
-		check(hit.CanCollide, `{path}: Hit collides`)
-		if pivot then
-			local at = (hit.CFrame * hit.PivotOffset).Position
-			check((at - Vector3.new(table.unpack(pivot))).Magnitude < 0.02, `{path}: pivot at {at}`)
+
+	-- A model with a colliding PrimaryPart called Hit, whose pivot is the given point
+	local function model(path: string, top: number, pivot: { number }?)
+		local m = find(arena, path)
+		if not check(m and m.ClassName == "Model", `Arena.{path} is a Model`) then
+			return nil
 		end
+		local hit = m.PrimaryPart
+		if check(hit and hit.Name == "Hit", `{path}: PrimaryPart is Hit`) then
+			check(near(topOf(hit), top), `{path}: top at {topOf(hit)}, should be {top}`)
+			check(hit.CanCollide, `{path}: Hit collides`)
+			if pivot then
+				local at = (hit.CFrame * hit.PivotOffset).Position
+				check((at - Vector3.new(table.unpack(pivot))).Magnitude < 0.02, `{path}: pivot at {at}`)
+			end
+		end
+		return m
 	end
-	return m
-end
 
--- Is this point on the floor? Walks over all collision boxes and wedges under a list of parents.
-local function standing(x: number, z: number, top: number, parents): boolean
-	for _, parent in parents do
-		for _, part in if parent:IsA("BasePart") then { parent } else parent:GetChildren() do
-			if part:IsA("BasePart") and part.CanCollide then
-				local at = part.CFrame:PointToObjectSpace(Vector3.new(x, top - 0.05, z))
-				local h = part.Size / 2
-				if math.abs(at.X) <= h.X and math.abs(at.Y) <= h.Y and math.abs(at.Z) <= h.Z then
-					-- the sloping side of a wedge rises from -Z to +Z
-					if part.ClassName ~= "WedgePart" or at.Y / h.Y <= at.Z / h.Z + 1e-3 then
-						return true
+	-- Is this point on the floor? Walks over all collision boxes and wedges under a list of parents.
+	local function standing(x: number, z: number, top: number, parents): boolean
+		for _, parent in parents do
+			for _, part in if parent:IsA("BasePart") then { parent } else parent:GetChildren() do
+				if part:IsA("BasePart") and part.CanCollide then
+					local at = part.CFrame:PointToObjectSpace(Vector3.new(x, top - 0.05, z))
+					local h = part.Size / 2
+					if math.abs(at.X) <= h.X and math.abs(at.Y) <= h.Y and math.abs(at.Z) <= h.Z then
+						-- the sloping side of a wedge rises from -Z to +Z
+						if part.ClassName ~= "WedgePart" or at.Y / h.Y <= at.Z / h.Z + 1e-3 then
+							return true
+						end
 					end
 				end
 			end
 		end
+		return false
 	end
-	return false
-end
 
-local function inOctagon(x: number, z: number, apothem: number): boolean
-	for k = 0, 7 do
-		local a = k * math.pi / 4
-		if x * math.cos(a) + z * math.sin(a) > apothem then
-			return false
+	local function inOctagon(x: number, z: number, apothem: number): boolean
+		for k = 0, 7 do
+			local a = k * math.pi / 4
+			if x * math.cos(a) + z * math.sin(a) > apothem then
+				return false
+			end
 		end
+		return true
 	end
-	return true
-end
 
--- Compares the ground with the octagon it should be, on a grid
-local function checkOctagon(name: string, position, apothem: number, parents, hole: number?)
-	local wrong, tested = 0, 0
-	for i = -22, 22 do
-		for j = -22, 22 do
-			local x, z = (i + 0.31) * apothem / 20, (j + 0.17) * apothem / 20
-			local slack = 0.05
-			local inside = inOctagon(x, z, apothem - slack) and not (hole and inOctagon(x, z, hole + slack))
-			local outside = not inOctagon(x, z, apothem + slack) or (hole ~= nil and inOctagon(x, z, hole - slack))
-			if inside or outside then
-				tested += 1
-				if standing(position[1] + x, position[3] + z, position[2], parents) ~= inside then
-					wrong += 1
+	-- Compares the ground with the octagon it should be, on a grid
+	local function checkOctagon(name: string, position, apothem: number, parents, hole: number?)
+		local wrong, tested = 0, 0
+		for i = -22, 22 do
+			for j = -22, 22 do
+				local x, z = (i + 0.31) * apothem / 20, (j + 0.17) * apothem / 20
+				local slack = 0.05
+				local inside = inOctagon(x, z, apothem - slack) and not (hole and inOctagon(x, z, hole + slack))
+				local outside = not inOctagon(x, z, apothem + slack) or (hole ~= nil and inOctagon(x, z, hole - slack))
+				if inside or outside then
+					tested += 1
+					if standing(position[1] + x, position[3] + z, position[2], parents) ~= inside then
+						wrong += 1
+					end
 				end
 			end
 		end
+		check(wrong == 0, `{name}: the ground differs from the octagon at {wrong} of {tested} points`)
 	end
-	check(wrong == 0, `{name}: the ground differs from the octagon at {wrong} of {tested} points`)
-end
 
-local collision = find(arena, "Collision")
-local function named(prefix: string)
-	local list = {}
-	for _, part in collision:GetChildren() do
-		if part.Name:sub(1, #prefix) == prefix then
-			table.insert(list, part)
+	local collision = find(arena, "Collision")
+	local function named(prefix: string)
+		local list = {}
+		for _, part in collision:GetChildren() do
+			if part.Name:sub(1, #prefix) == prefix then
+				table.insert(list, part)
+			end
 		end
+		return list
 	end
-	return list
-end
-local ring = named("Ring")
-check(#ring == 24, `the ring round the core is 8 boxes and 16 wedges, not {#ring} parts`)
-for _, part in ring do
-	check(near(topOf(part), layout.centre.position[2]), `{part.Name}: top at {topOf(part)}`)
-end
-checkOctagon("Centre", layout.centre.position, layout.centre.apothem, ring, layout.centre.core)
-for _, o in layout.outer do
-	local floor = {}
-	for k = 1, 4 do
-		local part = find(collision, `{o.name}{k}`)
-		if check(part, `Collision.{o.name}{k} exists`) then
-			check(near(topOf(part), o.position[2]), `{o.name}{k}: top at {topOf(part)}`)
-			table.insert(floor, part)
+	local ring = named("Ring")
+	check(#ring == 24, `the ring round the core is 8 boxes and 16 wedges, not {#ring} parts`)
+	for _, part in ring do
+		check(near(topOf(part), layout.centre.position[2]), `{part.Name}: top at {topOf(part)}`)
+	end
+	checkOctagon("Centre", layout.centre.position, layout.centre.apothem, ring, layout.centre.core)
+	for _, o in layout.outer do
+		local floor = {}
+		for k = 1, 4 do
+			local part = find(collision, `{o.name}{k}`)
+			if check(part, `Collision.{o.name}{k} exists`) then
+				check(near(topOf(part), o.position[2]), `{o.name}{k}: top at {topOf(part)}`)
+				table.insert(floor, part)
+			end
 		end
+		checkOctagon(o.name, o.position, o.apothem, floor)
 	end
-	checkOctagon(o.name, o.position, o.apothem, floor)
-end
 
-local wedges = {}
-for k = 1, 8 do
-	local m = model(`Core/Core{k}`, layout.centre.position[2])
-	if m then
-		table.insert(wedges, m)
-		check(m:FindFirstChild("Stone") and m:FindFirstChild("Glow"), `Core{k} has Stone and Glow`)
+	local wedges = {}
+	for k = 1, 8 do
+		local m = model(`Core/Core{k}`, layout.centre.position[2])
+		if m then
+			table.insert(wedges, m)
+			check(m:FindFirstChild("Stone") and m:FindFirstChild("Glow"), `Core{k} has Stone and Glow`)
+		end
 	end
-end
-checkOctagon("Core", layout.centre.position, layout.centre.core, wedges)
+	checkOctagon("Core", layout.centre.position, layout.centre.core, wedges)
 
-for _, h in layout.elevated do
-	local m = model(`High/{h.name}`, h.position[2], h.position)
-	if m then
-		checkOctagon(h.name, h.position, h.apothem, { m })
-	end
-end
-for _, b in layout.bridges do
-	local a, step = math.rad(b.angle), (b.to - b.from) / b.planks
-	local planks = {}
-	for i = 1, b.planks do
-		local d = b.from + step * (i - 0.5)
-		local m = model(`Bridges/{b.name}/Plank{i}`, b.top, { math.cos(a) * d, b.top, math.sin(a) * d })
-		table.insert(planks, m)
-	end
-	for d = b.from + 0.1, b.to - 0.1, 0.5 do
-		for _, side in { -b.width / 2 + 0.1, 0, b.width / 2 - 0.1 } do
-			local x, z = math.cos(a) * d - math.sin(a) * side, math.sin(a) * d + math.cos(a) * side
-			check(standing(x, z, b.top, planks), `{b.name} has a hole at {d}`)
+	for _, h in layout.elevated do
+		local m = model(`High/{h.name}`, h.position[2], h.position)
+		if m then
+			checkOctagon(h.name, h.position, h.apothem, { m })
 		end
 	end
-end
-for _, q in layout.pads do
-	local m = model(`Pads/{q.name}`, q.position[2], q.position)
-	if m then
-		check(m:GetAttribute("Target") == q.target, `{q.name}: Target`)
-		check(m:FindFirstChild("Glow"), `{q.name} has a Glow`)
-		check(near(m.PrimaryPart.Size.Y, q.radius * 2), `{q.name}: radius`)
-	end
-end
-for _, q in layout.vents do
-	local m = model(`Vents/{q.name}`, q.position[2], q.position)
-	if m then
-		check(near(m.PrimaryPart.Size.Y, q.radius * 2), `{q.name}: radius`)
-	end
-end
-for _, q in layout.movers do
-	local m = model(`Movers/{q.name}`, q.from[2], q.from)
-	if m then
-		check((m.PrimaryPart.Size - Vector3.new(table.unpack(q.size))).Magnitude < 0.01, `{q.name}: size`)
-	end
-end
-for _, q in layout.perches do
-	local floor = {}
-	for k = 1, 4 do
-		local part = find(collision, `{q.name}{k}`)
-		if check(part, `Collision.{q.name}{k} exists`) then
-			check(near(topOf(part), q.position[2]), `{q.name}{k}: top at {topOf(part)}`)
-			table.insert(floor, part)
+	for _, b in layout.bridges do
+		local a, step = math.rad(b.angle), (b.to - b.from) / b.planks
+		local planks = {}
+		for i = 1, b.planks do
+			local d = b.from + step * (i - 0.5)
+			local m = model(`Bridges/{b.name}/Plank{i}`, b.top, { math.cos(a) * d, b.top, math.sin(a) * d })
+			table.insert(planks, m)
+		end
+		for d = b.from + 0.1, b.to - 0.1, 0.5 do
+			for _, side in { -b.width / 2 + 0.1, 0, b.width / 2 - 0.1 } do
+				local x, z = math.cos(a) * d - math.sin(a) * side, math.sin(a) * d + math.cos(a) * side
+				check(standing(x, z, b.top, planks), `{b.name} has a hole at {d}`)
+			end
 		end
 	end
-	checkOctagon(q.name, q.position, q.apothem, floor)
-end
-for _, q in layout.arches do
-	local legA, legB, lintel = find(collision, `{q.name}LegA`), find(collision, `{q.name}LegB`), find(collision, `{q.name}Lintel`)
-	if check(legA and legB and lintel, `{q.name} has two legs and a lintel`) then
-		check(near(topOf(legA), layout.top + q.under) and near(topOf(legB), layout.top + q.under), `{q.name}: the legs reach the lintel`)
-		check(near(topOf(lintel), layout.top + q.under + q.lintel), `{q.name}: height`)
-		check(near((legA.CFrame.Position - legB.CFrame.Position).Magnitude, 2 * q.half), `{q.name}: width`)
-	end
-end
-for _, q in layout.pillars do
-	local part = find(collision, q.name)
-	if check(part, `Collision.{q.name} exists`) then
-		check(near(topOf(part), q.position[2] + q.height), `{q.name}: height`)
-		check(near(part.CFrame.Position.X, q.position[1]) and near(part.CFrame.Position.Z, q.position[3]), `{q.name}: position`)
-	end
-end
-for _, q in layout.spawns do
-	local part = find(arena, `Spawns/{q.name}`)
-	if check(part, `Spawns.{q.name} exists`) then
-		local at = Vector3.new(table.unpack(q.position))
-		check((part.CFrame.Position - at).Magnitude < 0.02, `{q.name}: position`)
-		check(part.CFrame.LookVector:Dot((Vector3.new(0, at.Y, 0) - at).Unit) > 0.999, `{q.name} faces the centre`)
-		check(not part.CanCollide and part.Transparency == 1, `{q.name} is only a marker`)
-	end
-end
--- Floors people see are where they stand
-for name, top in
-	{ RingRoad = 100, RingPad = 100, Core1 = 100, Core2 = 100, HighTop = 124, Mover = 100, Plank1 = 100, Plank2 = 100, Plank3 = 100 }
-do
-	for _, part in arena:GetDescendants() do
-		if part:IsA("BasePart") and part:GetAttribute("Mesh") == `Arena/{name}` then
-			check(near(topOf(part), top, 0.13), `{name}: seen at {topOf(part)}, walked on at {top}`)
-			break
+	for _, q in layout.pads do
+		local m = model(`Pads/{q.name}`, q.position[2], q.position)
+		if m then
+			check(m:GetAttribute("Target") == q.target, `{q.name}: Target`)
+			check(m:FindFirstChild("Glow"), `{q.name} has a Glow`)
+			check(near(m.PrimaryPart.Size.Y, q.radius * 2), `{q.name}: radius`)
 		end
 	end
+	for _, q in layout.vents do
+		local m = model(`Vents/{q.name}`, q.position[2], q.position)
+		if m then
+			check(near(m.PrimaryPart.Size.Y, q.radius * 2), `{q.name}: radius`)
+		end
+	end
+	for _, q in layout.movers do
+		local m = model(`Movers/{q.name}`, q.from[2], q.from)
+		if m then
+			check((m.PrimaryPart.Size - Vector3.new(table.unpack(q.size))).Magnitude < 0.01, `{q.name}: size`)
+		end
+	end
+	for _, q in layout.perches do
+		local floor = {}
+		for k = 1, 4 do
+			local part = find(collision, `{q.name}{k}`)
+			if check(part, `Collision.{q.name}{k} exists`) then
+				check(near(topOf(part), q.position[2]), `{q.name}{k}: top at {topOf(part)}`)
+				table.insert(floor, part)
+			end
+		end
+		checkOctagon(q.name, q.position, q.apothem, floor)
+	end
+	for _, q in layout.arches do
+		local legA, legB, lintel = find(collision, `{q.name}LegA`), find(collision, `{q.name}LegB`), find(collision, `{q.name}Lintel`)
+		if check(legA and legB and lintel, `{q.name} has two legs and a lintel`) then
+			check(
+				near(topOf(legA), layout.top + q.under) and near(topOf(legB), layout.top + q.under),
+				`{q.name}: the legs reach the lintel`
+			)
+			check(near(topOf(lintel), layout.top + q.under + q.lintel), `{q.name}: height`)
+			check(near((legA.CFrame.Position - legB.CFrame.Position).Magnitude, 2 * q.half), `{q.name}: width`)
+		end
+	end
+	for _, q in layout.pillars do
+		local part = find(collision, q.name)
+		if check(part, `Collision.{q.name} exists`) then
+			check(near(topOf(part), q.position[2] + q.height), `{q.name}: height`)
+			check(near(part.CFrame.Position.X, q.position[1]) and near(part.CFrame.Position.Z, q.position[3]), `{q.name}: position`)
+		end
+	end
+	for _, q in layout.spawns do
+		local part = find(arena, `Spawns/{q.name}`)
+		if check(part, `Spawns.{q.name} exists`) then
+			local at = Vector3.new(table.unpack(q.position))
+			check((part.CFrame.Position - at).Magnitude < 0.02, `{q.name}: position`)
+			check(part.CFrame.LookVector:Dot((Vector3.new(0, at.Y, 0) - at).Unit) > 0.999, `{q.name} faces the centre`)
+			check(not part.CanCollide and part.Transparency == 1, `{q.name} is only a marker`)
+		end
+	end
+	-- Floors people see are where they stand
+	for name, top in
+		{
+			RingRoad = 100,
+			RingPad = 100,
+			Core1 = 100,
+			Core2 = 100,
+			HighTop = layout.elevated[1].position[2],
+			Mover = 100,
+			Plank1 = 100,
+			Plank2 = 100,
+			Plank3 = 100,
+		}
+	do
+		for _, part in arena:GetDescendants() do
+			if part:IsA("BasePart") and part:GetAttribute("Mesh") == `Arena/{name}` then
+				check(near(topOf(part), top, 0.13), `{name}: seen at {topOf(part)}, walked on at {top}`)
+				break
+			end
+		end
+	end
+	print(`{each.file}: {parts} parts, {drawn} triangles drawn`)
 end
 
 -- Weapons ---------------------------------------------------------------------------------------------------------------
@@ -423,7 +450,7 @@ for key, mesh in meshes do
 	end
 end
 check(#unused == 0, `meshes nobody uses: {table.concat(unused, ", ")}`)
-print(`arena: {parts} parts, {drawn} triangles drawn; {total} meshes, {closed} of them closed`)
+print(`{total} meshes, {closed} of them closed`)
 
 -- In the running game ---------------------------------------------------------------------------------------------------
 -- The real server in the imitated engine: do placeholders turn into meshes, and do fighters hold their weapons?
@@ -484,7 +511,11 @@ for _, root in { World.Arena, Assets.Weapons } do
 		end
 	end
 end
-check(released == total, `{total - released} EditableMeshes were left in memory`)
+local needed = 0
+for _ in here do
+	needed += 1
+end
+check(released == needed, `{released} EditableMeshes were made and removed again, not {needed}`)
 check(waiting == 0, `{waiting} placeholders were not replaced`)
 check(hidden == 0, `{hidden} meshes stayed invisible`)
 for _, path in { "Pads", "Vents", "High", "Core", "Movers" } do

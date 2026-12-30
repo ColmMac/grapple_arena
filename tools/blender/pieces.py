@@ -408,6 +408,12 @@ def outer_paving(seed, stone=F1, dark=F3):
     return join(out)
 
 
+def duel_paving(seed=36, stone=F1, dark=F3):
+    """Two rings of stones round the core of the duel arena"""
+    rng = random.Random(seed)
+    return join([arc_stones(rng, 0, 0, 16.7, 19.6, 30, stone), arc_stones(rng, 0, 0, 23.2, 25.8, 40, dark, 0.75, 0.1)])
+
+
 # Landmarks ---------------------------------------------------------------------------------------------------------------
 def courses(rng, w, d, h, rows, colour, jitter=0.12, taper=1.0, bev=0.2, amount=0.07):
     """A pier of big stacked blocks"""

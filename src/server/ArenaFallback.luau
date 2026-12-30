@@ -1,6 +1,6 @@
 --!strict
 --[[
-	A plain arena made of Parts, straight from ArenaLayout.json, with the structure docs/ARCHITECTURE.md describes.
+	A plain arena made of Parts, straight from ArenaLayout.luau, with the structure docs/ARCHITECTURE.md describes.
 	It fills in whatever `workspace.Arena` lacks, down to a single missing pad, so the game can always be played.
 	Everything it makes sits exactly where the real models go.
 ]]

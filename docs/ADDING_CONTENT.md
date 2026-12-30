@@ -25,13 +25,13 @@ Skins, titles and trails for it go in `ProgressionConfig.luau`. Mastery is creat
 
 ## Change or add an arena
 
-[`src/shared/ArenaLayout.json`](../src/shared/ArenaLayout.json) says where everything is: platforms, bridges, moving platforms, pads, vents, pillars, arches, perches, hook points, spawns and the borders. Blender, the server, the clients and the bots all read it. After a change run `tools/build_assets.sh`, or the models will no longer match the ground.
+[`src/shared/Layouts/Main.json`](../src/shared/Layouts/Main.json) and [`Duel.json`](../src/shared/Layouts/Duel.json) (the small one for duels) say where everything is: platforms, bridges, moving platforms, pads, vents, pillars, arches, perches, hook points, spawns and the borders. Blender, the server, the clients and the bots all read it. After a change run `tools/build_assets.sh`, or the models will no longer match the ground.
 
 Hook points: every place people stand on needs at least two within 75 studs, and every hook point two others within 70 (`tests/systems` checks both). About 24 studs above a floor gives long passes at the height of a sword; from 32 on people mostly fly over heads. Hook points alone need no `tools/build_assets.sh`.
 
 Without `assets/roblox/Arena.rbxm` the server builds the same layout from plain parts (`src/server/ArenaFallback.luau`), so a new layout can be played before anything is modelled.
 
-A second arena is not supported out of the box. The way there: a second layout file and `Arena` model, `ArenaService` choosing one in `reset()`, and the modules that now require `ArenaLayout` directly (`grep -rl ArenaLayout src`) asking `ArenaService` or a workspace attribute which one is in use. `ArenaService.reset` already rebuilds the arena between matches, so that is the moment to swap.
+A server has one arena for as long as it runs: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. A third arena needs a layout, a line in `tools/blender/build_all.py`, its model in `default.project.json` and a kind of its own there. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2.
 
 ## Add an arena event
 

@@ -2,7 +2,8 @@
 	Turns build/assets (written by tools/blender/build_all.py) into the models Rojo puts in the place:
 		assets/roblox/Meshes.rbxm   ServerStorage.Meshes: compressed geometry, one StringValue per mesh in a folder per group
 		assets/roblox/Weapons.rbxm  ReplicatedStorage.Assets.Weapons: templates
-		assets/roblox/Arena.rbxm    workspace.Arena, laid out as docs/ARCHITECTURE.md says
+		assets/roblox/Arena.rbxm      workspace.Arena, laid out as docs/ARCHITECTURE.md says
+		assets/roblox/DuelArena.rbxm  ServerStorage.DuelArena, the same for duels
 
 	A visual that is a mesh is a plain Part here, with the attribute Mesh = "Group/Name". src/server/Services/MeshStore.luau
 	puts the real mesh in its place when the server starts. Other attributes on such a part:
@@ -129,64 +130,67 @@ end
 fs.writeFile(`{TARGET}/Weapons.rbxm`, roblox.serializeModel({ rack }))
 
 -- Arena -----------------------------------------------------------------------------------------------
-local root = Instance.new("Folder")
-root.Name = "Arena"
-local places = { [""] = root }
+for name, spec in arena.arenas do
+	local root = Instance.new("Folder")
+	root.Name = name
+	local places = { [""] = root }
 
-local function place(path: string)
-	if places[path] then
-		return places[path]
+	local function place(path: string)
+		if places[path] then
+			return places[path]
+		end
+		local parent, name = path:match("^(.*)/([^/]+)$")
+		local info = spec.groups[path] or { kind = "Folder" }
+		local node = Instance.new(info.kind)
+		node.Name = name or path
+		for key, value in info.attributes or {} do
+			node:SetAttribute(key, value)
+		end
+		places[path] = node
+		node.Parent = place(parent or "")
+		return node
 	end
-	local parent, name = path:match("^(.*)/([^/]+)$")
-	local info = arena.groups[path] or { kind = "Folder" }
-	local node = Instance.new(info.kind)
-	node.Name = name or path
-	for key, value in info.attributes or {} do
-		node:SetAttribute(key, value)
-	end
-	places[path] = node
-	node.Parent = place(parent or "")
-	return node
-end
 
-local triangles, parts = 0, 0
-for _, path in sorted(arena.groups) do
-	place(path)
+	local triangles, parts = 0, 0
+	for _, path in sorted(spec.groups) do
+		place(path)
+	end
+	for _, each in spec.parts do
+		local part = Instance.new(each.cls)
+		part.Name = each.name
+		part.Anchored = true
+		if each.shape == "Cylinder" then
+			part.Shape = Enum.PartType.Cylinder
+		end
+		part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		part.Size = Vector3.new(table.unpack(each.size))
+		part.CFrame = CFrame.new(table.unpack(each.cf))
+		part.Color = hex(each.color)
+		part.Material = Enum.Material[each.material]
+		part.Transparency = each.transparency
+		part.CastShadow = each.shadow == true
+		part.CanCollide, part.CanTouch, part.CanQuery = each.collide == true, each.touch == true, each.query == true
+		for key, value in each.attributes do
+			part:SetAttribute(key, if key == "MeshColor" then hex(value) else value)
+		end
+		if each.light then
+			local light = Instance.new("PointLight")
+			light.Color, light.Range, light.Brightness, light.Shadows =
+				hex(each.light.color), each.light.range, each.light.brightness, false
+			light.Parent = part
+		end
+		local parent = place(each.path)
+		part.Parent = parent
+		if each.primary then
+			-- the model's pivot is the middle of its top surface, so PivotTo(CFrame.new(layout position)) puts it in place
+			part.PivotOffset = part.CFrame:Inverse() * CFrame.new(table.unpack(each.pivot))
+			parent.PrimaryPart = part
+		end
+		parts += 1
+		if each.attributes.Mesh then
+			triangles += arena.meshes[each.attributes.Mesh].tris
+		end
+	end
+	fs.writeFile(`{TARGET}/{name}.rbxm`, roblox.serializeModel({ root }))
+	print(`{name}: {parts} parts, {triangles} triangles drawn`)
 end
-for _, spec in arena.parts do
-	local part = Instance.new(spec.cls)
-	part.Name = spec.name
-	part.Anchored = true
-	if spec.shape == "Cylinder" then
-		part.Shape = Enum.PartType.Cylinder
-	end
-	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	part.Size = Vector3.new(table.unpack(spec.size))
-	part.CFrame = CFrame.new(table.unpack(spec.cf))
-	part.Color = hex(spec.color)
-	part.Material = Enum.Material[spec.material]
-	part.Transparency = spec.transparency
-	part.CastShadow = spec.shadow == true
-	part.CanCollide, part.CanTouch, part.CanQuery = spec.collide == true, spec.touch == true, spec.query == true
-	for key, value in spec.attributes do
-		part:SetAttribute(key, if key == "MeshColor" then hex(value) else value)
-	end
-	if spec.light then
-		local light = Instance.new("PointLight")
-		light.Color, light.Range, light.Brightness, light.Shadows = hex(spec.light.color), spec.light.range, spec.light.brightness, false
-		light.Parent = part
-	end
-	local parent = place(spec.path)
-	part.Parent = parent
-	if spec.primary then
-		-- the model's pivot is the middle of its top surface, so PivotTo(CFrame.new(layout position)) puts it in place
-		part.PivotOffset = part.CFrame:Inverse() * CFrame.new(table.unpack(spec.pivot))
-		parent.PrimaryPart = part
-	end
-	parts += 1
-	if spec.attributes.Mesh then
-		triangles += arena.meshes[spec.attributes.Mesh].tris
-	end
-end
-fs.writeFile(`{TARGET}/Arena.rbxm`, roblox.serializeModel({ root }))
-print(`arena: {parts} parts, {triangles} triangles drawn`)

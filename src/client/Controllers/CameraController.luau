@@ -238,6 +238,33 @@ local function lookAtKiller(camera: Camera, eliminated: Look, dt: number)
 	finish(camera, turned + camera.CFrame.Position:Lerp(away, 1 - math.exp(-4 * dt)), dt, -6)
 end
 
+-- Out until the next round of a duel: over the shoulder of somebody who still fights, a teammate if there is one
+local function watched(): Model?
+	local match = State.get("Match")
+	local fighters = workspace:FindFirstChild("Fighters")
+	if not match or match.mode ~= "DUEL" or match.phase ~= "Active" or not match.inMatch or not fighters then
+		return nil
+	end
+	local own = if character then character:GetAttribute("Team") else nil
+	local other: Model? = nil
+	for _, model in fighters:GetChildren() do
+		if model:IsA("Model") and model ~= character and model:GetAttribute("State") ~= "Dead" and rootOf(model) then
+			if own and model:GetAttribute("Team") == own then
+				return model
+			end
+			other = other or model
+		end
+	end
+	return other
+end
+
+local function watch(camera: Camera, model: Model, root: BasePart, dt: number)
+	local turn = CFrame.fromOrientation(math.rad(-18), model:GetAttribute("AimYaw") or 0, 0)
+	local rotation = camera.CFrame.Rotation:Lerp(turn, 1 - math.exp(-3 * dt))
+	local wanted = root.Position + FOCUS - rotation.LookVector * 15
+	finish(camera, rotation + camera.CFrame.Position:Lerp(wanted, 1 - math.exp(-8 * dt)), dt, 0)
+end
+
 local function circle(camera: Camera, dt: number)
 	orbit += dt * ORBIT_SPEED
 	orbitBlend = math.min(orbitBlend + dt / 1.6, 1)
@@ -292,7 +319,9 @@ local function update(dt: number)
 	if eliminated and (fighting or os.clock() - eliminated.at > ELIMINATED_LOOK) then
 		look, eliminated = nil, nil
 	end
-	local now = if fighting then "Follow" elseif eliminated then "Look" else "Orbit"
+	local other = if fighting or eliminated then nil else watched()
+	local otherRoot = rootOf(other)
+	local now = if fighting then "Follow" elseif eliminated then "Look" elseif otherRoot then "Watch" else "Orbit"
 	if now ~= mode then
 		if now == "Follow" and root then
 			-- start behind the fighter, facing where it was put down to face
@@ -309,6 +338,8 @@ local function update(dt: number)
 		follow(camera, root, dt)
 	elseif eliminated then
 		lookAtKiller(camera, eliminated, dt)
+	elseif other and otherRoot then
+		watch(camera, other, otherRoot, dt)
 	else
 		circle(camera, dt)
 	end

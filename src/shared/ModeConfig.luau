@@ -2,12 +2,13 @@
 -- The kinds of match the main arena plays, and the numbers behind each. What happens in them: server/Services/ModeService.
 local ModeConfig = {}
 
-export type ModeId = "FFA" | "TDM" | "KOTH" | "CTF"
+export type ModeId = "FFA" | "TDM" | "KOTH" | "CTF" | "DUEL"
 export type Mode = {
 	id: ModeId,
 	name: string,
 	goal: string, -- one line, shown before the match
 	teams: boolean,
+	rounds: boolean?, -- nobody comes back before the next round; a point is a round won
 	limit: number, -- team points that end the match early; 0: only the clock does
 }
 
@@ -18,11 +19,21 @@ ModeConfig.Modes = {
 	TDM = { id = "TDM", name = "TEAM DEATHMATCH", goal = "First team to 30 eliminations", teams = true, limit = 30 },
 	KOTH = { id = "KOTH", name = "KING OF THE HILL", goal = "Hold the hill for 60 seconds", teams = true, limit = 60 },
 	CTF = { id = "CTF", name = "CAPTURE THE FLAG", goal = "Bring their flag to yours 3 times", teams = true, limit = 3 },
+	-- only on servers for duels, see Place
+	DUEL = { id = "DUEL", name = "DUEL", goal = "First to 3 rounds", teams = true, rounds = true, limit = 3 },
 } :: { [string]: Mode }
 
 ModeConfig.Teams = {
 	{ name = "Blue", color = Color3.fromRGB(72, 150, 255) },
 	{ name = "Red", color = Color3.fromRGB(255, 84, 80) },
+}
+
+ModeConfig.Duel = {
+	Round = 90, -- seconds; then the side with more fighters left wins, then the one with more health
+	Countdown = 3, -- before every round after the first
+	Pause = 3.5, -- after a round
+	Settle = 0.35, -- somebody who goes down this soon after the last enemy still counts: then nobody won
+	Most = 9, -- rounds, however many were drawn
 }
 
 ModeConfig.Hill = {

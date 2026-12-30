@@ -31,12 +31,17 @@ function H.section(name: string)
 end
 
 -- options.patch: { GameConfig = "lua that runs before the module returns", ... }
+-- options.duel: how many on each side; the server is then one for duels, with the small arena
 -- options.fast (default true): short waits between matches and no arena events, so that a test is about one thing
 -- options.poses (default 5): real clients pose the bodies only every so many frames. All of the code still runs, but its
 -- CFrames, native in Roblox and slow here, no longer take most of a test's time. 1 = every frame, as in the game.
 function H.boot(options: any?)
 	local o = options or {}
 	Engine.loadPlace(BUILD)
+	if o.duel then
+		Engine.service("Workspace"):SetAttribute("Kind", "Duel")
+		Engine.service("Workspace"):SetAttribute("TeamSize", o.duel)
+	end
 	local every = o.poses or 5
 	if every > 1 then
 		Engine.patches.AnimationController = function(source)

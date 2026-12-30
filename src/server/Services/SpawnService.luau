@@ -93,6 +93,7 @@ local function choose(id: number, team: number?): CFrame
 		local score = nearest
 			+ random:NextNumber() * JITTER
 			- (if ArenaService.isSafe(spot.frame.Position) then 0 else 1e4)
+			- (if time - spot.takenAt < RESERVED then 200 else 0) -- two of a team side by side, not in one place
 			- (if ModeService.spawnable(team, spot.frame.Position) then 0 else 1e3)
 		if score > bestScore then
 			best, bestScore = spot, score

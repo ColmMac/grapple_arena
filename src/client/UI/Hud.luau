@@ -160,6 +160,9 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 			end
 			return "Take their flag"
 		end
+		if objective.round then
+			return `Round {objective.round}, first to {objective.limit}`
+		end
 		return `First to {objective.limit}`
 	end
 	local function showTeams()
@@ -557,7 +560,7 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			return
 		end
 		back = os.clock() + GameConfig.Match.RespawnDelay
-		how.Text, who.Text = "Knocked out", "GET BACK UP"
+		how.Text, who.Text = "Knocked out", if match.mode == "DUEL" then "WATCH AND WAIT" else "GET BACK UP"
 		box.Visible = true
 		Kit.pop(box, 1.1)
 	end
@@ -601,8 +604,10 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			return
 		end
 		local left = back - os.clock()
-		bar.set(1 - left / GameConfig.Match.RespawnDelay, true)
-		local text = if left > 0 then `Back in {math.ceil(left)}` else "Getting ready"
+		local match = State.get("Match")
+		local rounds = match ~= nil and match.mode == "DUEL"
+		bar.set(if rounds then 0 else 1 - left / GameConfig.Match.RespawnDelay, true)
+		local text = if rounds then "Out until the next round" elseif left > 0 then `Back in {math.ceil(left)}` else "Getting ready"
 		if text ~= shown then
 			shown = text
 			when.Text = text

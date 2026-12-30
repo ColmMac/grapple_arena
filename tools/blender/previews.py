@@ -64,10 +64,11 @@ def arena_scene(A):
     scene.sky()
 
 
+DUEL_VIEWS = {"duel_overview": ((95, -120, 175), (0, 0, 104), 30), "duel_ground": ((62, -4, 109), (0, 2, 106), 24)}
+
+
 def arena_pictures(folder, views=None, samples=32):
     os.makedirs(folder, exist_ok=True)
-    for name, (at, look, lens) in ARENA_VIEWS.items():
-        if views and name not in views:
-            continue
+    for name, (at, look, lens) in (views or ARENA_VIEWS).items():
         scene.camera(at, look, lens=lens, far=5000)
         scene.shoot(os.path.join(folder, name + ".jpg"), 1600, 900, samples, quality=84)

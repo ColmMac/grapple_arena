@@ -4,7 +4,7 @@
 	Teams, team deathmatch, the hill and the flags, in the imitated engine. The bots-* parts watch bots play the objective.
 ]]
 local process = require("@lune/process")
-local PARTS = { "rules", "tdm", "koth", "ctf", "screen", "bots-koth", "bots-ctf" }
+local PARTS = { "rules", "tdm", "koth", "ctf", "screen", "bots-koth", "bots-ctf", "duel", "duel-end", "bots-duel" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -202,6 +202,123 @@ elseif part == "screen" then
 		Engine.run(0.5)
 		check("victory", texts(ann):find("VICTORY 1%-0") ~= nil, texts(ann))
 		check("defeat", texts(bob):find("DEFEAT 0%-1") ~= nil, texts(bob))
+	end)
+elseif part == "duel" then
+	H.boot({ duel = 1, patch = { ModeConfig = "ModeConfig.Duel.Round = 20" } })
+	group("a duel", { "ModeService", "Hud" }, function()
+		local ann = H.join("Ann", { scripts = true })
+		local bob = H.join("Bob", { scripts = true })
+		H.start({ ann, bob })
+		local function shown(client: any, text: string): boolean
+			for _, d in client.player.PlayerGui:GetDescendants() do
+				if d.ClassName == "TextLabel" and d.Text:find(text, 1, true) then
+					return true
+				end
+			end
+			return false
+		end
+		local function beat(winner: any, loser: any)
+			local from, to = H.fighter(winner), H.fighter(loser)
+			Engine.call(function()
+				H.S.Damage.apply(to, { from = from, amount = 500, cause = "Health", hitstun = 0 })
+			end)
+		end
+		local a, b = H.fighter(ann), H.fighter(bob)
+		local first = a.team
+		check("the small arena", Engine.service("Workspace").Arena.Static:FindFirstChild("Outer3") == nil)
+		check("each on the own island", (a.root.Position.X > 0) == (a.team == 1) and a.root.Position.X * b.root.Position.X < 0)
+		check("mode", info().mode == "DUEL" and info().round == 1 and info().limit == 3)
+		Engine.run(0.5)
+		check("the round is shown", shown(ann, "Round 1"))
+
+		beat(ann, bob)
+		Engine.run(1.5)
+		check("a point for the round", info().scores[first] == 1 and info().scores[3 - first] == 0)
+		check("no way back before the next round", H.fighter(bob) == nil or not H.fighter(bob).alive)
+		check("the one who is out is told", shown(bob, "Out until the next round"))
+		check("round two", H.waitPhase("Countdown", 6) and info().round == 2, info().round)
+		check("it begins", H.waitPhase("Active", 8))
+		Engine.run(0.6)
+		a, b = H.fighter(ann), H.fighter(bob)
+		check("both are back with full health", a and b and a.alive and b.alive and a.humanoid.Health == 100 and b.humanoid.Health == 100)
+
+		-- time runs out: the one with more health wins
+		Engine.call(function()
+			H.S.Damage.apply(a, { from = b, amount = 30, cause = "Health", hitstun = 0 })
+		end)
+		check("time runs out", H.waitPhase("Countdown", 30) and info().scores[3 - first] == 1, info().scores[3 - first])
+		H.waitPhase("Active", 8)
+		Engine.run(0.6)
+
+		-- both at once: nobody gets it
+		beat(ann, bob)
+		Engine.call(function()
+			H.S.Damage.eliminate(H.fighter(ann), "RingOut")
+		end)
+		check("a draw is played again", H.waitPhase("Countdown", 8) and info().scores[1] == 1 and info().scores[2] == 1)
+		for _ = 1, 2 do
+			H.waitPhase("Active", 8)
+			Engine.run(0.6)
+			beat(ann, bob)
+			for _ = 1, 60 do -- the next round, or the end
+				Engine.run(0.1)
+				if H.phase() == "Countdown" or H.phase() == "Results" then
+					break
+				end
+			end
+		end
+		check("three rounds win", info().scores[first] == 3 and (H.phase() == "Results" or H.waitPhase("Results", 8)), H.phase())
+		Engine.run(0.3)
+		local got = ann:last("Results")
+		check("results name the winner", got ~= nil and got.winnerTeam == first and got.mode == "DUEL")
+	end)
+elseif part == "duel-end" then
+	H.boot({ duel = 1 })
+	group("somebody leaves a duel", { "ModeService" }, function()
+		local ann, bob = H.join("Ann"), H.join("Bob")
+		H.start({ ann, bob })
+		local first = H.fighter(ann).team
+		bob:send("LeaveMatch")
+		check("the other one wins", H.waitPhase("Results", 10), H.phase())
+		Engine.run(0.3)
+		local got = ann:last("Results")
+		check("and is told", got ~= nil and got.winnerTeam == first)
+	end)
+elseif part == "bots-duel" then
+	H.boot({
+		fast = false,
+		duel = 3,
+		patch = { GameConfig = "GameConfig.Match.Intermission = 2 GameConfig.Match.WeaponSelect = 4 GameConfig.Bots.WaitBeforeFill = 2" },
+	})
+	group("bots fill a duel of three against three", { "ModeService", "BotService" }, function()
+		local ann = H.join("Ann")
+		ann:send("JoinMatch")
+		H.waitPhase("WeaponSelect", 60)
+		ann:send("SelectWeapon", "Spear", true)
+		check("the duel starts", H.waitPhase("Active", 60), H.phase())
+		local one, two = teams()
+		check("three on each side", #one == 3 and #two == 3, `{#one}:{#two}`)
+		local near = true
+		for _, fighter in H.S.Fighter.all() do
+			near = near and (fighter.root.Position.X > 0) == (fighter.team == 1)
+			for _, other in H.S.Fighter.all() do
+				near = near and (other == fighter or (other.root.Position - fighter.root.Position).Magnitude > 3)
+			end
+		end
+		check("beside each other on the own side", near)
+		local fallen, alone = 0, 0
+		H.S.Damage.Eliminated:Connect(function(e)
+			fallen += 1
+			alone += if e.cause == "RingOut" and not e.killer and e.victim.id < 0 then 1 else 0
+		end)
+		local until_ = 0
+		while H.phase() ~= "Results" and info().round < 3 and until_ < 200 do
+			Engine.run(0.5)
+			until_ += 0.5
+		end
+		print(`  {until_} s, round {info().round}, {info().scores[1]}:{info().scores[2]}, {fallen} out, {alone} of them fell alone`)
+		check("rounds are decided", info().round >= 3 or H.phase() == "Results", info().round)
+		check("by fighting", fallen >= 4 and alone <= fallen * 0.5, `{alone} of {fallen}`)
 	end)
 else
 	local mode = if part == "bots-koth" then "KOTH" else "CTF"

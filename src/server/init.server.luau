@@ -1,6 +1,21 @@
 --!strict
 -- The only server Script. Starts everything in two steps: init() prepares, start() begins. A part that fails does not stop the others.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Place = require(ReplicatedStorage.Shared.Place)
+-- Before anything reads a layout or looks for the arena
+Place.apply()
+if Place.isDuel() then
+	local big = workspace:FindFirstChild("Arena")
+	if big then
+		big:Destroy()
+	end
+	local small = ServerStorage:FindFirstChild("DuelArena")
+	if small then
+		small.Name = "Arena"
+		small.Parent = workspace
+	end
+end
 require(ReplicatedStorage.Shared.Net) -- makes the remotes before anything else
 
 -- Earlier entries may be used by later ones during init

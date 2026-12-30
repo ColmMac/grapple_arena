@@ -12,7 +12,7 @@ local TAU = math.pi * 2
 export type Mover = { from: Vector3, to: Vector3, period: number, phase: number }
 export type Bounds = { radius: number, floor: number }
 
--- [x, y, z] from ArenaLayout.json
+-- [x, y, z] from ArenaLayout.luau
 function ArenaMotion.vector(list: { number }): Vector3
 	return Vector3.new(list[1], list[2], list[3])
 end
