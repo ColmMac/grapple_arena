@@ -4,7 +4,6 @@
 	First the plain maths (layout zones, formatting, table rows, which screen is on top), then the real interface: it is started
 	against a stand-in for Roblox (ui_tools/engine.luau) and taken through a whole match on every screen size. Exit code 1 on failure.
 ]]
-local fs = require("@lune/fs")
 local process = require("@lune/process")
 local PARTS = { "rules", "568x320", "667x375", "812x375", "1024x768", "1280x720", "1920x1080", "3440x1440", "details" }
 local part = process.args[1]
@@ -26,6 +25,7 @@ local Layout = require("../src/client/UI/Layout")
 local Mastery = require("../src/client/UI/Mastery")
 local E = require("./ui_tools/engine")
 local Samples = require("./ui_tools/samples")
+local TouchLayout = (require :: any)("../src/client/Controllers/Animation/TouchLayout")
 
 local checks, failures = 0, 0
 local function check(ok, text)
@@ -94,25 +94,41 @@ local function rules()
 			end
 		end
 	end
-	do -- the corners kept free for thumbs are as large as the real buttons (skipped while that module is missing)
-		if fs.isFile("src/client/Controllers/Animation/TouchLayout.luau") then
-			local Touch = (require :: any)("../src/client/Controllers/Animation/TouchLayout")
-			for _, size in SIZES do
-				for _, wish in { 0.7, 1, 1.4 } do
-					local canvas = Layout.canvas(size[1], size[2], true, 0, 0)
-					local zones, s = Layout.touchZones(canvas, wish), canvas.scale
-					local real = Touch.compute(size[1], size[2], wish)
-					local spots = table.clone(real.buttons)
-					spots.Stick = real.stick
-					for name, spot in spots do
-						local zone = if name == "Stick" then zones.stick else zones.buttons
-						check(
-							spot.x - spot.size / 2 >= zone.x * s - 1
-								and spot.x + spot.size / 2 <= (zone.x + zone.w) * s + 1
-								and spot.y - spot.size / 2 >= zone.y * s - 1,
-							`{size[1]}x{size[2]} at {wish}: the touch control {name} is outside its corner`
-						)
-					end
+	-- the corners kept free for thumbs are as large as the real buttons
+	for _, size in SIZES do
+		for _, wish in { 0.7, 1, 1.4 } do
+			local canvas = Layout.canvas(size[1], size[2], true, 0, 0)
+			local zones, s = Layout.touchZones(canvas, wish), canvas.scale
+			local real = TouchLayout.compute(size[1], size[2], wish)
+			local spots = table.clone(real.buttons)
+			spots.Stick = real.stick
+			for name, spot in spots do
+				local zone = if name == "Stick" then zones.stick else zones.buttons
+				check(
+					spot.x - spot.size / 2 >= zone.x * s - 1
+						and spot.x + spot.size / 2 <= (zone.x + zone.w) * s + 1
+						and spot.y - spot.size / 2 >= zone.y * s - 1,
+					`{size[1]}x{size[2]} at {wish}: the touch control {name} is outside its corner`
+				)
+			end
+		end
+	end
+	-- whatever size the player wants, no button lies on a part of the match display. The third number: a notch, both sides.
+	for _, size in { { 568, 320 }, { 667, 375 }, { 812, 375, 44 }, { 932, 430, 59 }, { 1024, 768 }, { 1180, 820 }, { 1366, 1024 } } do
+		local width, height = size[1] - 2 * (size[3] or 0), size[2] - (if size[3] then 21 else 0)
+		local canvas = Layout.canvas(width, height, true, 208, 58)
+		local limit = Layout.touchLimit(canvas)
+		check(limit >= 1.2, `{size[1]}x{size[2]}: buttons can only grow to {limit}`)
+		for _, wish in { 0.7, 1, 1.2, 1.35, 1.5, 2.5 } do
+			local where = `{size[1]}x{size[2]} with buttons at {wish}`
+			local zones, s = Layout.hud(canvas, wish), canvas.scale
+			check(zones.callout.w >= 159.9, `{where}: a callout has only {zones.callout.w} units`)
+			check(zones.banner.w >= 150, `{where}: an announcement has only {zones.banner.w} units`)
+			for button, spot in TouchLayout.compute(width, height, math.min(wish, limit)).buttons do
+				for name, zone in zones do
+					local dx = spot.x / s - math.clamp(spot.x / s, zone.x, zone.x + zone.w)
+					local dy = spot.y / s - math.clamp(spot.y / s, zone.y, zone.y + zone.h)
+					check(math.sqrt(dx * dx + dy * dy) >= spot.size / 2 / s, `{where}: {button} lies on the {name}`)
 				end
 			end
 		end
@@ -447,8 +463,10 @@ local function playThrough(size, touch)
 	equal(Router.top(), nil, `{where}: the fight has no menu`)
 	equal(State.get("MenuOpen"), false, `{where}: the fight has the mouse`)
 	inspect(`{where} countdown`, touch)
+	State.set("Fighting", true) -- as CombatController does
 	match("Active", 300, true, round)
 	E.run(1)
+	equal(gui.TouchControls.Enabled, touch, `{where}: the touch buttons are there only for fingers`)
 
 	-- busy: many hits, eliminations and notices at once
 	me:SetAttribute("Protected", false)
@@ -698,38 +716,141 @@ local function detailed()
 		State.set("Device", "Keyboard")
 		Router.back()
 	end
-	do -- moving the touch buttons about hides the menus; the match has the last word
-		local editing = {}
-		local TouchController = E.require(E.client.Controllers.TouchController)
-		local real = TouchController.editLayout
-		TouchController.editLayout = function(on)
-			table.insert(editing, on)
-			State.set("EditingTouch", on) -- as the real one does
+	do -- the touch buttons show what they can do
+		E.setView(812, 375, { touch = true, insets = { 44, 0, 44, 21 } })
+		State.set("Device", "Touch")
+		match("WeaponSelect", 20, true, 90)
+		E.press(find("Confirm"))
+		match("Active", 200, true, 90)
+		State.set("Weapon", "Spear")
+		State.set("Cooldowns", {})
+		State.set("Fighting", true)
+		E.run(0.6)
+		local area = gui.TouchControls.Area
+		local function face(name)
+			local dial = area[name].Face.Dial
+			return dial.Disc.BackgroundColor3, dial.Middle.TextLabel.Text, dial.Ring.Whole.Visible
 		end
+		local rest, text, full = face("Special")
+		equal(text, "", "a special that is ready shows no number")
+		equal(full, true, "and a full ring")
+		State.set("Cooldowns", { Special = { start = E.env.os.clock(), length = 8 } })
+		E.run(1.1)
+		_, text, full = face("Special")
+		equal(text, "7", "a cooldown counts down in seconds")
+		equal(full, false, "and the ring fills up")
+		E.run(7.2)
+		_, text, full = face("Special")
+		check(text == "" and full, "then the button is ready again")
+
+		local spear = area.Special.Face.Dial.Ring.Whole.UIStroke.Color
+		State.set("Weapon", "BattleAxe")
+		check(area.Special.Face.Dial.Ring.Whole.UIStroke.Color ~= spear, "the special button takes the colour of the weapon")
+
+		local swings = {}
+		local listening = Intents.Light:Connect(function(angle)
+			table.insert(swings, angle)
+		end)
+		local at = E.rect(area.Attack)
+		local before = at.w
+		local finger = E.touch(at.x + at.w / 2, at.y + at.h / 2)
+		check((face("Attack")) ~= rest, "a pressed button lights up")
+		check(E.rect(area.Attack.Face).w < before * 0.95, "and gives way")
+		equal(area.Attack.Face.Arrow.Visible, false, "no direction yet")
+		finger.move(at.x + at.w / 2 - 60, at.y + at.h / 2)
+		equal(area.Attack.Face.Arrow.Visible, true, "a dragged attack shows its direction")
+		finger.lift()
+		equal(#swings, 1, "letting go swings once")
+		E.run(0.5)
+		check((face("Attack")) == rest, "and the button rests again")
+		listening:Disconnect()
+
+		-- as large as the setting goes, on the smallest phone
+		E.setView(568, 320, { touch = true })
+		local settings = State.get("Settings")
+		local large = table.clone(settings)
+		large.TouchScale = 1.5
+		State.set("Settings", large)
+		E.receive("Scoreboard", Samples.rows(8))
+		E.addFighter(1, "Rowan", V3.new(0, 3, 0), { Weapon = "BattleAxe" }, 100)
+		E.run(2)
+		E.receive("CombatFx", { k = "GuardBreak", id = 1, pos = V3.new(0, 4, 0) })
+		E.run(0.4)
+		local function apart(a, b)
+			return a.x + a.w <= b.x or b.x + b.w <= a.x or a.y + a.h <= b.y or b.y + b.h <= a.y
+		end
+		local news = find("Callout")
+		check(news ~= nil and apart(E.rect(news), E.rect(area.Special)), "large buttons leave the callout alone")
+		check(apart(E.rect(gui.Hud:FindFirstChild("Board", true)), E.rect(area.Block)), "and the standings")
+		State.set("Settings", settings)
+
+		E.key("M")
+		equal(gui.TouchControls.Enabled, false, "a menu takes the buttons away")
+		E.key("M")
+		equal(gui.TouchControls.Enabled, true, "and gives them back")
+		State.set("Fighting", false)
+		for _, model in E.service("Workspace").Fighters:GetChildren() do
+			model:Destroy()
+		end
+		match("Intermission", 20, false, 91)
+	end
+	do -- moving the touch buttons about hides the menus; the match has the last word
+		E.setView(568, 320, { touch = true })
+		State.set("Device", "Touch")
+		E.run(0.4)
+		local editing = {}
+		State.on("EditingTouch", function(on)
+			table.insert(editing, tostring(on))
+		end)
 		local Settings = E.require(E.client.UI.Settings)
+		local controls = gui.TouchControls
 		Router.push("Settings")
 		Settings.editTouch()
 		E.run(0.3)
 		check(find("Settings") == nil, "editing hides the settings")
 		equal(State.get("MenuOpen"), false, "the touch buttons are live while they are moved")
-		TouchController.editLayout(false)
-		E.run(0.3)
-		check(find("Settings") ~= nil, "Done returns to the settings")
+		equal(controls.Enabled, true, "and can be seen")
+		for _, screen in gui:GetChildren() do
+			if screen.ClassName == "ScreenGui" and screen ~= controls then
+				check(screen.DisplayOrder < controls.DisplayOrder, `{screen.Name} would cover the buttons while they are moved`)
+			end
+		end
+		inspect("editing the touch buttons", true)
+		local bar = E.rect(find("Bar"))
+		check(bar.x >= 164 or bar.y >= 58, "the bar lies under Roblox's own buttons")
+
+		local jump = controls.Area.Jump
+		local at = E.rect(jump)
+		local x, y = at.x + at.w / 2, at.y + at.h / 2
+		local jumps = 0
+		local listening = Intents.Jump:Connect(function()
+			jumps += 1
+		end)
+		local finger = E.touch(x, y)
+		finger.move(x - 90, y - 10)
+		finger.lift()
+		listening:Disconnect()
+		equal(jumps, 0, "a button that is moved does nothing else")
+		check(State.setting("TouchLayout").Jump ~= nil, "its new place is kept")
+		check(math.abs(E.rect(jump).x - (at.x - 90)) < 2, "it stays where it was put")
+		E.press(find("Reset"))
+		equal(next(State.setting("TouchLayout")), nil, "Reset forgets the places")
+		check(math.abs(E.rect(jump).x - at.x) < 1, "and puts the button back")
+
+		local saved = #sent("SaveSettings")
+		E.press(find("Done"))
+		check(#sent("SaveSettings") > saved, "Done saves")
+		check(find("Settings") ~= nil, "and returns to the settings")
 		equal(State.get("MenuOpen"), true, "with the mouse free again")
+		equal(find("Bar"), nil, "the bar is gone")
+		equal(controls.Enabled, false, "and the buttons are out of the way")
+		check(controls.DisplayOrder < gui.Hud.DisplayOrder, "they lie below the match display again")
 		Settings.editTouch()
 		E.run(0.3)
 		match("WeaponSelect", 20, true, 91)
 		equal(State.get("EditingTouch"), false, "the weapon choice ends the editing")
 		equal(Router.top(), "WeaponSelect", "and is on top")
-		equal(
-			table.concat(
-				{ tostring(editing[1]), tostring(editing[2]), tostring(editing[3]), tostring(editing[4]), tostring(editing[5]) },
-				" "
-			),
-			"true false true false nil",
-			"the buttons are told"
-		)
-		TouchController.editLayout = real
+		equal(table.concat(editing, " "), "true false true false", "the buttons are told")
 		match("Intermission", 20, false, 92)
 	end
 	do -- icons in a list must not stick out of it

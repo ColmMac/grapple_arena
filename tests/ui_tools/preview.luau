@@ -108,6 +108,14 @@ local function screens(size, tag)
 					E.press(button)
 					shot(`{tag}_settings_{tab:lower()}`)
 				end
+				if tab == "Touch" and size.touch then
+					E.require(client.UI.Settings).editTouch()
+					E.run(0.4)
+					shot(`{tag}_touch_edit`)
+					State.set("EditingTouch", false)
+					E.require(client.Controllers.TouchController).editLayout(false)
+					E.run(0.4)
+				end
 			end
 		end
 		Router.back()
@@ -131,6 +139,7 @@ local function screens(size, tag)
 		row.score, row.eliminations, row.ringOuts, row.deaths = 0, 0, 0, 0
 	end
 	E.receive("Scoreboard", rows)
+	State.set("Fighting", true) -- as CombatController does
 	match("Active", 300, true)
 	shot(`{tag}_fight_go`)
 	E.receive("Scoreboard", Samples.rows(8))
@@ -212,9 +221,29 @@ local function screens(size, tag)
 	E.run(0.25)
 	State.set("Settings", table.clone(State.get("Settings")))
 	Intents.Aiming:Fire(0.7, true)
+	local thumb
+	if size.touch then -- a held heavy attack, dragged up and to the left
+		E.solve()
+		local at = E.rect(E.player.PlayerGui.TouchControls.Area.Heavy)
+		thumb = E.touch(at.x + at.w / 2, at.y + at.h / 2)
+		thumb.move(at.x + at.w / 2 - 24, at.y + at.h / 2 - 20)
+	end
 	E.receive("ArenaEvent", { id = "LowGravity", name = "LOW GRAVITY", phase = "Active", endsAt = E.serverTime() + 14 })
 	E.run(0.2)
 	shot(`{tag}_fight`)
+	if thumb then
+		thumb.lift()
+		local settings = State.get("Settings")
+		for name, value in { small = 0.7, large = 1.5 } do
+			local other = table.clone(settings)
+			other.TouchScale = value
+			State.set("Settings", other)
+			E.receive("CombatFx", { k = "GuardBreak", id = 1, pos = V3.new(3, 5, -4) })
+			E.run(0.3)
+			shot(`{tag}_fight_{name}`)
+		end
+		State.set("Settings", settings)
+	end
 	Intents.HeavyUp:Fire(0.7)
 	E.run(2)
 	E.receive(
@@ -241,6 +270,7 @@ local function screens(size, tag)
 		streak = 3,
 	})
 	me.Humanoid.Health = 0
+	State.set("Fighting", false)
 	E.run(1.2)
 	E.run(0.8)
 	shot(`{tag}_eliminated`)

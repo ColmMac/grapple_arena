@@ -80,8 +80,42 @@ export type Hud = {
 	callout: Rect, -- what you just did
 }
 
+-- The special button stands furthest from the corner, so it is the one that gets near the middle. A square around it, in units.
+local function specialButton(canvas: Canvas, touchScale: number?): Rect
+	local margin = 10 / canvas.scale
+	local unit = (Layout.touchZones(canvas, touchScale).buttons.w - margin) / 2.2
+	local size, reach = unit * 0.62, margin + unit * 1.79 -- reach: from the corner to its middle, both ways
+	return rect(canvas.width - reach - size / 2, canvas.height - reach - size / 2, size, size)
+end
+
+-- Gives way to the special button when that is large: the zone ends before it
+local function beside(canvas: Canvas, touchScale: number?, zone: Rect): Rect
+	if canvas.touch then
+		local special = specialButton(canvas, touchScale)
+		if Layout.overlap(zone, special) then
+			return rect(zone.x, zone.y, special.x - 6 - zone.x, zone.h)
+		end
+	end
+	return zone
+end
+
+--[[
+	The largest useful setting for the size of the touch buttons on this screen. Beyond it the block button would slide under the
+	standings, where a tap opens the scoreboard, or the special button would leave no room to read what just happened.
+]]
+local READABLE = 160
+function Layout.touchLimit(canvas: Canvas): number
+	local zones = Layout.hud(canvas)
+	local s = canvas.scale
+	local high = (canvas.height - 10 / s - (zones.board.y + zones.board.h) - 4) / 1.98 -- how far up the block button reaches
+	local wide = (canvas.width - 10 / s - (zones.callout.x + READABLE + 6)) / 2.1 -- and the special button to the left
+	return math.clamp(math.min(high, wide) * s / math.clamp(canvas.height * s * 0.25, 72, 126), 0.7, 1.6)
+end
+
 -- Every part of the display during a match. None of them overlap, so nothing has to be moved out of the way at run time.
-function Layout.hud(canvas: Canvas): Hud
+-- touchScale: the player's setting, 1 unless given
+function Layout.hud(canvas: Canvas, touchScale: number?): Hud
+	touchScale = if touchScale then math.min(touchScale, Layout.touchLimit(canvas)) else nil
 	local w, h = canvas.width, canvas.height
 	local mid = w / 2
 	if canvas.compact then
@@ -110,8 +144,8 @@ function Layout.hud(canvas: Canvas): Hud
 			feed = rect(m, healthY + 44, columnWidth, 3 * 19 + 2),
 			health = health,
 			dials = if canvas.touch then nil else rect(mid - dialsWidth / 2, h - 10 - dialsHeight, dialsWidth, dialsHeight),
-			banner = rect(mid - bannerWidth / 2, bannerY, bannerWidth, 42),
-			callout = rect(mid - bannerWidth / 2, bannerY + 44, bannerWidth, 26),
+			banner = beside(canvas, touchScale, rect(mid - bannerWidth / 2, bannerY, bannerWidth, 42)),
+			callout = beside(canvas, touchScale, rect(mid - bannerWidth / 2, bannerY + 44, bannerWidth, 26)),
 		}
 	end
 	local m = MARGIN.roomy
@@ -133,8 +167,8 @@ function Layout.hud(canvas: Canvas): Hud
 		feed = rect(w - m - 300, board.y + board.h + 12, 300, 5 * 32),
 		health = health,
 		dials = if canvas.touch then nil else rect(left + healthWidth + 18, h - m - low, dialsWidth, low),
-		banner = rect(mid - 300, bannerY, 600, 118),
-		callout = rect(mid - 220, h * 0.5 + 84, 440, 74),
+		banner = beside(canvas, touchScale, rect(mid - 300, bannerY, 600, 118)),
+		callout = beside(canvas, touchScale, rect(mid - 220, h * 0.5 + 84, 440, 74)),
 	}
 end
 

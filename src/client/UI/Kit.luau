@@ -625,6 +625,8 @@ export type Dial = {
 	setText: (text: string) -> (),
 	setReady: (ready: boolean) -> (), -- pulses when it turns ready
 	setIcon: (name: string, color: Color3) -> (),
+	setPressed: (share: number) -> (), -- 0 to 1: lights up in its colour
+	setOpacity: (opacity: number) -> (), -- 1 as designed, less lets the arena through
 }
 
 local RING = NumberSequence.new({
@@ -634,7 +636,12 @@ local RING = NumberSequence.new({
 	NumberSequenceKeypoint.new(1, 1),
 })
 
-export type Ring = { root: Frame, setShare: (share: number) -> (), setColor: (color: Color3) -> () }
+export type Ring = {
+	root: Frame,
+	setShare: (share: number) -> (),
+	setColor: (color: Color3) -> (),
+	setTransparency: (transparency: number) -> (),
+}
 
 -- Part of a circle. Roblox has no pie shape: each half of the ring is clipped, and turning a see-through edge inside it hides the rest.
 function Kit.ring(parent: Instance?, size: number, thick: number, color: Color3, props: Props?): Ring
@@ -682,19 +689,25 @@ function Kit.ring(parent: Instance?, size: number, thick: number, color: Color3,
 				stroke.Color = new
 			end
 		end,
+		setTransparency = function(transparency: number)
+			for _, stroke in strokes do
+				stroke.Transparency = transparency
+			end
+		end,
 	}
 end
 
--- A round gauge with an icon, and a number while it is not ready
-function Kit.dial(parent: Instance?, size: number, icon: string, color: Color3, props: Props?): Dial
+-- A round gauge with an icon, and a number while it is not ready. thin: for thumbs, with less rim and a larger icon
+function Kit.dial(parent: Instance?, size: number, icon: string, color: Color3, props: Props?, thin: boolean?): Dial
+	local iconSize = math.floor(size * (if thin then 0.56 else 0.48))
 	local root = Kit.frame(parent, { Name = "Dial", Size = UDim2.fromOffset(size, size) })
 	Kit.set(root, props)
 	local disc =
 		Kit.frame(root, { Name = "Disc", BackgroundColor3 = Color.Ink, BackgroundTransparency = 0.25, Size = UDim2.fromScale(1, 1) })
 	Kit.round(disc)
-	local ring = Kit.ring(root, size, math.max(3, math.floor(size * 0.09)), color, { ZIndex = 2 })
+	local ring = Kit.ring(root, size, math.max(3, math.floor(size * (if thin then 0.055 else 0.09))), color, { ZIndex = 2 })
 	local middle = Kit.frame(root, { Name = "Middle", Size = UDim2.fromScale(1, 1), ZIndex = 3 })
-	local drawn = Icons.make(middle, icon, math.floor(size * 0.48), color, {
+	local drawn = Icons.make(middle, icon, iconSize, color, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 	})
@@ -707,22 +720,28 @@ function Kit.dial(parent: Instance?, size: number, icon: string, color: Color3, 
 		Kit.frame(root, { Name = "Flash", BackgroundColor3 = color, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4 })
 	Kit.round(flash)
 
-	local ready = true
+	local ready, pressed, opacity = true, 0, 1
 	local iconName, iconColor = icon, color
 	local setShare = ring.setShare
 	setShare(1)
+	local function paint()
+		disc.BackgroundColor3 = Color.Ink:Lerp(iconColor, 0.45 * pressed)
+		Icons.tint(drawn, (if ready then iconColor else iconColor:Lerp(Color.Ink, 0.62)):Lerp(Color.White, 0.8 * pressed))
+	end
 	return {
 		root = root,
 		setShare = setShare,
 		setText = function(text: string)
-			label.Text = text
+			if label.Text ~= text then
+				label.Text = text
+			end
 		end,
 		setReady = function(now: boolean)
 			if now == ready then
 				return
 			end
 			ready = now
-			Icons.tint(drawn, if now then iconColor else iconColor:Lerp(Color.Ink, 0.62))
+			paint()
 			if now then
 				setShare(1)
 				label.Text = ""
@@ -737,13 +756,26 @@ function Kit.dial(parent: Instance?, size: number, icon: string, color: Color3, 
 			end
 			iconName, iconColor = name, new
 			drawn:Destroy()
-			drawn = Icons.make(middle, name, math.floor(size * 0.48), if ready then new else new:Lerp(Color.Ink, 0.62), {
+			drawn = Icons.make(middle, name, iconSize, new, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				ZIndex = 0,
 			})
+			Icons.fade(drawn, 1 - math.min(opacity * 1.25, 1))
+			paint()
 			flash.BackgroundColor3 = new
 			ring.setColor(new)
+		end,
+		setPressed = function(share: number)
+			pressed = share
+			paint()
+		end,
+		setOpacity = function(new: number)
+			opacity = new
+			disc.BackgroundTransparency = 1 - 0.75 * new
+			ring.setTransparency(1 - new)
+			-- shapes that overlap show it when they are see-through, so the icon stays solid for longer
+			Icons.fade(drawn, 1 - math.min(new * 1.25, 1))
 		end,
 	}
 end
@@ -1005,7 +1037,7 @@ function Kit.slider(parent: Instance?, options: SliderOptions, props: Props?): (
 	local ring = Kit.stroke(track, Color.Gold, 3)
 	Kit.focusable(root, ring)
 
-	local value = options.value
+	local value = math.clamp(options.value, options.min, options.max)
 	local function show()
 		local share = (value - options.min) / (options.max - options.min)
 		fill.Size = UDim2.fromScale(share, 1)

@@ -49,7 +49,7 @@ local function draw(item: Item): Frame
 	local inMenu = Router.isOpen()
 	local color = (STYLE[item.style] or STYLE.Info).color
 	local big = isBig(item) and not inMenu
-	local zone = Layout.hud(canvas).banner
+	local zone = Layout.hud(canvas, State.setting("TouchScale")).banner
 	if big then
 		local frame =
 			Kit.frame(stage, { Name = "Banner", Position = UDim2.fromOffset(zone.x, zone.y), Size = UDim2.fromOffset(zone.w, zone.h) })
@@ -219,7 +219,7 @@ function Notices.callout(text: string, detail: string?, color: Color3, seconds: 
 	end
 	local canvas = Root.canvas()
 	local compact = canvas.compact
-	local zone = Layout.hud(canvas).callout
+	local zone = Layout.hud(canvas, State.setting("TouchScale")).callout
 	local frame =
 		Kit.frame(stage, { Name = "Callout", Position = UDim2.fromOffset(zone.x, zone.y), Size = UDim2.fromOffset(zone.w, zone.h) })
 	local size = if compact then 19 else 38

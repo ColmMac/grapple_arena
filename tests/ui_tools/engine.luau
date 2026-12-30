@@ -1172,6 +1172,30 @@ function solve()
 	end
 end
 E.solve = solve
+
+-- Tells scripts about new sizes, for frames directly inside a ScreenGui. Hidden screens stay silent until they are shown.
+local reported = {}
+local function reportSizes()
+	for _, screen in raw[service("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")].children do
+		if raw[screen].class ~= "ScreenGui" or not screen.Enabled then
+			continue
+		end
+		for _, frame in raw[screen].children do
+			local signal = raw[frame].changed.AbsoluteSize
+			if signal then
+				if clock - solvedAt > 0.2 then
+					solve()
+				end
+				local at = raw[frame].at
+				local size = if at and at.w then `{at.w} {at.h}` else nil
+				if size and reported[frame] ~= size then
+					reported[frame] = size
+					signal:Fire()
+				end
+			end
+		end
+	end
+end
 function E.rect(self)
 	solve()
 	return raw[self].at
@@ -1463,6 +1487,7 @@ function E.step(dt)
 	fire(run, "RenderStepped", dt)
 	fire(run, "PreRender", dt)
 	fire(run, "Heartbeat", dt)
+	reportSizes()
 	runDue()
 end
 function E.run(seconds, dt)
@@ -1485,6 +1510,25 @@ function E.key(code)
 	fire(service("UserInputService"), "InputBegan", input, false)
 	fire(service("UserInputService"), "InputEnded", input, false)
 	E.run(0.4)
+end
+
+-- A finger put down at a point of the glass, in pixels
+function E.touch(x, y)
+	local users = service("UserInputService")
+	local input = { UserInputType = roblox.Enum.UserInputType.Touch, Position = Vector3.new(x, y, 0) }
+	fire(users, "InputBegan", input, false)
+	E.run(0.2)
+	return {
+		move = function(toX, toY)
+			input.Position = Vector3.new(toX, toY, 0)
+			fire(users, "InputChanged", input, false)
+			E.run(0.1)
+		end,
+		lift = function()
+			fire(users, "InputEnded", input, false)
+			E.run(0.3)
+		end,
+	}
 end
 
 -- A fighter in workspace.Fighters, as FighterService would make it

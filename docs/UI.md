@@ -47,8 +47,18 @@ the right screen.
 
 `Layout.touchZones` keeps the bottom corners free. It follows the numbers in `Controllers/Animation/TouchLayout`; the tests compare
 the two. Health stands at the top left, and there are no cooldown dials, because the touch buttons show the cooldowns. Tap the standings
-for the full scoreboard. "Edit layout" hides the menus and calls `TouchController.editLayout(true)`; they come back when the state key
-`EditingTouch` turns false.
+for the full scoreboard.
+
+`Controllers/TouchController` decides what a finger means; its looks come from here. Each button is a `Kit.dial` drawn 100 units large and
+brought to size by a UIScale: full ring when ready, filling ring and number during a cooldown, lit up while pressed. Attack and Special
+show the weapon in hand.
+
+Large buttons: announcements and callouts end where the special button begins, and `Layout.touchLimit` says how large the buttons may be
+on a screen before they cover the standings or leave no room for news. The controller and the settings slider both stop there. A button the
+player has moved by hand may still cover something.
+
+"Edit layout" hides the menus and calls `TouchController.editLayout(true)`. The touch layer then lies above everything
+(`Theme.Order.TouchEdit`), with a bar for Reset and Done. The menus come back when the state key `EditingTouch` turns false.
 
 ## Tests and pictures
 
@@ -59,5 +69,6 @@ node tests/ui_tools/preview.js [name ...]   takes pictures of them (needs Playwr
 ```
 
 `tests/ui_tools/engine.luau` stands in for Roblox: instances, layout, tweens, input. It is an approximation. Text is measured with the fonts
-of the installed Roblox, so widths are close but not exact. Real 3D previews, sound, gamepad navigation and speed must be checked in
+of the installed Roblox, so widths are close but not exact. The other controllers are replaced by the few functions the
+interface calls (`USED` in that file); when the interface starts to call another one, add it there. Real 3D previews, sound, gamepad navigation and speed must be checked in
 Studio or on a device.
