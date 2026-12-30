@@ -144,7 +144,7 @@ In the live game Play sends a new player to a reserved server (`Kind` = `Tutoria
 
 Duels run on reserved servers of the same place. `DuelQueue` (parties, tickets in a MemoryStore sorted map, matchmaking) works on the servers of the big arena, `DuelService` (sides, rating, rematch, the way home) on the server of a duel, `TravelService` teleports and tries again. `DuelServers.luau` holds what the new server must know before anything else loads; it travels through a MemoryStore, never through a client. Who meets whom and what a duel does to a rating is pure code in `Util/DuelRules.luau`. A rating only changes if every place was taken by a person; leaving early is a loss.
 
-Studio can neither reserve servers nor teleport. There `tools/duel_place` stands in for the duel server, and `tests/queue` plays the whole way with an imitated MemoryStore.
+On the server of a duel the menu has MAIN ARENA in place of DUELS; it asks for the way home again if the first journey failed. Studio can neither reserve servers nor teleport, so there it only says so. There `tools/duel_place` stands in for the duel server, and `tests/queue` plays the whole way with an imitated MemoryStore.
 
 ## Arena
 
