@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local GameConfig = require(Shared.GameConfig)
+local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local Signal = require(Shared.Util.Signal)
@@ -27,6 +28,7 @@ local CombatService = require(script.Parent.CombatService)
 local DamageService = require(script.Parent.DamageService)
 local DataService = require(script.Parent.DataService)
 local FighterService = require(script.Parent.FighterService)
+local ModeService = require(script.Parent.ModeService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local ScoreService = require(script.Parent.ScoreService)
 local SpawnService = require(script.Parent.SpawnService)
@@ -138,6 +140,7 @@ function MatchService.info(player: Player): Types.MatchInfo
 		needed = if Bots.Enabled then Bots.FillTo else Match.MinPlayers,
 		inMatch = entry ~= nil,
 		matchId = matchId,
+		mode = if phase == "Waiting" then nil else ModeService.current().id,
 	}
 	if entry and not entry.fielded and underWay() then
 		if entry.pickBy then
@@ -145,6 +148,7 @@ function MatchService.info(player: Player): Types.MatchInfo
 		else
 			info.phase, info.endsAt = "Intermission", nextMatchAt()
 			info.joined = people()
+			info.mode = nil -- not picked yet
 		end
 	end
 	return info
@@ -252,12 +256,12 @@ local function remove(entry: Entry)
 	safely("clearing the arena", SpawnService.despawn, id)
 end
 
--- The bot that will be missed least
-local function dropBot(): boolean
+-- The bot that will be missed least, of one team if that matters
+local function dropBot(team: number?): boolean
 	local worst: Entry? = nil
 	local worstScore = math.huge
 	for _, entry in order do
-		if entry.who.isBot then
+		if entry.who.isBot and (not team or entry.who.team == team) then
 			local row = if fighting() then ScoreService.row(entry.who.id) else nil
 			local score = if row then row.score else 0
 			if score <= worstScore then
@@ -290,26 +294,103 @@ local function newEntry(who: Types.Participant): Entry
 	return entry
 end
 
+local function newBot(): Entry?
+	local ok, who = safely("making a bot", BotService.newParticipant)
+	if not ok then
+		return nil
+	end
+	who.id -= BOT_IDS
+	local entry = newEntry(who)
+	safely("preparing a bot", SpawnService.prepare, who)
+	return entry
+end
+
 -- Between matches: as many bots as there are places to fill, and no more
 local function balanceBots()
 	local humans = people()
 	local wanted = 0
 	if Bots.Enabled and filling and humans > 0 then
 		wanted = math.clamp(Bots.FillTo - humans, 0, math.max(Match.MaxPlayers - humans, 0))
+		if ModeService.current().teams and (humans + wanted) % 2 == 1 and humans + wanted < Match.MaxPlayers then
+			wanted += 1 -- two teams of the same size
+		end
 	end
 	local have = #order - humans
 	while have > wanted and dropBot() do
 		have -= 1
 	end
 	while have < wanted do
-		local ok, who = safely("making a bot", BotService.newParticipant)
-		if not ok then
+		if not newBot() then
 			break
 		end
-		who.id -= BOT_IDS
-		newEntry(who)
-		safely("preparing a bot", SpawnService.prepare, who)
 		have += 1
+	end
+end
+
+-- Teams ------------------------------------------------------------------------------------------------------------------
+-- Everybody in each team, and how many of them are people
+local function sizes(): ({ number }, { number })
+	local all, persons = { 0, 0 }, { 0, 0 }
+	for _, entry in order do
+		local team = entry.who.team
+		if team and entry.fielded then
+			all[team] += 1
+			persons[team] += if entry.who.isBot then 0 else 1
+		end
+	end
+	return all, persons
+end
+
+-- For a new match: people are spread evenly by chance, then bots make up the numbers
+local function makeTeams()
+	local teams = ModeService.current().teams
+	local persons: { Entry }, bots: { Entry } = {}, {}
+	for _, entry in order do
+		entry.who.team = nil
+		table.insert(if entry.who.isBot then bots else persons, entry)
+	end
+	if not teams then
+		return
+	end
+	random:Shuffle(persons)
+	local first = random:NextInteger(0, 1)
+	for i, entry in persons do
+		entry.who.team = (i + first) % 2 + 1
+	end
+	for i, entry in bots do
+		entry.who.team = (#persons + i + first) % 2 + 1
+	end
+end
+
+-- Somebody comes into a running team match: into the smaller team, or in place of a bot
+local function joinTeam(entry: Entry)
+	if not ModeService.current().teams then
+		entry.who.team = nil
+		return
+	end
+	local all, persons = sizes()
+	if all[1] ~= all[2] then
+		entry.who.team = if all[1] < all[2] then 1 else 2
+		return
+	end
+	local team = if persons[1] <= persons[2] then 1 else 2
+	dropBot(team)
+	entry.who.team = team
+end
+
+-- Somebody left a running team match: a bot takes over
+local function fillTeams()
+	if not (ModeService.current().teams and Bots.Enabled and fighting() and people() > 0) then
+		return
+	end
+	local all = sizes()
+	if all[1] ~= all[2] and all[1] + all[2] < Match.MaxPlayers then
+		local entry = newBot()
+		if entry then
+			entry.who.team = if all[1] < all[2] then 1 else 2
+			ScoreService.join(entry.who)
+			field(entry)
+		end
 	end
 end
 
@@ -386,6 +467,9 @@ local function leave(id: number, offServer: boolean)
 		ScoreService.leave(id)
 	end
 	remove(entry)
+	if entry.fielded and not entry.who.isBot then
+		fillTeams()
+	end
 	if phase == "Intermission" or phase == "WeaponSelect" then
 		balanceBots()
 	end
@@ -427,6 +511,7 @@ local function hold(stop: (() -> boolean)?)
 			for _, entry in table.clone(order) do
 				if entry.pickBy and time >= entry.pickBy then
 					settleWeapon(entry.who)
+					joinTeam(entry)
 					ScoreService.join(entry.who)
 					field(entry)
 					broadcast()
@@ -476,6 +561,7 @@ local function waiting()
 end
 
 local function intermission()
+	ModeService.choose()
 	setPhase("Intermission", Match.Intermission)
 	balanceBots()
 	broadcast()
@@ -519,6 +605,8 @@ local function countdown()
 	safely("switching combat off", CombatService.setEnabled, false)
 	SpawnService.hold(true)
 	table.clear(gone)
+	makeTeams()
+	safely("setting up the mode", ModeService.begin)
 	local participants = {}
 	for _, entry in order do
 		settleWeapon(entry.who)
@@ -532,6 +620,13 @@ local function countdown()
 		field(entry)
 	end
 	setPhase("Countdown", Match.Countdown)
+	local mode = ModeService.current()
+	for _, entry in order do
+		if entry.who.player then
+			local team = if entry.who.team then `You are {string.upper(ModeConfig.Teams[entry.who.team].name)}. ` else ""
+			notify(entry.who.player, mode.name, "Event", team .. mode.goal)
+		end
+	end
 	hold(function()
 		return inField(true) == 0
 	end)
@@ -555,13 +650,17 @@ local function active()
 		end
 	end
 	safely("switching combat on", CombatService.setEnabled, true)
+	safely("starting the mode", ModeService.setRunning, true)
 	hold(function()
 		-- nobody to play for, or nobody to play against
-		return inField(true) == 0 or inField(false) < 2
+		return inField(true) == 0 or inField(false) < 2 or ModeService.decided()
 	end)
 end
 
 local function finish(): Types.Results
+	safely("stopping the mode", ModeService.setRunning, false)
+	local mode, scores = ModeService.current(), ModeService.scores()
+	local winnerTeam = if mode.teams then ModeConfig.leader(scores) else nil
 	safely("switching combat off", CombatService.setEnabled, false)
 	safely("stopping the arena", ArenaService.setRunning, false)
 	local shares: { [number]: number } = {}
@@ -573,7 +672,7 @@ local function finish(): Types.Results
 	end
 	local _, rows = safely("adding up the score", ScoreService.finish)
 	rows = rows or {}
-	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares)
+	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares, mode.teams, winnerTeam)
 	for _, left in gone do
 		local amount = payLeaver(left)
 		if amount > 0 then
@@ -583,11 +682,23 @@ local function finish(): Types.Results
 	table.clear(gone)
 	setPhase("Ending", Match.Ending)
 	local best = rows[1]
+	if mode.teams then
+		best = nil
+		for _, row in rows do
+			if row.team == winnerTeam and winnerTeam then
+				best = row -- the best of the winners
+				break
+			end
+		end
+	end
 	return {
 		matchId = matchId,
 		rows = rows,
 		winnerId = if best and best.score > 0 then best.id else nil,
 		mine = rewards or {},
+		mode = mode.id,
+		scores = if mode.teams then scores else nil,
+		winnerTeam = winnerTeam,
 	} :: any
 end
 
@@ -607,7 +718,15 @@ local function results(all: any)
 			Net.fire(
 				player,
 				"Results",
-				{ matchId = all.matchId, rows = all.rows, winnerId = all.winnerId, mine = all.mine[entry.who.id] } :: Types.Results
+				{
+					matchId = all.matchId,
+					rows = all.rows,
+					winnerId = all.winnerId,
+					mine = all.mine[entry.who.id],
+					mode = all.mode,
+					scores = all.scores,
+					winnerTeam = all.winnerTeam,
+				} :: Types.Results
 			)
 		end
 	end
@@ -647,6 +766,7 @@ end
 local function cleanUp()
 	safely("switching combat off", CombatService.setEnabled, false)
 	safely("stopping the arena", ArenaService.setRunning, false)
+	safely("clearing the mode", ModeService.clear)
 	safely("resetting the arena", ArenaService.reset)
 	safely("letting go", SpawnService.hold, false)
 	clearField()
@@ -694,7 +814,12 @@ function MatchService.init()
 	end)
 	Net.on("SelectWeapon", selectWeapon)
 	Net.handle("Snapshot", function(player: Player)
-		return { match = MatchService.info(player), scoreboard = ScoreService.rows(), arenaEvent = ArenaService.currentEvent() }
+		return {
+			match = MatchService.info(player),
+			scoreboard = ScoreService.rows(),
+			objective = ModeService.info(),
+			arenaEvent = ArenaService.currentEvent(),
+		}
 	end)
 	DamageService.Eliminated:Connect(function(elimination: DamageService.Elimination)
 		local entry = entries[elimination.victim.id]
@@ -713,6 +838,7 @@ function MatchService.start()
 	local function welcome(player: Player)
 		Net.fire(player, "Match", MatchService.info(player))
 		Net.fire(player, "Scoreboard", ScoreService.rows())
+		Net.fire(player, "Objective", ModeService.info())
 		local event = ArenaService.currentEvent()
 		if event then
 			Net.fire(player, "ArenaEvent", event)

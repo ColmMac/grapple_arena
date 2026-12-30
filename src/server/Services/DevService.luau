@@ -22,6 +22,8 @@ local FighterService = require(script.Parent.FighterService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local GrappleService = require(script.Parent.GrappleService)
 local MatchService = require(script.Parent.MatchService)
+local ModeConfig = require(ReplicatedStorage.Shared.ModeConfig)
+local ModeService = require(script.Parent.ModeService)
 local MovementService = require(script.Parent.MovementService)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
@@ -149,6 +151,19 @@ Commands.skip = {
 		MatchService.skip()
 		task.wait(0.2)
 		return `{before} -> {MatchService.phase()}`
+	end,
+}
+
+Commands.mode = {
+	usage = "mode <FFA|TDM|KOTH|CTF|random>   the next matches are this one; then `skip` to get there",
+	run = function(_, words)
+		local wanted = string.upper(words[2] or "")
+		if ModeConfig.Modes[wanted] then
+			ModeService.force(wanted :: ModeConfig.ModeId)
+		elseif wanted == "RANDOM" then
+			ModeService.force(nil)
+		end
+		return `now {ModeService.current().id}, next {if wanted == "" then "unchanged" else wanted}`
 	end,
 }
 

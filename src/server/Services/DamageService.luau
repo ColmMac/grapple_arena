@@ -203,7 +203,7 @@ end
 function DamageService.apply(victim: Types.Fighter, hit: Hit): Outcome
 	local status = statuses[victim]
 	local from = hit.from
-	if not victim.alive or not status or from == victim then
+	if not victim.alive or not status or (from and FighterService.friends(from, victim)) then
 		return NOTHING
 	end
 	local now = workspace:GetServerTimeNow()

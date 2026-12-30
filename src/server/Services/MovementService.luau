@@ -26,6 +26,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
+local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
 local Swing = require(Shared.Util.Swing)
 local Types = require(Shared.Types)
@@ -116,13 +117,18 @@ function MovementService.allow(fighter: Fighter, speed: number, seconds: number,
 	record.flyUntil = math.max(record.flyUntil, untilTime)
 end
 
+-- The most a rope gives this fighter: less with a flag on their back
+local function ropeSpeed(fighter: Fighter): number
+	return if fighter.model:GetAttribute("Carrying") then ModeConfig.Flag.CarrierSpeed else GameConfig.Grapple.MaxSpeed
+end
+
 -- The speed of a rope, which goes on in the air and over the ground after it. before: seconds until the flight begins.
 function MovementService.flyOn(fighter: Fighter, before: number)
 	local longer = math.sqrt(math.max(NORMAL_GRAVITY / math.max(Workspace.Gravity, 10), 1)) -- an event may keep them up
-	MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, before + GameConfig.Grapple.FlyOn * longer)
+	MovementService.allow(fighter, ropeSpeed(fighter), before + GameConfig.Grapple.FlyOn * longer)
 	local record = records[fighter]
 	if record then
-		record.carry = GameConfig.Grapple.MaxSpeed
+		record.carry = ropeSpeed(fighter)
 	end
 end
 
@@ -218,7 +224,7 @@ local function check(fighter: Fighter, record: Record, now: number)
 	local top = RULES.Sprint * (if weapon then math.max(weapon.walkScale, 1) else 1) * RULES.SpeedTolerance
 		+ (if riding then PLATFORM else 0)
 	if roped[fighter] then
-		top = math.max(top, GameConfig.Grapple.MaxSpeed * RULES.SpeedTolerance)
+		top = math.max(top, ropeSpeed(fighter) * RULES.SpeedTolerance)
 		record.flyUntil = math.max(record.flyUntil, now + GRACE)
 	end
 	if fighter.state == "Stunned" then

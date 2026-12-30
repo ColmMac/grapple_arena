@@ -1,7 +1,7 @@
 --!strict
 --[[
 	What this client knows, in one place. Net messages are written here once; controllers and UI read and listen.
-	Keys: Match (Types.MatchInfo), Scoreboard ({ScoreRow}), Profile (ProfileView), Results, ArenaEvent, Weapon (own weapon id),
+	Keys: Match (Types.MatchInfo), Scoreboard ({ScoreRow}), Objective (Types.ObjectiveInfo), Profile (ProfileView), Results, ArenaEvent, Weapon (own weapon id),
 	Fighting (true while the own character is alive in a match), Device ("Keyboard" | "Touch" | "Gamepad"), MenuOpen (true while a
 	menu needs the mouse), Settings (merged with defaults), Cooldowns ({Special = {start, length}, Dash = ..., Grapple = ...}, os.clock times),
 	Hook (true while the grapple hook is ready and there is something in the middle of the screen to throw it at; "Fighter" if that is
@@ -70,7 +70,7 @@ function State.setting(name: string): any
 end
 
 function State.init()
-	for _, key in { "Match", "Scoreboard", "Results", "ArenaEvent" } do
+	for _, key in { "Match", "Scoreboard", "Results", "ArenaEvent", "Objective" } do
 		Net.on(key, function(value)
 			State.set(key, value)
 		end)

@@ -103,7 +103,10 @@ function FighterService.start()
 end
 
 -- Registers a character that can fight. Sets its attributes and health. The model must already be in Workspace.
-function FighterService.add(model: Model, options: { id: number, name: string, player: Player?, weapon: Types.WeaponId }): Types.Fighter?
+function FighterService.add(
+	model: Model,
+	options: { id: number, name: string, player: Player?, weapon: Types.WeaponId, team: number? }
+): Types.Fighter?
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if not humanoid or not root or not root:IsA("BasePart") or not model:IsDescendantOf(workspace) then
@@ -134,6 +137,7 @@ function FighterService.add(model: Model, options: { id: number, name: string, p
 		protectedUntil = 0,
 		invulnerableUntil = 0,
 		alive = true,
+		team = options.team,
 	}
 	local maid = Maid.new()
 	maids[fighter] = maid
@@ -161,6 +165,7 @@ function FighterService.add(model: Model, options: { id: number, name: string, p
 
 	model:SetAttribute("FighterId", fighter.id)
 	model:SetAttribute("DisplayName", fighter.name)
+	model:SetAttribute("Team", fighter.team)
 	model:SetAttribute("Weapon", fighter.weapon)
 	model:SetAttribute("State", fighter.state)
 	model:SetAttribute("Guard", fighter.guard)
@@ -201,6 +206,11 @@ function FighterService.fromPart(part: Instance): Types.Fighter?
 		at = at.Parent
 	end
 	return nil
+end
+
+-- On the same side, or one and the same
+function FighterService.friends(a: Types.Fighter, b: Types.Fighter): boolean
+	return a == b or (a.team ~= nil and a.team == b.team)
 end
 
 -- Living fighters

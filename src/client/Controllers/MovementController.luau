@@ -18,6 +18,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
+local ModeConfig = require(Shared.ModeConfig)
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
 local Rope = require(Shared.Util.Rope)
@@ -251,6 +252,12 @@ local function targetOf(line: Line): Vector3
 	local anchor = line.part.CFrame * line.at
 	local rise = line.rise
 	return if rise then anchor + Vector3.new(0, rise, 0) - line.inward * OUTSIDE else anchor
+end
+
+-- A flag on the back makes the rope slower
+local function carrying(): boolean
+	local character = player.Character
+	return character ~= nil and character:GetAttribute("Carrying") ~= nil
 end
 
 -- Takes the rope away and lets the body fly on. how: "hop" and "jump" if the player let go, "cut" if a blow did it.
@@ -761,6 +768,9 @@ local function step(body: Body, dt: number)
 				else
 					line.length = Rope.length(line.length, (target - root.Position).Magnitude)
 					velocity = Rope.pull(root.Position, velocity, target, line.length, look(), way, line.rise ~= nil, workspace.Gravity, dt)
+				end
+				if carrying() then
+					velocity = Rope.limit(velocity, ModeConfig.Flag.CarrierSpeed)
 				end
 				root.AssemblyLinearVelocity = velocity
 				drive(body, flat(velocity))

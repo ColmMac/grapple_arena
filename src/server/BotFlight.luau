@@ -17,6 +17,7 @@ local Services = script.Parent.Services
 local ArenaLayout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
 local CombatRules = require(ReplicatedStorage.Shared.Util.CombatRules)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local ModeConfig = require(ReplicatedStorage.Shared.ModeConfig)
 local GrappleService = require(Services.GrappleService)
 local KnockbackService = require(Services.KnockbackService)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -491,6 +492,9 @@ local function stepLine(flight: Flight, line: Line, now: number, dt: number)
 	else
 		line.length = Rope.length(line.length, (target - position).Magnitude)
 		velocity = Rope.pull(position, velocity, target, line.length, flight.look, flight.keys, line.rise ~= nil, gravity, dt)
+	end
+	if fighter.model:GetAttribute("Carrying") then
+		velocity = Rope.limit(velocity, ModeConfig.Flag.CarrierSpeed)
 	end
 	root.AssemblyLinearVelocity = velocity
 	drive(flight, flat(velocity))

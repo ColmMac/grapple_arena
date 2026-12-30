@@ -50,6 +50,7 @@ ProgressionConfig.Rewards = {
 	Elimination = 10,
 	Assist = 5,
 	Placement = { 75, 45, 30 },
+	TeamWin = 50, -- in place of a placing, for everybody on the team that won
 	PlacementShare = 0.5, -- placing only pays after playing at least this share of the match
 	LeaverShare = 0.5, -- what is left of the elimination and assist rewards for somebody who walks out
 }

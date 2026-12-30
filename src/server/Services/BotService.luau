@@ -21,6 +21,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local GrappleService = require(script.Parent.GrappleService)
 local HitboxService = require(script.Parent.HitboxService)
 local KnockbackService = require(script.Parent.KnockbackService)
+local ModeService = require(script.Parent.ModeService)
 local Swing = require(ReplicatedStorage.Shared.Util.Swing)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
@@ -566,10 +567,14 @@ end
 
 -- Somebody nobody is after yet if possible, then near, weak and on the same platform. Nil if everybody has enough on them.
 local function chooseTarget(brain: Brain, position: Vector3, now: number): Fighter?
+	local quarry = ModeService.quarry(brain.fighter)
+	if quarry and quarry.alive then
+		return quarry -- they have the flag: everything else can wait
+	end
 	local here = zoneAt(position)
 	local best: Fighter?, lowest = nil, math.huge
 	for _, other in FighterService.all() do
-		if other ~= brain.fighter and (brain.shunned[other.id] or 0) < now and mayHunt(brain, other, now) then
+		if not FighterService.friends(brain.fighter, other) and (brain.shunned[other.id] or 0) < now and mayHunt(brain, other, now) then
 			local place = other.root.Position
 			local there = zoneAt(place)
 			local cost = (place - position).Magnitude * 0.6 + rng:NextNumber() * 15
@@ -613,7 +618,7 @@ end
 local function countNear(fighter: Fighter, position: Vector3, radius: number): number
 	local count = 0
 	for _, other in FighterService.all() do
-		if other ~= fighter and (other.root.Position - position).Magnitude <= radius then
+		if not FighterService.friends(fighter, other) and (other.root.Position - position).Magnitude <= radius then
 			count += 1
 		end
 	end
@@ -631,7 +636,7 @@ end
 local function clearOf(fighter: Fighter, position: Vector3, zone: Zone?): Vector3
 	local way = Vector3.zero
 	for _, other in FighterService.all() do
-		if other ~= fighter then
+		if not FighterService.friends(fighter, other) then
 			local offset = flat(position - other.root.Position)
 			local room = offset.Magnitude - WeaponConfig.Weapons[other.weapon].light.range - 2
 			if room < 4 then
@@ -650,7 +655,7 @@ local function nearest(fighter: Fighter, position: Vector3, within: number): (Fi
 	local best: Fighter?, distance = nil, within
 	for _, other in FighterService.all() do
 		local away = (other.root.Position - position).Magnitude
-		if other ~= fighter and away < distance then
+		if not FighterService.friends(fighter, other) and away < distance then
 			best, distance = other, away
 		end
 	end
@@ -770,6 +775,64 @@ local function fly(brain: Brain, now: number)
 		end
 	end
 	face(brain, fighter.yaw)
+end
+
+--[[
+	To where the mode needs this bot: the hill, a flag. On foot over the bridges, and on the hook whenever that is quicker.
+	On the spot it waits and looks at whoever is nearest.
+]]
+local function march(brain: Brain, position: Vector3, goal: Vector3, now: number)
+	local fighter = brain.fighter
+	local humanoid, zone = fighter.humanoid, zoneAt(position)
+	local offset = flat(goal - position)
+	local airborne = humanoid.FloorMaterial == Enum.Material.Air
+	if offset.Magnitude < 3 then
+		humanoid:Move(Vector3.zero)
+		local foe = nearest(fighter, position, 80)
+		if foe then
+			fighter.yaw = Swing.yawOf(unit(flat(foe.root.Position - position)))
+			face(brain, fighter.yaw)
+		end
+		return
+	end
+	local there = zoneAt(goal)
+	if not airborne and offset.Magnitude > 30 then
+		local feet = goal + Vector3.new(0, CombatRules.Feet, 0)
+		if BotPilot.travel(brain.mind, feet, position, there == zone, now) or BotPilot.hurry(brain.mind, position, unit(offset), feet) then
+			return
+		end
+	end
+	local point = if zone and there == zone then goal else waypoint(position, goal)
+	if collapsing() and zone and zone.kind == "Centre" then
+		point = roundCore(position, point)
+	end
+	local wish = unit(flat(point - position))
+	setSpeed(fighter, MOVEMENT.Sprint * WeaponConfig.Weapons[fighter.weapon].walkScale)
+	local way: Vector3? = wish
+	local down = zone ~= nil and zone.kind == "High" and there ~= zone -- the way down is over the edge
+	if down and zone then
+		if edgeOf(zone, position) < 3.5 then
+			jump(fighter)
+			brain.leapUntil = now + 2
+		end
+	else
+		way = safeWay(position, wish)
+	end
+	humanoid:Move(way or Vector3.zero)
+	if way then
+		fighter.yaw = Swing.yawOf(way)
+		face(brain, fighter.yaw)
+		if (position - brain.lastPlace).Magnitude < 0.6 then
+			brain.stuckSince = brain.stuckSince or now
+			if now - (brain.stuckSince :: number) > 0.6 then
+				brain.stuckSince = nil
+				jump(fighter)
+			end
+		else
+			brain.stuckSince = nil
+		end
+	end
+	brain.lastPlace = position
 end
 
 local function think(brain: Brain, now: number)
@@ -913,6 +976,18 @@ local function think(brain: Brain, now: number)
 		end
 	elseif now >= brain.blockUntil then
 		CombatService.block(fighter, false)
+	end
+
+	local goal, urgent = ModeService.goal(fighter)
+	if goal and not brain.releaseAt and (fighter.state == "Idle" or fighter.state == "Dashing") then
+		local foe = nearest(fighter, position, if urgent then 7 else 18)
+		if not foe or (urgent and flat(goal - position).Magnitude > 6) then
+			march(brain, position, goal, now)
+			return
+		elseif foe ~= target then
+			target = foe
+			brain.target = foe
+		end
 	end
 
 	if not target then
@@ -1122,7 +1197,7 @@ local function onSwung(attacker: Fighter, def: Types.AttackDef, activeAt: number
 	local look = Vector3.new(-math.sin(attacker.yaw), 0, -math.cos(attacker.yaw))
 	local shock = (def :: any).shock -- specials only
 	for fighter, brain in brains do
-		if fighter ~= attacker and fighter.alive then
+		if not FighterService.friends(fighter, attacker) and fighter.alive then
 			local offset = flat(fighter.root.Position - from)
 			if shock and offset.Magnitude < shock.radius + 3 and offset.Magnitude > def.range then
 				-- out of the blade's reach, but not out of the ring's

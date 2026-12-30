@@ -42,6 +42,12 @@ local function capped(velocity: Vector3): Vector3
 	return if speed > RULES.MaxSpeed then velocity * (RULES.MaxSpeed / speed) else velocity
 end
 
+-- The same for somebody who may not be as fast as that
+function Rope.limit(velocity: Vector3, most: number): Vector3
+	local speed = velocity.Magnitude
+	return if speed > most then velocity * (most / speed) else velocity
+end
+
 -- How much of the pull there is for somebody who looks that way: all of it straight at the hook, least looking away
 function Rope.share(look: Vector3, toward: Vector3): number
 	local k = math.clamp((look:Dot(toward) - RULES.LookAside) / (RULES.LookAt - RULES.LookAside), 0, 1)

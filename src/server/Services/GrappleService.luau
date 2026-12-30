@@ -23,6 +23,7 @@ local CombatService = require(script.Parent.CombatService)
 local DamageService = require(script.Parent.DamageService)
 local FighterService = require(script.Parent.FighterService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local HitboxService = require(script.Parent.HitboxService)
 local MovementService = require(script.Parent.MovementService)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -48,6 +49,7 @@ local SHOWN = 0.35 -- seconds a rope is seen that did not hold
 local LATE = 0.5 -- the player's own device ends a rope in time; this is for one that does not
 
 local GrappleService = {}
+GrappleService.Cut = Signal.new() -- (fighter): a blow took the rope away
 
 local lines: { [Fighter]: Line } = {}
 local readyAt: { [Fighter]: number } = {}
@@ -77,6 +79,9 @@ local function cut(fighter: Fighter, by: "player" | "blow" | "reach" | "end")
 	endedAt[fighter] = if by == "blow" or by == "reach" then nil else now
 	MovementService.rope(fighter, false, by ~= "reach")
 	tell(fighter, { k = "GrappleEnd", id = fighter.id, cut = if by == "blow" then true else nil }, by ~= "player")
+	if by == "blow" then
+		GrappleService.Cut:Fire(fighter)
+	end
 end
 
 -- May this fighter throw the hook at all?
@@ -284,7 +289,11 @@ function GrappleService.init()
 	end)
 	Net.on("HookFighter", function(player: Player, id: number)
 		local fighter, victim = FighterService.ofPlayer(player), FighterService.get(id)
-		local how: Types.HookResult = if fighter and victim then GrappleService.hook(fighter, victim) else "Refused"
+		local how: Types.HookResult = if fighter
+				and victim
+				and not FighterService.friends(fighter, victim)
+			then GrappleService.hook(fighter, victim)
+			else "Refused"
 		local fx: Types.CombatFx = {
 			k = "Hooked",
 			id = player.UserId,

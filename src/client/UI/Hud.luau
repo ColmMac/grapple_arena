@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Maid = require(Shared.Util.Maid)
+local ModeConfig = require(Shared.ModeConfig)
 local State = require(script.Parent.Parent.State)
 local Board = require(script.Parent.Board)
 local Format = require(script.Parent.Format)
@@ -124,6 +125,65 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 	)
 	Kit.outline(extra)
 
+	-- In a team mode the points of both teams stand beside the clock, the own ones on the left, and under it what is going on
+	local ownTeam: number? = nil
+	local eventOn = false
+	local lastTeams = { -1, -1 }
+	local function teamMode(): any
+		local match, objective = State.get("Match"), State.get("Objective")
+		local mode = if objective then ModeConfig.Modes[objective.mode] else nil
+		return if mode and mode.teams and ownTeam and match and match.inMatch then objective else nil
+	end
+	local function showExtra()
+		extra.Visible = (compact or teamMode() ~= nil) and not eventOn
+	end
+	local function status(objective: any): string
+		if objective.hill then
+			local hill = objective.hill
+			local left = math.max(0, math.ceil(hill.movesAt - workspace:GetServerTimeNow()))
+			local who = if hill.contested
+				then "Hill contested"
+				elseif not hill.owner then "Take the hill"
+				elseif hill.owner == ownTeam then "Your team holds the hill"
+				else "They hold the hill"
+			return if left > 0 then `{who}, moves in {left}` else who
+		elseif objective.flags then
+			local own, theirs = objective.flags[ownTeam], objective.flags[3 - ownTeam :: number]
+			if not own or not theirs then
+				return ""
+			elseif theirs.state == "Carried" then
+				return if own.state == "Home" then "Your team has their flag" else "Get your flag back to score"
+			elseif own.state == "Carried" then
+				return `{own.carrier or "Somebody"} has your flag`
+			elseif own.state == "Dropped" then
+				return "Touch your flag to return it"
+			end
+			return "Take their flag"
+		end
+		return `First to {objective.limit}`
+	end
+	local function showTeams()
+		local objective = teamMode()
+		showExtra()
+		if not objective then
+			return
+		end
+		local mine = ownTeam :: number
+		for i, words in { { score = place, note = placeNote }, { score = score, note = scoreNote } } do
+			local team = if i == 1 then mine else 3 - mine
+			local points = objective.scores[team] or 0
+			words.score.Text = tostring(points)
+			words.score.TextColor3 = ModeConfig.Teams[team].color
+			words.note.Text = if i == 1 then "your team" else "enemies"
+			if lastTeams[i] >= 0 and points > lastTeams[i] then
+				Kit.pop(words.score, 1.3)
+			end
+			lastTeams[i] = points
+		end
+		extra.Text = status(objective)
+	end
+	maid:give(State.on("Objective", showTeams))
+
 	local lastScore, lastPlace = -1, -1
 	maid:give(State.on("Scoreboard", function(rows)
 		local mine = Board.find(rows, Own.id)
@@ -131,6 +191,13 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 			return
 		end
 		local row = mine.row
+		if row.team ~= ownTeam then
+			ownTeam = row.team
+			showTeams()
+		end
+		if teamMode() then
+			return
+		end
 		if row.score ~= lastScore then
 			score.Text = Format.short(row.score)
 			if lastScore >= 0 and row.score > lastScore then
@@ -163,7 +230,8 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 		local on = event.phase == "Active" and event.endsAt > workspace:GetServerTimeNow()
 		eventEnds = if on then event.endsAt else nil
 		chip.Visible = on
-		extra.Visible = compact and not on
+		eventOn = on
+		showExtra()
 		eventName.Text = event.name
 	end))
 	local shown = ""
@@ -175,6 +243,10 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 			if text ~= shown then
 				shown = text
 				clock.Text = text
+				local objective = teamMode()
+				if objective and objective.hill then
+					extra.Text = status(objective) -- it counts down
+				end
 				local hurry = left <= 30
 				clock.TextColor3 = if hurry then Color.Bad else Color.Text
 				if left <= 10 and left > 0 then
@@ -186,7 +258,8 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 			if now >= eventEnds then
 				eventEnds = nil
 				chip.Visible = false
-				extra.Visible = compact
+				eventOn = false
+				showExtra()
 			else
 				eventLeft.Text = tostring(math.ceil(eventEnds - now))
 			end
@@ -253,6 +326,8 @@ local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, mai
 				row.line.BackgroundTransparency = if mine then 0 else 1
 				row.place.Text = Format.place(placed.place)
 				row.name.Text = placed.row.name
+				local team = ModeConfig.Teams[placed.row.team or 0]
+				row.name.TextColor3 = if team and not mine then team.color else Color.Text
 				row.score.Text = Format.short(placed.row.score)
 				row.place.TextColor3 = MEDALS[placed.place] or (if mine then Color.Text else Color.Muted)
 			end

@@ -130,6 +130,13 @@ function ScoreService.join(participant: Types.Participant)
 	end
 end
 
+-- Points for the objective of the mode
+function ScoreService.award(id: number, points: number)
+	if counting and ScoreRules.award(board, id, points, now()) then
+		changed = true
+	end
+end
+
 -- The score is kept until the end of the match, in case the fighter comes back
 function ScoreService.leave(id: number)
 	if board.rows[id] and counting then

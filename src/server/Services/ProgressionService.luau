@@ -49,7 +49,15 @@ function ProgressionService.begin()
 	table.clear(paid)
 end
 
-local function pay(player: Player?, row: Types.ScoreRow, placement: number, fighters: number, share: number, finished: boolean): Mine?
+local function pay(
+	player: Player?,
+	row: Types.ScoreRow,
+	placement: number,
+	fighters: number,
+	share: number,
+	finished: boolean,
+	teamWon: boolean?
+): Mine?
 	if not player or paid[row.id] then
 		return nil
 	end
@@ -68,6 +76,7 @@ local function pay(player: Player?, row: Types.ScoreRow, placement: number, figh
 			share = share,
 			fought = (tally.damage or 0) > 0 or row.eliminations > 0,
 			finished = finished,
+			teamWon = teamWon,
 		})
 		ProgressionRules.earn(profile, currency)
 		if row.weapon and profile.mastery[row.weapon] then
@@ -79,7 +88,8 @@ local function pay(player: Player?, row: Types.ScoreRow, placement: number, figh
 		tally.eliminations, tally.ringOuts, tally.assists = row.eliminations, row.ringOuts, row.assists
 		tally.streaks, tally.multiKills = if kept then kept.streaks else 0, if kept then kept.multiKills else 0
 		tally.matches = if whole then 1 else 0
-		tally.wins = if placed and placement == 1 then 1 else 0
+		local won = if teamWon ~= nil then teamWon and whole and row.score > 0 else placed and placement == 1
+		tally.wins = if won then 1 else 0
 		tally.topThree = if placed and placement <= 3 then 1 else 0
 		for _, challenge in ProgressionRules.advance(profile, tally) do
 			currency += challenge.reward
@@ -104,11 +114,24 @@ local function pay(player: Player?, row: Types.ScoreRow, placement: number, figh
 end
 
 -- Pays everyone after a match. share: part of the match each id played, 0 to 1. Returns Types.Results.mine by id.
-function ProgressionService.award(rows: { Types.ScoreRow }, share: { [number]: number }): { [number]: any }
+function ProgressionService.award(
+	rows: { Types.ScoreRow },
+	share: { [number]: number },
+	teams: boolean?,
+	winnerTeam: number?
+): { [number]: any }
 	local results: { [number]: any } = {}
 	for placement, row in rows do
 		local player = if row.isBot then nil else Players:GetPlayerByUserId(row.id)
-		results[row.id] = pay(player, row, placement, #rows, share[row.id] or 0, true)
+		results[row.id] = pay(
+			player,
+			row,
+			placement,
+			#rows,
+			share[row.id] or 0,
+			true,
+			if teams then winnerTeam ~= nil and row.team == winnerTeam else nil
+		)
 	end
 	return results
 end

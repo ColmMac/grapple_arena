@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
+local ModeConfig = require(Shared.ModeConfig)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local Format = require(script.Parent.Format)
 local Icons = require(script.Parent.Icons)
@@ -145,6 +146,26 @@ local function add(model: Model)
 			})
 		end
 	end
+	-- in a team mode the name, the bar and an outline have the colour of the team
+	local outline: Highlight? = nil
+	local function showTeam()
+		local team = ModeConfig.Teams[model:GetAttribute("Team") or 0]
+		name.TextColor3 = if team then team.color else Color.Text
+		bar.setColor(if team then team.color else Color.Bad)
+		if team and not outline then
+			outline = Kit.new("Highlight", {
+				Name = "TeamOutline",
+				FillTransparency = 1,
+				OutlineTransparency = 0.15,
+				DepthMode = Enum.HighlightDepthMode.Occluded,
+				Adornee = model,
+			}, gui) :: Highlight
+		end
+		if outline then
+			outline.Enabled = team ~= nil
+			outline.OutlineColor = if team then team.color else Color.White
+		end
+	end
 	local function showHealth()
 		local share = humanoid.Health / math.max(humanoid.MaxHealth, 1)
 		bar.set(share)
@@ -153,7 +174,9 @@ local function add(model: Model)
 	showName()
 	showTitle()
 	showBadge()
+	showTeam()
 	showHealth()
+	maid:give(model:GetAttributeChangedSignal("Team"):Connect(showTeam))
 	maid:give(model:GetAttributeChangedSignal("DisplayName"):Connect(showName))
 	maid:give(model:GetAttributeChangedSignal("Title"):Connect(showTitle))
 	maid:give(model:GetAttributeChangedSignal("Badge"):Connect(showBadge))

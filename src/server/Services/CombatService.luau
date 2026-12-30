@@ -170,7 +170,7 @@ local function drag(fighter: Fighter, def: Types.SpecialDef, request: Request, f
 	for _, other in FighterService.all() do
 		local way = other.root.Position - from
 		local distance = way.Magnitude
-		if other ~= fighter and distance > 1 and distance <= rule.range then
+		if not FighterService.friends(fighter, other) and distance > 1 and distance <= rule.range then
 			local aimed = way:Dot(look) / distance
 			if aimed > most and HitboxService.reaches(from, other.root.Position) then
 				best, most = other, aimed
@@ -434,7 +434,7 @@ local function ring(c: Combatant, move: Move, now: number)
 	)
 	arena.strike(centre, shock.radius, shock.damage)
 	for _, other in FighterService.all() do
-		if other ~= fighter and not move.blade.log[other.id] then
+		if not FighterService.friends(fighter, other) and not move.blade.log[other.id] then
 			local body = HitboxService.positionAt(other, now - move.blade.rewind)
 			local strength = CombatRules.shock(shock.radius, body - centre, body.Y - CombatRules.Feet - centre.Y, Swing.BODY_RADIUS)
 			if strength and HitboxService.reaches(centre + Vector3.new(0, 2, 0), body) then

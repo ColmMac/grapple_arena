@@ -274,7 +274,7 @@ function HitboxService.sweep(attacker: Types.Fighter, blade: Blade, now: number,
 	table.clear(ids)
 	local reach = def.range + def.radius + Swing.BODY_RADIUS + Swing.BODY_HALF + (stop - start).Magnitude
 	for _, other in FighterService.all() do
-		if other ~= attacker then
+		if not FighterService.friends(attacker, other) then
 			local a = HitboxService.positionAt(other, t0 - blade.rewind)
 			local b = HitboxService.positionAt(other, t1 - blade.rewind)
 			if (b - stop).Magnitude <= reach + (b - a).Magnitude then
