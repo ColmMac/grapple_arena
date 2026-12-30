@@ -99,7 +99,17 @@ Numbers: `GameConfig.Movement.Slide` and `AirJump...`. Both happen on the player
 - **What others see.** `Net.Slide(on)` and `Net.AirJump()` go to `MovementService`, which passes them on as `CombatFx {k="Slide"}` and `{k="AirJump"}`; the own device fires the same messages itself. `Poses.slide`, `Poses.tuck` with `Body.flip`, the dust, the rings and the sounds follow from them.
 - **What the server allows.** `MovementService` remembers how much of a rope's speed may be left (`carry`): it fades by `Slide.Fade` a second in a slide or in the air, by `Glide` on the feet. Saying "I am sliding" without a rope before it gives nothing. The height limit counts both jumps.
 
-`MovementService.rope` raises the speed limit while there is a rope and for a moment after an honest end. A rope that snapped because its fighter was somewhere else gives nothing. `MovementService.flying` is the speed the server has measured itself; `CombatService` uses it to help the blades of fast attackers, so a device cannot claim a speed to reach further. Bots do not use the hook.
+`MovementService.rope` raises the speed limit while there is a rope and for a moment after an honest end. A rope that snapped because its fighter was somewhere else gives nothing. `MovementService.flying` is the speed the server has measured itself; `CombatService` uses it to help the blades of fast attackers, so a device cannot claim a speed to reach further. A bot is moved by the server, so there it is simply its speed.
+
+### Bots on the hook
+
+Three modules, each asking the next:
+
+- `BotService` is the bot on foot: target, blows, guard, where to walk. Before it walks it asks `BotPilot.consider`, and while `BotFlight.busy` it leaves the bot to `BotPilot.fly`.
+- `BotPilot` decides about the hook. It flies the first 2.4 s of a swing on every point in reach in its head with `Rope.pull` and takes the one that ends nearest to the goal on ground that stays. On the rope it looks past the hook to the goal and lets go when the landing is good. It holds a heavy attack for a swing strike or uses the rope move, hooks fighters, swings away when it is weak, and catches an edge after a fall (`save`).
+- `BotFlight` moves the body in `PreSimulation`, as `MovementController` does for players: rope, flight, glide, slide, second jump, rope moves. The arithmetic of both is in `Util/Rope`, the ropes of both belong to `GrappleService`, with the same cooldowns.
+
+How good a bot is: `GameConfig.Bots.Skills`. `rope` is how readily it throws the hook, `save` the chance that it thinks of it in a fall; `aim` and `reaction` make its strikes early, late and wide.
 
 ### Fighting from it
 
@@ -147,7 +157,7 @@ Made for the grapple hook, all in the layout (heights above the floor of the mid
 | `arches` | over the inner end of each bridge | to swing through, hook, stand on and hide behind |
 | `perches` | 12 rocks round the outside, at +12, -3 and -14 | to land on; the low ones are a last chance after a fall |
 
-`arches` and `perches` are parts of `Static` (looks) and `Collision` (ground). Bots cannot leave a perch by hook, so they jump off it when nobody is near.
+`arches` and `perches` are parts of `Static` (looks) and `Collision` (ground). Bots reach and leave a perch by hook, and jump off it if that does not work.
 
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
 

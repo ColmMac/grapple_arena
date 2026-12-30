@@ -16,6 +16,7 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 | Double jump: height, the flip, do people now save themselves from ring-outs too often | Jump twice, forwards and backwards; jump after being thrown off |
 | The map for the hook: are there too many or too few hook points, do the arches get in the way, are the rocks outside worth going to | Swing round the outside once; fly in through an arch over a bridge; land on a rock; dive from the hook point high over the middle |
 | Fighting from the rope: is the speed bonus felt, are the strike and the four rope moves easy to land, is being hooked fair | Hold Heavy on the rope and let go as you pass; Q on the rope with each weapon; hook a standing, a blocking and a flying fighter |
+| Bots on the hook: do they look like people, are they too good or too weak, is being hooked and struck by them fun | Play a match, then watch them from a high platform. Numbers: `GameConfig.Bots.Skills` |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |
@@ -25,7 +26,6 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 
 ## Not started
 
-- Bots that use the grapple hook, the slide and the double jump (wait until its feel is settled)
 - Uploading the sounds (by hand, `tools/audio/upload.md`)
 - Emotes, victory poses, a second arena
 

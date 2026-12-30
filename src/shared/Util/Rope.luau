@@ -18,12 +18,18 @@ local GameConfig = require(script.Parent.Parent.GameConfig)
 local Rope = {}
 
 local RULES = GameConfig.Grapple
+local MOVEMENT = GameConfig.Movement
+local SLIDING = MOVEMENT.Slide
+Rope.AirPower = 150 -- studs per second per second somebody in full control steers with in the air
+Rope.Thrown = 120 -- braking of a fighter who goes over the ground faster than they can run and does not lean along
 local RETURN = 10 -- how eagerly a stretched rope draws back: studs per second for every stud
 local RETURN_SPEED = 45
 local EDGE_GRIP = 7 -- share a second of the sideways speed that somebody loses who is drawn to an edge
 local STIFFER = 5 -- studs of stretch that add the rope's whole strength once more
 local JERK = 12 -- a body that runs into the end of the rope faster than this is turned instead of stopped
 local TURNED = 0.85 -- share of the speed it keeps then
+local SLOWER = 6 -- studs per second between the speeds tried for a landing
+local LANDING_ROOM, LANDING_DEPTH = 6, 12 -- studs: ground wanted beyond the landing, and how far below to look for it
 local WALL_SPEED = 0.35 -- share of the speed left for somebody drawn to a wall without a top
 
 -- The next length for a body this far from the target
@@ -145,6 +151,80 @@ function Rope.leave(velocity: Vector3, held: number, jumped: boolean): Vector3
 	end
 	local up = velocity.Y + (if jumped then RULES.JumpHop else RULES.Hop) * share
 	return capped(flat + Vector3.new(0, math.min(up, math.max(velocity.Y, RULES.LeaveUp)), 0))
+end
+
+--[[
+	Over an edge with all the speed there is ground for: where it comes down, and where it stops if they soon let go of the keys.
+	inward: flat, over the edge. Client and server each bring their own ray.
+]]
+function Rope.over(
+	position: Vector3,
+	velocity: Vector3,
+	target: Vector3,
+	inward: Vector3,
+	gravity: number,
+	cast: (from: Vector3, way: Vector3) -> RaycastResult?
+): Vector3
+	local along = Vector3.new(velocity.X, 0, velocity.Z)
+	local speed = along.Magnitude
+	if speed <= RULES.OverFlat then
+		return velocity
+	end
+	local drop = math.max(position.Y - target.Y + 1, 0) -- the target is a little above where they will stand
+	local seconds = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * gravity * drop)) / gravity
+	-- they may still be a little below the edge, and a ray that begins inside the ground does not find it
+	local from = Vector3.new(position.X, math.max(position.Y, target.Y), position.Z)
+	local down = Vector3.new(0, -LANDING_DEPTH, 0)
+	for fast = speed, RULES.OverFlat, -SLOWER do
+		local slide = math.max(fast * fast - MOVEMENT.Sprint ^ 2, 0) / (4 * RULES.Glide) -- twice the braking of keys held all the way
+		local touch = from + along.Unit * fast * seconds
+		local stop = touch + along.Unit * (slide + LANDING_ROOM)
+		if cast(touch, down) and cast(stop, down) then
+			return along.Unit * fast + Vector3.new(0, velocity.Y, 0)
+		end
+	end
+	return inward * RULES.OverFlat + Vector3.new(0, velocity.Y, 0) -- straight over the edge and no further
+end
+
+-- After the rope ------------------------------------------------------------------------------------
+-- Flying from a hit or a rope: keys bend the path a little, but letting go of them never brakes
+function Rope.lean(velocity: Vector3, wanted: Vector3, dt: number): Vector3
+	local speed = wanted.Magnitude
+	if speed < 0.5 then
+		return velocity
+	end
+	local way = wanted / speed
+	local room = speed - velocity:Dot(way)
+	return velocity + way * math.clamp(room, 0, Rope.AirPower * MOVEMENT.LaunchedControl * dt)
+end
+
+-- On the ground after a rope: keys along the way keep the speed up and bend it. Returns the new way and how hard it brakes.
+function Rope.glide(moving: Vector3, wanted: Vector3, dt: number): (Vector3, number)
+	local speed = moving.Magnitude
+	if speed < 0.1 then
+		return moving, Rope.Thrown
+	end
+	local along = math.clamp(moving:Dot(wanted) / speed, 0, 1)
+	if along > 0 then
+		moving = (moving / speed + wanted * RULES.GlideTurn * dt).Unit * speed
+	end
+	return moving, Rope.Thrown + (RULES.Glide - Rope.Thrown) * along
+end
+
+-- Going on in a slide: hardly any braking, downhill none at all, and the keys bend it. tilt: which way the ground faces.
+function Rope.slide(moving: Vector3, wanted: Vector3, tilt: Vector3, gravity: number, dt: number): Vector3
+	local speed = moving.Magnitude
+	if speed < 0.1 then
+		return moving
+	end
+	local way = moving / speed
+	local along = way:Dot(wanted)
+	local brake = SLIDING.Brake + (SLIDING.Against - SLIDING.Brake) * math.clamp(-along, 0, 1)
+	if along > -0.5 then
+		way = (way + wanted * SLIDING.Turn * dt).Unit
+	end
+	speed += (Vector3.new(tilt.X, 0, tilt.Z):Dot(way) * gravity * SLIDING.Slope - brake) * dt
+	return way * math.clamp(speed, 0, RULES.MaxSpeed)
 end
 
 -- Is this point really on (or in) that part? at: in the part's own space.

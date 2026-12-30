@@ -233,6 +233,11 @@ function GrappleService.letGo(fighter: Types.Fighter)
 	cut(fighter, "player")
 end
 
+-- Seconds until the hook can be thrown again; endless while a rope is out. For bots; players' devices count for themselves.
+function GrappleService.readyIn(fighter: Types.Fighter): number
+	return if lines[fighter] then math.huge else math.max(0, (readyAt[fighter] or 0) - Workspace:GetServerTimeNow())
+end
+
 function GrappleService.isRoped(fighter: Types.Fighter): boolean
 	return lines[fighter] ~= nil
 end

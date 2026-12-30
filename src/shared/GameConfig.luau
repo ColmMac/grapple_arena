@@ -27,11 +27,12 @@ GameConfig.Bots = {
 	WaitBeforeFill = 12, -- seconds of waiting for people first
 	WaitInStudio = 2,
 	RewardScale = 0.5, -- currency for beating a bot
-	-- easy to hard: seconds to react, chance to block, aim error in degrees, chance to use a good opening
+	-- easy to hard: seconds to react, chance to block, aim error in degrees, chance to use a good opening,
+	-- rope: how readily they throw the hook; save: chance to catch themselves with it after a fall
 	Skills = {
-		{ reaction = 0.55, block = 0.12, aim = 22, aggression = 0.45 },
-		{ reaction = 0.4, block = 0.25, aim = 14, aggression = 0.6 },
-		{ reaction = 0.28, block = 0.42, aim = 8, aggression = 0.78 },
+		{ reaction = 0.55, block = 0.12, aim = 22, aggression = 0.45, rope = 0.4, save = 0.45 },
+		{ reaction = 0.4, block = 0.25, aim = 14, aggression = 0.6, rope = 0.65, save = 0.7 },
+		{ reaction = 0.28, block = 0.42, aim = 8, aggression = 0.78, rope = 0.9, save = 0.9 },
 	},
 }
 
