@@ -1,0 +1,407 @@
+--!strict
+--[[
+	Everything that is announced: banners from the server, warnings about the arena, the countdown, and what you just did.
+	Two places during a match: the banner high on the screen, the callout near the middle. In the menus, a line at the bottom.
+	Banners wait for each other, shorter news goes first out of the queue; callouts replace each other at once.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.GameConfig)
+local State = require(script.Parent.Parent.State)
+local Flow = require(script.Parent.Flow)
+local Kit = require(script.Parent.Kit)
+local Layout = require(script.Parent.Layout)
+local Own = require(script.Parent.Own)
+local Root = require(script.Parent.Root)
+local Router = require(script.Parent.Router)
+local Theme = require(script.Parent.Theme)
+
+local Color, Font = Theme.Color, Theme.Font
+
+local Notices = {}
+
+type Item = { text: string, detail: string?, style: string, seconds: number, countTo: number? }
+
+local STYLE = {
+	Info = { color = Color.Cream, seconds = 2.6 },
+	Good = { color = Color.Good, seconds = 2.6 },
+	Bad = { color = Color.Bad, seconds = 3 },
+	Big = { color = Color.Gold, seconds = 2.4 },
+	Event = { color = Color.Gold, seconds = 3.2 },
+} :: { [string]: { color: Color3, seconds: number } }
+
+local stage: Frame
+local queue: { Item } = {}
+local showing: { item: Item, frame: Frame, since: number }? = nil
+local callout: { frame: Frame, thread: thread }? = nil
+local count: { frame: Frame, label: TextLabel }? = nil
+
+-- Banners -------------------------------------------------------------------------------------------
+local function isBig(item: Item): boolean
+	return item.style == "Big" or item.style == "Event"
+end
+
+local function draw(item: Item): Frame
+	local canvas = Root.canvas()
+	local compact = canvas.compact
+	local inMenu = Router.isOpen()
+	local color = (STYLE[item.style] or STYLE.Info).color
+	local big = isBig(item) and not inMenu
+	local zone = Layout.hud(canvas).banner
+	if big then
+		local frame =
+			Kit.frame(stage, { Name = "Banner", Position = UDim2.fromOffset(zone.x, zone.y), Size = UDim2.fromOffset(zone.w, zone.h) })
+		-- a soft dark band, strongest in the middle, so that the words hold against a bright sky
+		local band = Kit.frame(frame, { BackgroundColor3 = Color.Ink, Size = UDim2.fromScale(1, 1) })
+		Kit.new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.25, 0.4),
+				NumberSequenceKeypoint.new(0.75, 0.4),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}, band)
+		for _, y in { 0, 1 } do
+			local line = Kit.frame(frame, {
+				BackgroundColor3 = color,
+				AnchorPoint = Vector2.new(0.5, y),
+				Position = UDim2.fromScale(0.5, y),
+				Size = UDim2.new(0.8, 0, 0, 2),
+			})
+			Kit.new("UIGradient", {
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(0.5, 0),
+					NumberSequenceKeypoint.new(1, 1),
+				}),
+			}, line)
+		end
+		local size = if compact then (if item.detail then 23 else 28) else (if item.detail then 58 else 70)
+		-- long announcements shrink instead of running out of the band
+		size = math.min(size, zone.w / math.max(#item.text, 1) * 2.3)
+		local title = Kit.heading(frame, item.text, size, {
+			Name = "Text",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromScale(0, if item.detail then 0.36 else 0.5),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = color,
+		})
+		Kit.outline(title, if compact then 1.5 else 2.5, 0.2)
+		if item.detail then
+			local detail = Kit.text(frame, item.detail, if compact then 13 else 22, {
+				Name = "Detail",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromScale(0, 0.8),
+				FontFace = Font.Strong,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			})
+			Kit.outline(detail)
+		end
+		Kit.pop(title, 1.4, 0.3)
+		return frame
+	end
+	-- one line on a plate
+	local size = if compact then 14 else 20
+	local frame = Kit.frame(stage, {
+		Name = "Notice",
+		AnchorPoint = Vector2.new(0.5, if inMenu then 1 else 0),
+		Position = if inMenu then UDim2.new(0.5, 0, 1, if compact then -58 else -104) else UDim2.fromOffset(zone.x + zone.w / 2, zone.y),
+		Size = UDim2.fromOffset(0, math.floor(size * 1.9)),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color.Ink,
+		BackgroundTransparency = 0.15,
+	})
+	Kit.blade(frame, size * 0.6)
+	Kit.stroke(frame, color, 1.5, 0.3)
+	Kit.pad(frame, size, 0)
+	Kit.list(frame, "X", size * 0.6, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	local mark = Kit.frame(frame, { Size = UDim2.fromOffset(size * 0.5, size * 0.5), LayoutOrder = 1 })
+	Kit.diamond(mark, size * 0.42, color, { Position = UDim2.fromScale(0.5, 0.5) })
+	Kit.text(frame, if item.detail then `{item.text}  {item.detail}` else item.text, size, {
+		Name = "Text",
+		FontFace = Font.Strong,
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		LayoutOrder = 2,
+	})
+	Kit.pop(frame, 1.12)
+	return frame
+end
+
+local function hide()
+	if showing then
+		showing.frame:Destroy()
+		showing = nil
+	end
+end
+
+local function nextBanner()
+	hide()
+	local item = table.remove(queue, 1)
+	if item then
+		showing = { item = item, frame = draw(item), since = os.clock() }
+		if not isBig(item) or item.style == "Event" then
+			Kit.sound("Notice")
+		end
+	end
+end
+
+-- Runs only while something is shown
+local running = false
+local function run()
+	if running then
+		return
+	end
+	running = true
+	task.spawn(function()
+		while showing or #queue > 0 do
+			if not showing then
+				nextBanner()
+			end
+			local now = showing
+			if now then
+				if now.item.countTo then
+					local left = now.item.countTo - workspace:GetServerTimeNow()
+					local title = now.frame:FindFirstChild("Text")
+					if title and title:IsA("TextLabel") then
+						title.Text = if left > 0 then `{now.item.text} IN {math.ceil(left)}` else now.item.text
+					end
+				end
+				-- when others are waiting, nobody gets the full time
+				local time = if #queue > 0 and not isBig(now.item) then math.min(now.item.seconds, 1.2) else now.item.seconds
+				if os.clock() - now.since >= time then
+					hide()
+				end
+			end
+			task.wait(0.1)
+		end
+		running = false
+	end)
+end
+
+function Notices.show(notice: { text: string, style: string?, detail: string?, seconds: number?, countTo: number? })
+	local style = notice.style or "Info"
+	local item: Item = {
+		text = notice.text,
+		detail = if notice.detail ~= "" then notice.detail else nil,
+		style = style,
+		seconds = notice.seconds or (STYLE[style] or STYLE.Info).seconds,
+		countTo = notice.countTo,
+	}
+	-- the same words twice are one announcement
+	if showing and showing.item.text == item.text then
+		return
+	end
+	for _, waiting in queue do
+		if waiting.text == item.text then
+			return
+		end
+	end
+	if #queue >= 4 then -- news this old is not news any more
+		table.remove(queue, 1)
+	end
+	table.insert(queue, item)
+	run()
+end
+
+-- Callouts --------------------------------------------------------------------------------------------
+function Notices.callout(text: string, detail: string?, color: Color3, seconds: number?)
+	if Router.isOpen() then
+		return
+	end
+	if callout then
+		task.cancel(callout.thread)
+		callout.frame:Destroy()
+		callout = nil
+	end
+	local canvas = Root.canvas()
+	local compact = canvas.compact
+	local zone = Layout.hud(canvas).callout
+	local frame =
+		Kit.frame(stage, { Name = "Callout", Position = UDim2.fromOffset(zone.x, zone.y), Size = UDim2.fromOffset(zone.w, zone.h) })
+	local size = if compact then 19 else 38
+	size = math.min(size, zone.w / math.max(#text + (if compact and detail then #detail + 2 else 0), 1) * 2.3)
+	-- a phone has room for one line only
+	local title = Kit.heading(frame, if compact and detail then `{text}  <font color="#FFF4E0">{detail}</font>` else text, size, {
+		Name = "Text",
+		RichText = compact and detail ~= nil,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = color,
+		Size = UDim2.new(1, 0, 0, math.ceil(size * 1.15)),
+	})
+	Kit.outline(title, if compact then 1.5 else 2, 0.15)
+	if detail and not compact then
+		local under = Kit.text(frame, detail, 20, {
+			Name = "Detail",
+			FontFace = Font.Strong,
+			Position = UDim2.fromOffset(0, 46),
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		Kit.outline(under)
+	end
+	Kit.pop(title, 1.45, 0.25)
+	callout = {
+		frame = frame,
+		thread = task.delay(seconds or 1.5, function()
+			callout = nil
+			frame:Destroy()
+		end),
+	}
+end
+
+-- What the feed and the fight mean for me --------------------------------------------------------------
+local chain, chainUntil = 0, 0
+local function onKill(entry: any)
+	local score = GameConfig.Score
+	if entry.killerId == Own.id and entry.victimId ~= Own.id then
+		local now = os.clock()
+		chain = if now < chainUntil then chain + 1 else 1
+		chainUntil = now + score.MultiKillWindow
+		local points = (if entry.cause == "RingOut" then score.RingOut else score.Elimination) + (if chain > 1 then score.MultiKill else 0)
+		local multi, streak = Flow.multi(chain), Flow.streak(entry.streak or 0)
+		if streak then
+			Notices.callout(streak, `{entry.streak} in a row`, Color.Gold, 2)
+		elseif multi then
+			Notices.callout(multi, `+{points}`, Color.Gold, 1.8)
+		else
+			Notices.callout(if entry.cause == "RingOut" then "RING-OUT" else "ELIMINATED", `{entry.victim}  +{points}`, Color.Gold)
+		end
+	elseif entry.victimId ~= Own.id then
+		local me = Players.LocalPlayer
+		for _, name in entry.assists or {} do
+			if name == me.DisplayName or name == me.Name then
+				Notices.callout("ASSIST", `+{score.Assist}`, Color.Info, 1.2)
+				return
+			end
+		end
+		if (entry.streak or 0) >= 5 and entry.streak % 5 == 0 and entry.killer then
+			Notices.show({ text = `{entry.killer} has {entry.streak} in a row`, style = "Info", detail = "Stop them" })
+		end
+	else
+		chain = 0
+	end
+end
+
+local function onFx(fx: any)
+	if fx.k == "Parry" then
+		if fx.by == Own.id then
+			Notices.callout("PARRY", "Hit back now", Color.Info, 1.1)
+		elseif fx.against == Own.id then
+			Notices.callout("PARRIED", nil, Color.Bad, 0.9)
+		end
+	elseif fx.k == "GuardBreak" and fx.id == Own.id then
+		Notices.callout("GUARD BROKEN", "Keep away", Color.Bad, 1.3)
+	end
+end
+
+-- Countdown ----------------------------------------------------------------------------------------------
+local function stopCount()
+	if count then
+		count.frame:Destroy()
+		count = nil
+	end
+end
+
+local function bigWord(text: string, color: Color3)
+	local compact = Root.canvas().compact
+	if not count then
+		local frame = Kit.frame(stage, {
+			Name = "Countdown",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.47),
+			Size = UDim2.fromOffset(600, 220),
+		})
+		local label = Kit.heading(frame, "", 100, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
+		Kit.outline(label, if compact then 3 else 5, 0.15)
+		count = { frame = frame, label = label }
+	end
+	local shown = count
+	if shown then
+		local long = #text > 5
+		shown.label.TextSize = if compact then (if long then 46 else 90) else (if long then 90 else 190)
+		shown.label.Text = text
+		shown.label.TextColor3 = color
+		Kit.pop(shown.label, 1.5, 0.3)
+	end
+end
+
+local phase: string? = nil
+local countThread: thread? = nil
+local function onMatch(match: any)
+	local before = phase
+	phase = match.phase
+	if match.phase == before then
+		return
+	end
+	if countThread then
+		task.cancel(countThread)
+		countThread = nil
+	end
+	stopCount()
+	if not match.inMatch then
+		return
+	end
+	if match.phase == "Countdown" and match.endsAt then
+		countThread = task.spawn(function()
+			local last = ""
+			while true do
+				local text = Flow.countdown(match.endsAt - workspace:GetServerTimeNow())
+				if text ~= last then
+					last = text
+					bigWord(text, Color.Cream)
+					if #text == 1 then
+						Kit.sound("CountdownTick")
+					end
+				end
+				task.wait(0.05)
+			end
+		end)
+	elseif match.phase == "Active" and before == "Countdown" then
+		bigWord("FIGHT", Color.Gold)
+		Kit.sound("CountdownGo")
+		countThread = task.delay(0.9, function()
+			countThread = nil
+			stopCount()
+		end)
+	elseif match.phase == "Ending" then
+		Notices.show({ text = "TIME", style = "Big", detail = "That was the match", seconds = 3 })
+	end
+end
+
+function Notices.init()
+	stage = Root.layer("Notices", Theme.Order.Notices)
+	State.Notify:Connect(Notices.show)
+	State.KillFeed:Connect(onKill)
+	State.CombatFx:Connect(onFx)
+	State.on("Match", onMatch)
+	local warned = ""
+	State.on("ArenaEvent", function(event)
+		local match = State.get("Match")
+		if event.phase == "Warning" and match and match.inMatch and not Router.isOpen() then
+			local key = `{event.id}{event.endsAt}`
+			if key ~= warned then
+				warned = key
+				local left = event.endsAt - workspace:GetServerTimeNow()
+				Notices.show({
+					text = event.name,
+					style = "Event",
+					detail = event.detail,
+					seconds = math.clamp(left, 1.5, 8),
+					countTo = event.endsAt,
+				})
+			end
+		end
+	end)
+	-- what is on screen was laid out for the old size
+	Root.Changed:Connect(function()
+		local now = showing
+		if now then
+			now.frame:Destroy()
+			now.frame = draw(now.item)
+		end
+	end)
+end
+
+return Notices

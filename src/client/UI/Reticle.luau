@@ -1,0 +1,287 @@
+--!strict
+--[[
+	The middle of the screen and its edges: which way the next swing goes, how far a heavy attack is charged, whether a hit
+	landed, and red edges when hurt. Drawn on the whole glass so that it sits exactly where the camera aims.
+]]
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.GameConfig)
+local Maid = require(Shared.Util.Maid)
+local Intents = require(script.Parent.Parent.Intents)
+local State = require(script.Parent.Parent.State)
+local Icons = require(script.Parent.Icons)
+local Kit = require(script.Parent.Kit)
+local Own = require(script.Parent.Own)
+local Parts = require(script.Parent.Parts)
+local Root = require(script.Parent.Root)
+local Theme = require(script.Parent.Theme)
+
+local Color = Theme.Color
+local LOW = 0.3 -- share of health at which the edges turn red
+
+local Reticle = {}
+
+local stage: Frame
+local current: { frame: Frame, maid: Maid.Maid }? = nil
+local active = false
+
+local function buildEdges(frame: Frame, maid: Maid.Maid)
+	local edges = {}
+	for _, side in { { 0, 0, 1, 0.2, 90 }, { 0, 0.8, 1, 0.2, -90 }, { 0, 0, 0.14, 1, 0 }, { 0.86, 0, 0.14, 1, 180 } } do
+		local edge = Kit.frame(frame, {
+			Name = "Edge",
+			BackgroundColor3 = Color.Bad,
+			BackgroundTransparency = 1,
+			Position = UDim2.fromScale(side[1], side[2]),
+			Size = UDim2.fromScale(side[3], side[4]),
+		})
+		Kit.fade(edge, 0.25, 1, side[5])
+		table.insert(edges, edge)
+	end
+	local base, low = 1, false
+	local function settle(seconds: number)
+		for _, edge in edges do
+			Kit.tween(edge, seconds, { BackgroundTransparency = base })
+		end
+	end
+	local before = Own.health
+	local function update()
+		local share = Own.health / Own.maxHealth
+		low = Own.alive and share <= LOW
+		base = if low then 0.55 - 0.25 * (1 - share / LOW) else 1
+		if Own.health < before - 0.5 then
+			local hit = math.clamp((before - Own.health) / 40, 0.15, 1)
+			local flash = base - (if Theme.calm() then 0.25 else 0.55) * hit
+			for _, edge in edges do
+				edge.BackgroundTransparency = math.max(0.1, flash)
+			end
+		end
+		before = Own.health
+		settle(0.4)
+	end
+	update()
+	maid:give(Own.Changed:Connect(function(what)
+		if what == "Health" or what == "Alive" then
+			update()
+		end
+	end))
+	-- a slow beat while health is low; nothing at all otherwise
+	maid:give(task.spawn(function()
+		local up = false
+		while true do
+			task.wait(0.6)
+			if low and not Theme.calm() then
+				up = not up
+				for _, edge in edges do
+					Kit.tween(edge, 0.55, { BackgroundTransparency = base + (if up then 0.14 else 0) }, Enum.EasingStyle.Sine)
+				end
+			end
+		end
+	end))
+end
+
+local function build()
+	if current then
+		current.maid:clean()
+		current.frame:Destroy()
+	end
+	local maid = Maid.new()
+	local frame = Kit.frame(stage, { Name = "Reticle", Size = UDim2.fromScale(1, 1) })
+	current = { frame = frame, maid = maid }
+	buildEdges(frame, maid)
+
+	local small = Root.canvas().compact
+	local size = if small then 74 else 96
+	local centre = Kit.frame(
+		frame,
+		{ Name = "Centre", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size, size) }
+	)
+	local dot =
+		Kit.diamond(centre, if small then 5 else 6, Color.Cream, { Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0.1 })
+	Kit.stroke(dot, Color.Ink, 1.5, 0.45)
+
+	-- direction: the whole square turns, the arrow sits at its right side (angle 0 = right)
+	local turner = Kit.frame(centre, { Name = "Direction", Size = UDim2.fromScale(1, 1) })
+	local parts: { Frame } = {}
+	local arrow =
+		Icons.make(turner, "Play", size * 0.24, Color.Gold, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.5) })
+	for _, part in arrow:GetDescendants() do
+		if part:IsA("Frame") then
+			table.insert(parts, part)
+		end
+	end
+	local path = Kit.frame(turner, {
+		Name = "Path",
+		BackgroundColor3 = Color.Gold,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.45, 0.5),
+		Size = UDim2.new(0.62, 0, 0, if small then 2.5 else 3),
+	})
+	Kit.new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.45, 0.6),
+			NumberSequenceKeypoint.new(0.46, 1),
+			NumberSequenceKeypoint.new(0.6, 1),
+			NumberSequenceKeypoint.new(0.61, 0.4),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+	}, path)
+	table.insert(parts, path)
+	local dim: thread? = nil
+	local bright = -1
+	local function brightness(transparency: number, seconds: number)
+		if transparency ~= bright then
+			bright = transparency
+			for _, part in parts do
+				Kit.tween(part, seconds, { BackgroundTransparency = transparency })
+			end
+		end
+	end
+	brightness(0.6, 0)
+	maid:give(Intents.Aiming:Connect(function(angle, holding)
+		turner.Rotation = -math.deg(angle)
+		brightness(if holding then 0 else 0.25, 0.08)
+		if dim then
+			task.cancel(dim)
+		end
+		dim = task.delay(0.7, function()
+			dim = nil
+			brightness(0.6, 0.3)
+		end)
+	end))
+	maid:give(function()
+		if dim then
+			task.cancel(dim)
+		end
+	end)
+
+	-- charge: a ring that closes, then flashes when full
+	local ring = Kit.ring(centre, size, if small then 4 else 5, Color.Gold, { Name = "Charge", Visible = false })
+	local started: number? = nil
+	local full = false
+	local function stopCharge()
+		started = nil
+		full = false
+		ring.root.Visible = false
+	end
+	maid:give(Intents.HeavyDown:Connect(function()
+		if Own.alive and (Own.state == "Idle" or Own.state == "Recovery" or Own.state == "Windup") then
+			started = os.clock()
+			full = false
+		end
+	end))
+	maid:give(Intents.HeavyUp:Connect(stopCharge))
+	maid:give(Own.Changed:Connect(function(what)
+		if
+			what == "Alive"
+			or (what == "State" and (Own.state == "Stunned" or Own.state == "Dead" or Own.state == "Dashing" or Own.state == "Blocking"))
+		then
+			stopCharge()
+		end
+	end))
+	maid:give(RunService.Heartbeat:Connect(function()
+		if not started then
+			return
+		end
+		local held = os.clock() - started
+		local rules = GameConfig.Fighter
+		if held >= rules.ChargeMax then
+			stopCharge()
+		elseif held >= rules.ChargeStart then
+			local share = math.min(1, (held - rules.ChargeStart) / (rules.ChargeFull - rules.ChargeStart))
+			ring.root.Visible = true
+			ring.setShare(share)
+			ring.setColor(Color.Gold:Lerp(Color.Bad, share))
+			if share >= 1 and not full then
+				full = true
+				Kit.pop(ring.root, 1.25)
+			end
+		end
+	end))
+
+	-- hit mark: four strokes around the dot
+	local marks: { Frame } = {}
+	local mark = Kit.frame(
+		centre,
+		{ Name = "Hit", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size, size) }
+	)
+	for i = 0, 3 do
+		local turned = 45 + i * 90
+		local away = math.rad(turned)
+		local bar = Kit.frame(mark, {
+			BackgroundColor3 = Color.White,
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, math.cos(away) * size * 0.2, 0.5, math.sin(away) * size * 0.2),
+			Size = UDim2.fromOffset(size * 0.16, if small then 3 else 4),
+			Rotation = turned,
+		})
+		Kit.round(bar, 1.5)
+		table.insert(marks, bar)
+	end
+	local function hit(color: Color3, big: boolean)
+		for _, bar in marks do
+			bar.BackgroundColor3 = color
+			bar.BackgroundTransparency = 0
+			Kit.tween(bar, if big then 0.5 else 0.28, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end
+		Kit.pop(mark, if big then 1.8 else 1.35, 0.2)
+	end
+	maid:give(State.CombatFx:Connect(function(fx)
+		if fx.k == "Hit" and fx.from == Own.id and fx.to ~= Own.id then
+			hit(if fx.blocked then Color.Guard else Color.White, false)
+		elseif (fx.k == "Hit" and fx.to == Own.id and not fx.blocked) or (fx.k == "Cancel" and fx.id == Own.id) then
+			stopCharge()
+		elseif fx.k == "Elim" and fx.killer == Own.id and fx.victim ~= Own.id then
+			hit(Color.Gold, true)
+		end
+	end))
+
+	local function showWeapon()
+		local def = Parts.weapon(Own.weapon)
+		if def then
+			Icons.tint(arrow, def.color)
+			path.BackgroundColor3 = def.color
+		end
+	end
+	showWeapon()
+	local function showAlive()
+		centre.Visible = Own.alive
+	end
+	showAlive()
+	maid:give(Own.Changed:Connect(function(what)
+		if what == "Weapon" then
+			showWeapon()
+		elseif what == "Alive" then
+			showAlive()
+		end
+	end))
+end
+
+function Reticle.setActive(on: boolean)
+	if on == active then
+		return
+	end
+	active = on
+	if on then
+		build()
+	elseif current then
+		current.maid:clean()
+		current.frame:Destroy()
+		current = nil
+	end
+end
+
+function Reticle.init()
+	stage = Root.layer("Reticle", Theme.Order.Backdrop, true)
+	Root.Changed:Connect(function()
+		if active then
+			build()
+		end
+	end)
+end
+
+return Reticle

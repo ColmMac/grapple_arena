@@ -1,0 +1,593 @@
+--!strict
+--[[
+	The display during a match: clock, place and score on top, a short table, health and guard, special and dash.
+	Built when a match begins, gone when it ends. Everything reacts to changes; the one loop here only moves what is running
+	(clock, cooldowns) and rests otherwise.
+]]
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.GameConfig)
+local Maid = require(Shared.Util.Maid)
+local State = require(script.Parent.Parent.State)
+local Board = require(script.Parent.Board)
+local Format = require(script.Parent.Format)
+local Icons = require(script.Parent.Icons)
+local Kit = require(script.Parent.Kit)
+local Layout = require(script.Parent.Layout)
+local Own = require(script.Parent.Own)
+local Parts = require(script.Parent.Parts)
+local Root = require(script.Parent.Root)
+local Theme = require(script.Parent.Theme)
+
+local Color, Font = Theme.Color, Theme.Font
+
+local Hud = {}
+
+local stage: Frame
+local current: { frame: Frame, maid: Maid.Maid }? = nil
+local active = false
+local openMenu: () -> () = function() end
+
+local function at(rect: Layout.Rect): (UDim2, UDim2)
+	return UDim2.fromOffset(rect.x, rect.y), UDim2.fromOffset(rect.w, rect.h)
+end
+
+-- Dark, slightly see-through: readable over bright sky and dark rock alike
+local function plate(parent: Instance, name: string, rect: Layout.Rect, radius: number, transparency: number?): Frame
+	local position, size = at(rect)
+	local box = Kit.frame(parent, {
+		Name = name,
+		Position = position,
+		Size = size,
+		BackgroundColor3 = Color.Ink,
+		BackgroundTransparency = transparency or 0.32,
+	})
+	Kit.blade(box, radius)
+	return box
+end
+
+local function healthColor(share: number): Color3
+	return if share > 0.55 then Color.Good elseif share > 0.3 then Color.Gold else Color.Bad
+end
+
+-- Clock in the middle, place on the left, score on the right
+local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid): () -> ()
+	local strip = plate(frame, "Top", zones.timer, if compact then 12 else 18)
+	local edge = Kit.stroke(strip, Color.White, 1.5, 0.2)
+	Kit.gradient(edge, Color.Gold, Color.Line, 35)
+	local clock = Kit.heading(strip, "", if compact then 25 else 42, {
+		Name = "Clock",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.fromScale(0.4, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	local function side(x: number, name: string): (TextLabel, TextLabel)
+		local value = Kit.heading(strip, "–", if compact then 17 else 27, {
+			Name = name,
+			Position = UDim2.fromScale(x, if compact then 0 else 0.06),
+			Size = UDim2.fromScale(0.3, if compact then 1 else 0.56),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = Color.Gold,
+		})
+		local note = Kit.text(strip, "", 15, {
+			Position = UDim2.fromScale(x, 0.6),
+			Size = UDim2.fromScale(0.3, 0.32),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = Color.Muted,
+			Visible = not compact,
+		})
+		return value, note
+	end
+	local place, placeNote = side(0, "Place")
+	local score, scoreNote = side(0.7, "Score")
+
+	-- under it: the arena event while there is one, otherwise (on a phone) what does not fit in the strip
+	local position, size = at(zones.event)
+	local under = Kit.frame(frame, { Name = "Event", Position = position, Size = size })
+	local chip = Kit.frame(under, {
+		Name = "Chip",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color.GoldDeep,
+		BackgroundTransparency = 0.1,
+		Visible = false,
+	})
+	Kit.blade(chip, if compact then 7 else 11)
+	local textSize = if compact then 13 else 19
+	Kit.pad(chip, textSize * 0.7, 0)
+	Kit.list(chip, "X", textSize * 0.5, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	local eventName = Kit.heading(
+		chip,
+		"",
+		textSize,
+		{ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 1, TextColor3 = Color.White }
+	)
+	local eventLeft = Kit.heading(
+		chip,
+		"",
+		textSize,
+		{ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2, TextColor3 = Color.Ink }
+	)
+	local extra = Kit.text(
+		under,
+		"",
+		13,
+		{ TextXAlignment = Enum.TextXAlignment.Center, Visible = compact, Size = UDim2.fromScale(1, 1), FontFace = Font.Strong }
+	)
+	Kit.outline(extra)
+
+	local lastScore, lastPlace = -1, -1
+	maid:give(State.on("Scoreboard", function(rows)
+		local mine = Board.find(rows, Own.id)
+		if not mine then
+			return
+		end
+		local row = mine.row
+		if row.score ~= lastScore then
+			score.Text = Format.short(row.score)
+			if lastScore >= 0 and row.score > lastScore then
+				Kit.pop(score, 1.35)
+			end
+			lastScore = row.score
+		end
+		if mine.place ~= lastPlace then
+			place.Text = Format.ordinal(mine.place)
+			if lastPlace >= 0 then
+				Kit.pop(place, 1.3)
+			end
+			lastPlace = mine.place
+		end
+		placeNote.Text = `of {#rows}`
+		scoreNote.Text = `{row.eliminations} elims`
+		extra.Text = `{row.eliminations} {if row.eliminations == 1 then "elimination" else "eliminations"}`
+	end))
+
+	local endsAt: number?, eventEnds: number? = nil, nil
+	maid:give(State.on("Match", function(match)
+		endsAt = if match.phase == "Active" then match.endsAt else nil
+		if match.phase == "Countdown" then
+			clock.Text = Format.clock(GameConfig.Match.Duration)
+		elseif match.phase == "Ending" then
+			clock.Text = "0:00"
+		end
+	end))
+	maid:give(State.on("ArenaEvent", function(event)
+		local on = event.phase == "Active" and event.endsAt > workspace:GetServerTimeNow()
+		eventEnds = if on then event.endsAt else nil
+		chip.Visible = on
+		extra.Visible = compact and not on
+		eventName.Text = event.name
+	end))
+	local shown = ""
+	return function()
+		local now = workspace:GetServerTimeNow()
+		if endsAt then
+			local left = endsAt - now
+			local text = Format.clock(left)
+			if text ~= shown then
+				shown = text
+				clock.Text = text
+				local hurry = left <= 30
+				clock.TextColor3 = if hurry then Color.Bad else Color.Cream
+				if left <= 10 and left > 0 then
+					Kit.pop(clock, 1.15, 0.25)
+				end
+			end
+		end
+		if eventEnds then
+			if now >= eventEnds then
+				eventEnds = nil
+				chip.Visible = false
+				extra.Visible = compact
+			else
+				eventLeft.Text = tostring(math.ceil(eventEnds - now))
+			end
+		end
+	end
+end
+
+local function buildBoard(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid)
+	local box = plate(frame, "Board", zones.board, if compact then 10 else 14, 0.45)
+	local rowHeight = if compact then 17 else 27
+	local size = if compact then 13 else 18
+	Kit.pad(box, if compact then 5 else 8, if compact then 3 else 5)
+	local rows: { any } = {}
+	for i = 1, 5 do
+		local line = Kit.frame(box, {
+			Name = "Row",
+			Position = UDim2.fromOffset(0, (i - 1) * rowHeight),
+			Size = UDim2.new(1, 0, 0, rowHeight - 1),
+			BackgroundColor3 = Color.Gold,
+			BackgroundTransparency = 1,
+			Visible = false,
+		})
+		Kit.blade(line, 5)
+		local placeWidth = if compact then 18 else 28
+		local scoreWidth = if compact then 38 else 60
+		rows[i] = {
+			line = line,
+			place = Kit.heading(line, "", size, { Size = UDim2.new(0, placeWidth, 1, 0), TextXAlignment = Enum.TextXAlignment.Center }),
+			name = Kit.text(line, "", size, {
+				FontFace = Font.Strong,
+				Position = UDim2.fromOffset(placeWidth + 3, 0),
+				Size = UDim2.new(1, -placeWidth - scoreWidth - 12, 1, 0),
+			}),
+			score = Kit.heading(line, "", size, {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -3, 0, 0),
+				Size = UDim2.new(0, scoreWidth, 1, 0),
+				TextXAlignment = Enum.TextXAlignment.Right,
+			}),
+		}
+	end
+	maid:give(State.on("Scoreboard", function(scores)
+		local top = Board.top(scores, Own.id, 4)
+		box.Visible = #top > 0
+		for i, row in rows do
+			local placed = top[i]
+			row.line.Visible = placed ~= nil
+			if placed then
+				local mine = placed.mine
+				row.line.BackgroundTransparency = if mine then 0.12 else 1
+				row.place.Text = tostring(placed.place)
+				row.name.Text = placed.row.name
+				row.score.Text = Format.short(placed.row.score)
+				row.place.TextColor3 = if mine then Color.OnGold elseif placed.place == 1 then Color.Gold else Color.Muted
+				row.name.TextColor3 = if mine then Color.OnGold elseif placed.row.isBot then Color.Muted else Color.Cream
+				row.score.TextColor3 = if mine then Color.OnGold else Color.Cream
+			end
+		end
+		box.Size = UDim2.fromOffset(zones.board.w, #top * rowHeight + (if compact then 6 else 10))
+	end))
+end
+
+local function buildHealth(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid)
+	local rect = zones.health
+	local box = plate(frame, "Health", rect, if compact then 12 else 20)
+	local edge = Kit.stroke(box, Color.Line, 1.5, 0.35)
+	local flash = Kit.frame(
+		box,
+		{ Name = "Hurt", BackgroundColor3 = Color.Bad, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 3 }
+	)
+	Kit.blade(flash, if compact then 12 else 20)
+
+	-- the weapon in a diamond of its colour
+	local emblem = Kit.frame(
+		box,
+		{ Name = "Emblem", Size = UDim2.fromOffset(rect.h, rect.h), Position = UDim2.fromOffset(if compact then 0 else 4, 0), ZIndex = 2 }
+	)
+	local diamond = Kit.diamond(emblem, rect.h * 0.62, Color.Surface, { Position = UDim2.fromScale(0.5, 0.5) })
+	local diamondEdge = Kit.stroke(diamond, Color.Gold, if compact then 1.5 else 2.5)
+	local iconBox = Kit.frame(emblem, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+
+	local left = rect.h + (if compact then 3 else 12)
+	local right = if compact then 8 else 18
+	local barHeight = if compact then 18 else 28
+	local barY = if compact then 5 else 32
+	local name = Kit.heading(
+		box,
+		"",
+		19,
+		{ Name = "Weapon", Position = UDim2.fromOffset(left, 6), Size = UDim2.new(1, -left - right - 80, 0, 24), Visible = not compact }
+	)
+	local bar = Kit.bar(box, Color.Good, {
+		Name = "HealthBar",
+		Position = UDim2.fromOffset(left, barY),
+		Size = UDim2.new(1, -left - right, 0, barHeight),
+	}, { trail = true, radius = if compact then 6 else 9 })
+	local number = Kit.heading(box, "100", if compact then 17 else 30, {
+		Name = "Number",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = if compact then UDim2.new(1, -right - 6, 0, barY) else UDim2.new(1, -right, 0, 0),
+		Size = UDim2.fromOffset(90, if compact then barHeight else 33),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 2,
+	})
+	Kit.outline(number, if compact then 1.5 else 2, 0.1)
+	local guard = Kit.bar(box, Color.Guard, {
+		Name = "GuardBar",
+		Position = UDim2.fromOffset(left, barY + barHeight + (if compact then 4 else 5)),
+		Size = UDim2.new(1, -left - right, 0, if compact then 5 else 7),
+	}, { radius = 2 })
+
+	local before = Own.health
+	local function showHealth(instant: boolean)
+		local share = math.clamp(Own.health / Own.maxHealth, 0, 1)
+		bar.set(share, instant)
+		bar.setColor(healthColor(share))
+		-- never "0" while still standing
+		number.Text = tostring(if Own.health > 0 then math.max(1, math.floor(Own.health + 0.5)) else 0)
+		number.TextColor3 = if share <= 0.3 then Color.Bad else Color.Cream
+		if not instant and Own.health < before - 0.5 then
+			flash.BackgroundTransparency = 0.45
+			Kit.tween(flash, 0.35, { BackgroundTransparency = 1 })
+			Kit.pop(number, 1.25, 0.25)
+		end
+		before = Own.health
+	end
+	local function showGuard()
+		-- a full guard that is not in use is nothing to look at
+		guard.root.Visible = Own.guard < GameConfig.Guard.Max - 0.5 or Own.state == "Blocking"
+		guard.set(Own.guard / GameConfig.Guard.Max)
+		guard.setColor(if Own.guard < 30 then Color.Gold else Color.Guard)
+	end
+	local function showWeapon()
+		local def = Parts.weapon(Own.weapon)
+		iconBox:ClearAllChildren()
+		if def then
+			Icons.make(
+				iconBox,
+				def.id,
+				rect.h * 0.46,
+				def.color,
+				{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }
+			)
+			diamondEdge.Color = def.color
+		end
+	end
+	local function showProtection()
+		local def = Parts.weapon(Own.weapon)
+		local on = Own.protected
+		edge.Color = if on then Color.Gold else Color.Line
+		edge.Thickness = if on then 3 else 1.5
+		edge.Transparency = if on then 0 else 0.35
+		name.Text = if on then "SAFE UNTIL YOU ATTACK" elseif def then def.name:upper() else ""
+		name.TextColor3 = if on then Color.Gold else Color.Cream
+	end
+	-- the same hint for phones, over the bar where the weapon name has no room
+	local safe = Kit.heading(box, "SAFE", 14, {
+		Name = "Safe",
+		Position = UDim2.fromOffset(left + 8, barY),
+		Size = UDim2.fromOffset(60, barHeight),
+		Visible = false,
+		ZIndex = 2,
+	})
+	Kit.outline(safe, 1.5, 0.1)
+
+	showHealth(true)
+	showGuard()
+	showWeapon()
+	showProtection()
+	safe.Visible = compact and Own.protected
+	maid:give(Own.Changed:Connect(function(what)
+		if what == "Health" then
+			showHealth(false)
+		elseif what == "Alive" then
+			showHealth(Own.alive)
+		elseif what == "Guard" or what == "State" then
+			showGuard()
+		elseif what == "Weapon" then
+			showWeapon()
+			showProtection()
+		elseif what == "Protected" then
+			showProtection()
+			safe.Visible = compact and Own.protected
+		end
+	end))
+end
+
+local function buildDials(frame: Frame, zones: Layout.Hud, compact: boolean, maid: Maid.Maid): () -> ()
+	local position, size = at(zones.dials)
+	local box = Kit.frame(frame, { Name = "Dials", Position = position, Size = size })
+	local side = if compact then 42 else 70
+	local special =
+		Kit.dial(box, side, "Special:Greatsword", Color.Gold, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
+	local dash = Kit.dial(box, side, "Dash", Color.Cream, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1) })
+	local function showWeapon()
+		local def = Parts.weapon(Own.weapon)
+		if def then
+			special.setIcon("Special:" .. def.id, def.color)
+		end
+	end
+	showWeapon()
+	maid:give(Own.Changed:Connect(function(what)
+		if what == "Weapon" then
+			showWeapon()
+		end
+	end))
+	local running: { { dial: Kit.Dial, start: number, length: number } } = {}
+	local function read(cooldowns: any, name: string, dial: Kit.Dial)
+		local entry = cooldowns[name]
+		if entry then
+			local start, length = entry.start or entry[1], entry.length or entry[2]
+			if start and length and os.clock() < start + length then
+				dial.setReady(false)
+				table.insert(running, { dial = dial, start = start, length = length })
+				return
+			end
+		end
+		dial.setReady(true)
+	end
+	maid:give(State.on("Cooldowns", function(cooldowns)
+		table.clear(running)
+		read(cooldowns, "Special", special)
+		read(cooldowns, "Dash", dash)
+	end))
+	return function()
+		if #running == 0 then
+			return
+		end
+		local now = os.clock()
+		for i = #running, 1, -1 do
+			local entry = running[i]
+			local left = entry.start + entry.length - now
+			if left <= 0 then
+				entry.dial.setReady(true)
+				table.remove(running, i)
+			else
+				entry.dial.setShare(1 - left / entry.length)
+				entry.dial.setText(Format.cooldown(left))
+			end
+		end
+	end
+end
+
+-- After falling: who did it, and when it goes on
+local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): () -> ()
+	local compact = canvas.compact
+	local box = Kit.panel(frame, {
+		Name = "Respawn",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, if compact then 0.56 else 0.5),
+		Size = UDim2.fromOffset(if compact then 250 else 420, if compact then 96 else 170),
+		Visible = false,
+		ZIndex = 5,
+	}, { radius = if compact then 14 else 22, edge = Color.Bad })
+	local function line(y: number, size: number, color: Color3, display: boolean): TextLabel
+		return (if display then Kit.heading else Kit.text)(box, "", size, {
+			Position = UDim2.fromOffset(12, y),
+			Size = UDim2.new(1, -24, 0, math.ceil(size * 1.15)),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = color,
+		})
+	end
+	local how = line(if compact then 9 else 18, if compact then 13 else 19, Color.Muted, false)
+	local who = line(if compact then 25 else 42, if compact then 26 else 46, Color.Cream, true)
+	local bar = Kit.bar(box, Color.Gold, {
+		Position = UDim2.new(0, 24, 1, if compact then -14 else -26),
+		Size = UDim2.new(1, -48, 0, if compact then 5 else 8),
+	})
+	local when = line(if compact then 60 else 104, if compact then 15 else 22, Color.Gold, true)
+	local back: number? = nil
+	local shown = ""
+
+	local function begin()
+		local match = State.get("Match")
+		if box.Visible or not match or match.phase ~= "Active" then
+			return
+		end
+		back = os.clock() + GameConfig.Match.RespawnDelay
+		how.Text, who.Text = "Knocked out", "GET BACK UP"
+		box.Visible = true
+		Kit.pop(box, 1.1)
+	end
+	local function done()
+		box.Visible = false
+		back = nil
+	end
+	maid:give(State.CombatFx:Connect(function(fx)
+		if fx.k == "Elim" and fx.victim == Own.id then
+			begin()
+		end
+	end))
+	maid:give(State.KillFeed:Connect(function(entry)
+		if entry.victimId ~= Own.id then
+			return
+		end
+		begin()
+		if entry.killer and entry.killerId ~= Own.id then
+			how.Text = if entry.cause == "RingOut" then "Knocked off the edge by" else "Eliminated by"
+			who.Text = entry.killer:upper()
+			local def = Parts.weapon(entry.weapon)
+			who.TextColor3 = if def then def.color else Color.Cream
+		else
+			how.Text = if entry.cause == "Hazard" then "The arena got you" else "You slipped off the edge"
+			who.Text = if entry.cause == "Hazard" then "WATCH THE VENTS" else "MIND THE GAP"
+			who.TextColor3 = Color.Cream
+		end
+	end))
+	maid:give(Own.Changed:Connect(function(what)
+		if what == "Alive" and Own.alive then
+			done()
+		end
+	end))
+	maid:give(State.on("Match", function(match)
+		if match.phase ~= "Active" then
+			done()
+		end
+	end))
+	return function()
+		if not back then
+			return
+		end
+		local left = back - os.clock()
+		bar.set(1 - left / GameConfig.Match.RespawnDelay, true)
+		local text = if left > 0 then `Back in {math.ceil(left)}` else "Getting ready"
+		if text ~= shown then
+			shown = text
+			when.Text = text
+		end
+	end
+end
+
+local function clear()
+	if current then
+		current.maid:clean()
+		current.frame:Destroy()
+		current = nil
+	end
+end
+
+local function build()
+	clear()
+	local canvas = Root.canvas()
+	local zones = Layout.hud(canvas)
+	local maid = Maid.new()
+	local frame = Kit.frame(stage, { Name = "Hud", Size = UDim2.fromScale(1, 1) })
+	current = { frame = frame, maid = maid }
+	local compact = canvas.compact
+	local tickTop = buildTop(frame, zones, compact, maid)
+	buildBoard(frame, zones, compact, maid)
+	buildHealth(frame, zones, compact, maid)
+	local tickDials = buildDials(frame, zones, compact, maid)
+	local tickRespawn = buildRespawn(frame, canvas, maid)
+	Kit.button(frame, {
+		icon = "Menu",
+		style = "Quiet",
+		textSize = if compact then 20 else 24,
+		radius = 12,
+		onActivate = function()
+			openMenu()
+		end,
+		props = {
+			Name = "MenuButton",
+			Position = UDim2.fromOffset(zones.menu.x, zones.menu.y),
+			Size = UDim2.fromOffset(zones.menu.w, zones.menu.h),
+			Selectable = false, -- a gamepad has its own button for it, and must not land here in a fight
+		},
+	})
+	local slow = 0
+	maid:give(RunService.Heartbeat:Connect(function(dt)
+		tickDials()
+		slow += dt
+		if slow >= 0.1 then
+			slow = 0
+			tickTop()
+			tickRespawn()
+		end
+	end))
+	tickTop()
+end
+
+function Hud.setActive(on: boolean)
+	if on == active then
+		return
+	end
+	active = on
+	if on then
+		build()
+	else
+		clear()
+	end
+end
+
+function Hud.isActive(): boolean
+	return active
+end
+
+function Hud.init(onMenu: () -> ())
+	openMenu = onMenu
+	stage = Root.layer("Hud", Theme.Order.Hud)
+	Root.Changed:Connect(function()
+		if active then
+			build()
+		end
+	end)
+end
+
+return Hud
