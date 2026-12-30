@@ -11,6 +11,8 @@ T8 = math.tan(TAU / 16)
 
 # Slate, from light to dark
 S1, S2, S3, S4, S5 = "#b4b2d0", "#9d9cc0", "#7c7eac", "#5b5f92", "#42456f"
+# Floors: greyer and a little warmer than the slate around them, so that fighters stand out
+F1, F2, F3, F_ROAD = "#b9b1b6", "#a79fa8", "#857e90", "#c6bcba"
 BRASS, BRASS_D = "#e8b04a", "#b07a35"
 ROCK = ("#e6a063", "#cb7d49", "#8e4f45", "#573a5c")  # sunlit top to shaded tip
 MOSS = ("#9cc654", "#6fa445", "#4b7c3c")
@@ -64,7 +66,7 @@ def column(rng, x, y, r, depth, sides=6, lean=0.25, outer=None, inner=None, top=
     return hull(pts, "#dcdcdc", r * edge, 1.25, merge=15)
 
 
-def cliff(apothem, depth, seed, rings, top, inner=None, ramp=ROCK):
+def cliff(apothem, depth, seed, rings, top, inner=None, ramp=ROCK, edge=0.07):
     """The underside of an island: rings of (radius share, columns, width share, depth from, depth to)"""
     rng = random.Random(seed)
     out = []
@@ -75,7 +77,7 @@ def cliff(apothem, depth, seed, rings, top, inner=None, ramp=ROCK):
             r = apothem * share
             w = apothem * width * rng.uniform(0.85, 1.2)
             out.append(column(rng, r * math.cos(a), r * math.sin(a), w, depth * rng.uniform(d0, d1), rng.choice((5, 6, 6, 7)), 0.22,
-                              apothem * 0.99, inner, top))
+                              apothem * 0.99, inner, top, edge=edge))
     s = join(out)
     return s.paint(rock_paint(depth, seed, ramp, top))
 
@@ -208,14 +210,12 @@ def tone(rng, c, amount=0.04):
     return np.clip(rgb(c) * (1 + rng.uniform(-amount, amount)) + rng.uniform(-amount, amount) * 0.15, 0, 1)
 
 
-def fan(rng, d0, d1, count, colour, rib=0.35, gap=0.07, z=0.0, depth=0.4, amount=0.03, skip=None, width=0.09, split=0.0, edge=1.10):
+def fan(rng, d0, d1, count, colour, rib=0.35, gap=0.07, z=0.0, depth=0.4, amount=0.03, width=0.09, split=0.0, edge=1.10):
     """A row of paving stones between two distances from the centre, filling one eighth of the octagon"""
     out = []
     y = lambda d, f: f * (d * T8 - rib)
     for i in range(count):
         f0, f1 = -1 + 2 * i / count, -1 + 2 * (i + 1) / count
-        if skip and skip((d0 + d1) / 2, y((d0 + d1) / 2, (f0 + f1) / 2)):
-            continue
         a, b = d0 + gap, d1 - gap
         quad = [(a, y(a, f0) + gap), (b, y(b, f0) + gap), (b, y(b, f1) - gap), (a, y(a, f1) - gap)]
         if quad[3][1] - quad[0][1] < 0.3:
@@ -233,6 +233,25 @@ def fan(rng, d0, d1, count, colour, rib=0.35, gap=0.07, z=0.0, depth=0.4, amount
     return join(out)
 
 
+def beside(rng, d0, d1, sizes, colour, clear, rib=0.35, gap=0.07, depth=0.4, amount=0.03, width=0.09, edge=1.10):
+    """A row of paving on both sides of a road that is 2 * clear wide. sizes: about how wide the stones are"""
+    out = []
+    a, b = d0 + gap, d1 - gap
+    ya, yb = a * T8 - rib, b * T8 - rib
+    if yb - clear < 0.4:
+        return Shape()
+    n = max(1, round(((ya + yb) / 2 - clear) / sizes))
+    for side in (-1, 1):
+        for i in range(n):
+            lo = lambda y: clear + max(y - clear, 0.0) * i / n + gap
+            hi = lambda y: clear + max(y - clear, 0.0) * (i + 1) / n - gap
+            quad = [(a, side * lo(ya)), (b, side * lo(yb)), (b, side * hi(yb)), (a, side * hi(ya))]
+            if hi(ya) - lo(ya) < 0.25:  # the sector is still too narrow here: a three-cornered stone
+                quad = [(a + (b - a) * max(0.0, (clear + 2 * gap - ya) / max(yb - ya, 1e-6)), side * lo(clear)), (b, side * lo(yb)), (b, side * hi(yb))]
+            out.append(tile(quad, 0.0, depth, tone(rng, colour, amount), width, edge))
+    return join(out)
+
+
 def strip(x0, y0, x1, y1, w, z, h, colour, width=0.03, edge=1.1):
     """A flat bar between two points, for inlays and runes"""
     a, b = np.array([x0, y0], float), np.array([x1, y1], float)
@@ -247,18 +266,20 @@ def ring_sector(kind, seed):
     rng = random.Random(seed)
     A, core = 48.0, 15.0
     road = kind == "road"
-    on_road = (lambda d, y: abs(y) < 5.4 and d > 17.8) if road else None
+    clear = 5.36
     out = []
     w = lambda d: d * T8
-    base = Shape([(core, -w(core), -0.3), (A - 0.6, -w(A - 0.6), -0.3), (A - 0.6, w(A - 0.6), -0.3), (core, w(core), -0.3)], [(0, 1, 2, 3)], mix(S3, S2, 0.35))
+    base = Shape([(core, -w(core), -0.3), (A - 0.6, -w(A - 0.6), -0.3), (A - 0.6, w(A - 0.6), -0.3), (core, w(core), -0.3)], [(0, 1, 2, 3)], mix(S4, F2, 0.45))
     out.append(base)
     out.append(fan(rng, 15.0, 17.2, 3, S4, rib=0.0, width=0.14))
     out.append(fan(rng, 17.2, 17.7, 1, BRASS, rib=0.0, gap=0.0, width=0.05, z=-0.02))
-    out.append(fan(rng, 17.7, 24.4, 4, S1, skip=on_road, split=0.08))
-    out.append(fan(rng, 24.4, 31.2, 5, S1, skip=on_road, split=0.10))
-    out.append(fan(rng, 31.2, 37.6, 6, mix(S1, S2, 0.35), skip=on_road, split=0.12))
+    if road:
+        out += [beside(rng, d0, d1, w0, c, clear, amount=q) for d0, d1, w0, c, q in (
+            (17.7, 24.4, 3.0, F1, 0.03), (24.4, 31.2, 3.4, F1, 0.03), (31.2, 37.6, 3.6, mix(F1, F2, 0.4), 0.03), (38.1, 44.4, 4.0, F2, 0.05))]
+    else:
+        out += [fan(rng, 17.7, 24.4, 4, F1, split=0.08), fan(rng, 24.4, 31.2, 5, F1, split=0.10), fan(rng, 31.2, 37.6, 6, mix(F1, F2, 0.4), split=0.12),
+                fan(rng, 38.1, 44.4, 7, F2, split=0.22, amount=0.05)]
     out.append(fan(rng, 37.6, 38.1, 1, BRASS, gap=0.0, width=0.05, z=-0.02))
-    out.append(fan(rng, 38.1, 44.4, 7, S2, skip=on_road, split=0.22, amount=0.06))
     for side in (-1, 1):  # half of the rib shared with the next sector
         a, b = np.array([17.7, side * w(17.7)]), np.array([44.4, side * w(44.4)])
         n = np.array([-T8 * side, 1.0]); n = n / np.linalg.norm(n) * -side * 0.32
@@ -275,7 +296,7 @@ def ring_sector(kind, seed):
             half = min(5.3, w(d) - 0.35)
             cut = rng.uniform(-1.6, 1.6)
             for a, b in ((-half, cut), (cut, half)):
-                out.append(tile([(d + 0.06, a + 0.07), (e - 0.06, a + 0.07), (e - 0.06, b - 0.07), (d + 0.06, b - 0.07)], 0.0, 0.4, tone(rng, mix(S1, "#d9cfd8", 0.45), 0.03), 0.1))
+                out.append(tile([(d + 0.06, a + 0.07), (e - 0.06, a + 0.07), (e - 0.06, b - 0.07), (d + 0.06, b - 0.07)], 0.0, 0.4, tone(rng, F_ROAD, 0.03), 0.1))
             d = e
     # rim: heavy dark kerb stones, flush with the floor
     count = 7
@@ -322,9 +343,9 @@ def core_wedge(seed):
     rng = random.Random(seed)
     w = lambda d: d * T8
     out = [prism([(0.12, 0), (14.95, -w(14.95) + 0.05), (14.95, w(14.95) - 0.05)], -4.2, -0.3, S5, 0.12, 1.2)]
-    out.append(fan(rng, 0.0, 4.7, 1, S3, rib=0.1, width=0.14, edge=1.16))
-    out.append(fan(rng, 5.1, 10.4, 1, S2, rib=0.16, width=0.16, amount=0.02, edge=1.16))
-    out.append(fan(rng, 10.8, 14.97, 3, S3, rib=0.10, width=0.14, edge=1.16))
+    out.append(fan(rng, 0.0, 4.7, 1, F3, rib=0.1, width=0.14, edge=1.16))
+    out.append(fan(rng, 5.1, 10.4, 1, mix(F2, F3, 0.35), rib=0.16, width=0.16, amount=0.02, edge=1.16))
+    out.append(fan(rng, 10.8, 14.97, 3, F3, rib=0.10, width=0.14, edge=1.16))
     pts = [(d + rng.uniform(-0.4, 0.4), y * w(d) * 0.86, z + rng.uniform(-0.3, 0.3)) for d, z in ((2, -4), (13.6, -4), (4, -6.4), (10.5, -7.0)) for y in (-1, 1)]
     out.append(hull(pts, "#dcdcdc", 0.3, 1.25, 12).paint(rock_paint(10, seed, z0=0)))
     return join(out)
@@ -369,7 +390,7 @@ def in_octagon(x, y, apothem):
     return max(x * math.cos(a) + y * math.sin(a) for a in np.arange(8) * TAU / 8) <= apothem
 
 
-def outer_paving(seed, stone=S1, dark=S3):
+def outer_paving(seed, stone=F1, dark=F3):
     """Path from the bridge, a ring round the vent and one round the launch pad"""
     rng = random.Random(seed)
     inside = lambda x, y: in_octagon(x, y, 21.2)
@@ -461,13 +482,13 @@ def both_x(s):
     return s
 
 
-def grove(seed=2, light="#b9fff0", main="#4fd8cf", deep="#2b6fa8"):
+def grove(seed=2, light="#d6fff4", main="#6ff0de", deep="#3f8fd0"):
     """Outer2: a fan of giant crystals"""
     rng = random.Random(seed)
     out = []
     for x, y, r, h, lean, way in ((1.2, 0, 2.7, 20, 4, 180), (0.4, -4.4, 1.9, 14.5, 13, -95), (0.6, 4.6, 2.0, 12.5, 15, 95), (-1.4, 1.8, 1.25, 8.6, 14, 150),
                                   (2.6, -7.4, 1.4, 9.5, 24, -80), (2.2, 7.8, 1.3, 8.4, 26, 80), (-1.6, -2.4, 0.95, 5.6, 20, 200), (-0.8, 9.6, 0.7, 4.2, 26, 110), (-0.6, -9.6, 0.8, 4.6, 24, -110)):
-        c = crystal(r, h, 6, mix(light, main, 0.35), 0.26, lean, rng.uniform(0, 1), deep=deep).turned("Z", way)
+        c = crystal(r, h, 6, mix(light, main, 0.55), 0.26, lean, rng.uniform(0, 1), deep=deep).turned("Z", way)
         out.append(c.at(x, y, 0.2))
     return join(out)
 
@@ -612,7 +633,7 @@ def high_top(seed=11):
     for k in range(8):
         s = fan(rng, 0.0, 4.4, 1, S3, rib=0.12, width=0.12)
         s += fan(rng, 4.4, 4.8, 1, BRASS, rib=0, gap=0, width=0.05, z=-0.02)
-        s += fan(rng, 4.8, 10.2, 2, S1, rib=0.14, amount=0.03)
+        s += fan(rng, 4.8, 10.2, 2, F1, rib=0.14, amount=0.03)
         s += fan(rng, 10.2, A, 2, S4 if k % 2 else S5, rib=0.02, depth=1.5, width=0.2, edge=1.28)
         w = lambda d: d * T8
         s += Shape([(0, 0, -0.3), (A - 0.3, -w(A - 0.3), -0.3), (A - 0.3, w(A - 0.3), -0.3)], [(0, 1, 2)], S4)
@@ -623,7 +644,7 @@ def high_top(seed=11):
 
 
 def high_rock(seed=12):
-    s = cliff(12.2, 15, seed, ((0.66, 7, 0.42, 0.45, 0.75), (0.0, 1, 0.62, 1.0, 1.0)), -3.4)
+    s = cliff(12.2, 15, seed, ((0.60, 5, 0.52, 0.45, 0.75), (0.0, 1, 0.62, 1.0, 1.0)), -3.4)
     rng = random.Random(seed)
     for k in range(3):
         a = TAU * k / 3 + 0.4
@@ -667,7 +688,7 @@ def rail(k):
     out = []
     for y in (-5.25, 5.25):
         xs = np.linspace(x0, x0 + L / 8, 4)
-        out.append(tube([(x - x0 - L / 16, y, z(x)) for x in xs], 0.13, 5, "#d9b27c"))
+        out.append(tube([(x - x0 - L / 16, y, z(x)) for x in xs], 0.13, 4, "#d9b27c"))
         if k > 1:
             out.append(tube([(-L / 16 + 0.1, y, -0.3), (-L / 16 + 0.1, y, z(x0))], 0.075, 4, "#b98f5e"))
             out.append(box((0.4, 0.34, 0.34), "#b98f5e", 0.08).at(-L / 16 + 0.1, y, z(x0)))
@@ -676,10 +697,7 @@ def rail(k):
 
 def post():
     """Bridge post with a lantern on top"""
-    s = prism(ngon(6, 0.95), -1.2, 0.5, S5, 0.14, 1.25)
-    s += prism(ngon(6, 0.66), 0.5, 3.5, S3, 0.12, 1.22, top=0.86)
-    s += prism(ngon(6, 0.86), 3.35, 3.85, BRASS, 0.12, 1.15)
-    s += prism(ngon(6, 0.6), 3.85, 4.05, S5, 0.05)
+    s = lathe([(0.95, -1.2, S5), (0.95, 0.36, S4), (0.80, 0.5, S5), (0.66, 0.5, S3), (0.60, 3.38, BRASS_D), (0.86, 3.38, BRASS), (0.86, 3.76, BRASS), (0.74, 3.88, BRASS), (0.58, 3.88, S5), (0.58, 4.05, S5), (0, 4.05)], 6, S3, 0, 20)
     for k in range(3):
         a = TAU * k / 3
         s += box((0.13, 0.13, 1.1), BRASS_D, 0).at(0.52 * math.cos(a), 0.52 * math.sin(a), 4.6)
@@ -693,7 +711,7 @@ def post_glow():
 
 def pad_base():
     """Launch pad: a brass-rimmed disc. Everything lies within a finger's width of the floor."""
-    s = lathe([(3.5, -0.2), (3.5, 0.03, BRASS), (3.28, 0.14, BRASS), (3.02, 0.14, BRASS_D), (2.96, 0.04, S5), (2.42, 0.04, S4), (2.36, 0.09, S4), (0, 0.09)], 24, S4, 0, 30)
+    s = lathe([(3.5, -0.2), (3.5, 0.03, BRASS), (3.28, 0.14, BRASS), (3.02, 0.14, BRASS_D), (2.96, 0.04, S5), (2.42, 0.04, S4), (2.36, 0.09, S4), (0, 0.09)], 18, S4, 0, 30)
     for k in range(4):
         s += box((0.7, 0.8, 0.12), S5, 0.04, 1.3).at(3.26, 0, 0.12).turned("Z", 45 + 90 * k)
     return s
@@ -701,7 +719,7 @@ def pad_base():
 
 def pad_glow():
     """The ring, and arrows that point to where the pad throws you (+x)"""
-    s = lathe([(2.94, 0.0), (2.94, 0.10), (2.46, 0.10), (2.46, 0.0)], 24, "#ffffff", 0, 30)
+    s = lathe([(2.94, 0.0), (2.94, 0.10), (2.46, 0.10), (2.46, 0.0)], 18, "#ffffff", 0, 30)
     for x in (-1.1, 0.1, 1.3):
         s += tile([(x - 0.55, -1.15), (x + 0.45, 0), (x - 0.55, 1.15), (x - 1.0, 1.15), (x - 0.05, 0), (x - 1.0, -1.15)], 0.15, 0.1, "#ffffff", 0.0)
     return s
@@ -792,10 +810,10 @@ def pillar_glow(broken=False):
 
 
 # Far away ------------------------------------------------------------------------------------------------------------------
-def islet(r, depth, seed, trees=0, ruin=False, moss=MOSS):
+def islet(r, depth, seed, trees=0, ruin=False, moss=MOSS, edge=0.0):
     """A small floating rock with a green cap. Used close by as company for the big islands and, larger, on the horizon."""
     rng = random.Random(seed)
-    rock = cliff(r, depth, seed, ((0.55, 5, 0.50, 0.45, 0.8), (0.0, 1, 0.62, 1.0, 1.0)), -0.3)
+    rock = cliff(r, depth, seed, ((0.55, 5, 0.50, 0.45, 0.8), (0.0, 1, 0.62, 1.0, 1.0)), -0.3, edge=edge)
     n = 16
     pts = [(r * (1 + 0.07 * math.sin(3 * a + seed)) * math.cos(a), r * (1 + 0.07 * math.sin(3 * a + seed)) * math.sin(a)) for a in np.arange(n) * TAU / n]
     V, F, C = [], [], []
@@ -826,13 +844,10 @@ def islet(r, depth, seed, trees=0, ruin=False, moss=MOSS):
 def citadel(seed=77):
     """The landmark on the horizon: a slate citadel with brass roofs in front of a broken ring. About 260 studs tall."""
     rng = random.Random(seed)
-    out = [cliff(105, 150, seed, ((0.80, 11, 0.34, 0.30, 0.55), (0.42, 7, 0.40, 0.6, 0.85), (0.0, 1, 0.42, 1.0, 1.0)), -2)]
-    out.append(islet(108, 1, 5).paint(lambda m, n, c: c) if False else meadow(100, seed, n=64, drop=(8, 26)).scaled(1.0, 1.0, 1.0))
+    out = [cliff(105, 150, seed, ((0.80, 11, 0.34, 0.30, 0.55), (0.42, 7, 0.40, 0.6, 0.85), (0.0, 1, 0.42, 1.0, 1.0)), -2, edge=0.0)]
+    out.append(meadow(100, seed, n=40, drop=(8, 26)))
     def spire(x, y, r, h, roof, n=8):
-        s = prism(ngon(n, r, 0.2), -4, h * 0.10, S5, r * 0.10, 1.25)
-        s += prism(ngon(n, r * 0.86, 0.2), h * 0.10, h, S3, r * 0.08, 1.2, top=0.82)
-        s += prism(ngon(n, r * 0.92, 0.2), h * 0.62, h * 0.66, BRASS, r * 0.03, 1.1)
-        s += prism(ngon(n, r * 0.98, 0.2), h * 0.97, h * 1.03, S4, r * 0.06, 1.2)
+        s = lathe([(r, -4, S5), (r, h * 0.08, S4), (r * 0.86, h * 0.10, S3), (r * 0.79, h * 0.6, BRASS), (r * 0.78, h * 0.65, S3), (r * 0.72, h * 0.96, S2), (r * 0.94, h, S4), (r * 0.94, h * 1.03, S4), (0, h * 1.03)], n, S3, 0.2, 20)
         s += lathe([(r * 1.02, h * 1.03, BRASS), (r * 0.42, h * 1.03 + roof * 0.45, BRASS), (0, h * 1.03 + roof)], n, BRASS, 0.2, 20)
         return s.at(x, y, 0)
     out += [spire(0, 0, 24, 130, 62), spire(-20, -38, 15, 84, 40), spire(-14, 40, 16, 98, 44), spire(-46, 10, 11, 52, 28), spire(14, -66, 11, 50, 26), spire(20, 68, 10, 44, 26), spire(-52, -34, 9, 36, 22)]
@@ -844,7 +859,7 @@ def citadel(seed=77):
         a0, a1 = TAU * k / 24 + 0.012, TAU * (k + 1) / 24 - 0.012
         q = R + (6 if k in (3, 6, 10, 8) else 0)
         poly = [((q - w) * math.cos(a), (q - w) * math.sin(a)) for a in (a1, a0)] + [((q + w) * math.cos(a), (q + w) * math.sin(a)) for a in (a0, a1)]
-        b = prism(poly, -7, 7, S2 if k % 2 else S3, 1.8, 1.2)
+        b = prism(poly, -7, 7, S2 if k % 2 else S3, 0)
         out.append(Shape(b.V[:, [2, 0, 1]], b.F, b.C, b.K).at(38, 0, 96))
         if k % 3 == 0:
             m = (a0 + a1) / 2
@@ -852,29 +867,63 @@ def citadel(seed=77):
     return join(out)
 
 
-def cloud(seed, lobes=6):
-    """A flat-bottomed heap of soft balls, about 1 unit in radius"""
+def cloud(seed, big=4, small=13):
+    """A heap of soft balls on a flat base, about 1 unit in radius: a few large ones, many small lumps on top of them"""
     rng = random.Random(seed)
-    balls = [(0, 0, 0.0, 0.50)]
-    for k in range(lobes):
-        a = TAU * k / lobes + rng.uniform(-0.3, 0.3)
-        d, r = rng.uniform(0.42, 0.72), rng.uniform(0.24, 0.40)
-        balls.append((d * math.cos(a), d * math.sin(a) * 0.72, -0.10 + rng.uniform(0, 0.05), r))
+    flat_at = -0.13
+    balls = [(0, 0, 0.0, 0.40, 0.62)]  # x, y, z, radius, height share
+    for k in range(big):
+        a = TAU * k / big + rng.uniform(-0.35, 0.35)
+        d, r = rng.uniform(0.40, 0.68), rng.uniform(0.20, 0.34)
+        balls.append((d * math.cos(a), d * math.sin(a) * 0.75, rng.uniform(-0.10, 0.0), r, 0.66))
+    heap = list(balls)
+    for k in range(small):  # lumps sit on the upper side of a large ball
+        x, y, z, r, h = heap[k % len(heap)]
+        a, up = rng.uniform(0, TAU), rng.uniform(0.15, 0.95)
+        out = math.sqrt(1 - up * up)
+        balls.append((x + r * out * math.cos(a), y + r * out * math.sin(a), z + r * h * up * 0.95, r * rng.uniform(0.26, 0.52), 0.85))
     out = []
-    for i, (x, y, z, r) in enumerate(balls):
-        s = blob("#ffffff", 3 if i == 0 else 2).scaled(r, r, r * 0.72).at(x, y, z)
+    for i, (x, y, z, r, h) in enumerate(balls):
+        s = blob("#ffffff", 2).turned("Z", rng.uniform(0, 72)).scaled(r, r, r * h).at(x, y, z)
+        s.V[:, 2] = np.maximum(s.V[:, 2], flat_at)
         keep = []
         for f in s.F:
             p = s.V[list(f)]
-            hidden = any(j != i and all(((q[0] - a) / b) ** 2 + ((q[1] - c) / b) ** 2 + ((q[2] - e) / (b * 0.72)) ** 2 < 0.94 for q in p) for j, (a, c, e, b) in enumerate(balls))
-            keep.append(not hidden and p[:, 2].max() > -0.24)
+            hidden = any(j != i and all(((q[0] - a) / c) ** 2 + ((q[1] - b) / c) ** 2 + ((q[2] - e) / (c * g)) ** 2 < 0.97 for q in p) for j, (a, b, e, c, g) in enumerate(balls))
+            keep.append(not hidden and p[:, 2].max() > flat_at + 1e-4)  # nobody sees the base from below
         k = np.array(keep)
         out.append(Shape(s.V, [f for f, q in zip(s.F, k) if q], s.C[k], s.K[k]))
     s = join(out)
-    s.V[:, 2] = np.maximum(s.V[:, 2], -0.24)
-    top, low = rgb("#fff4ea"), rgb("#b7a9d6")
-    k = np.clip((s.V[:, 2] + 0.24) / 0.5, 0, 1)
-    return s, (lambda P, N: low + (top - low) * np.clip((P[:, 2:3] + 0.22) / 0.42 * 0.7 + N[:, 2:3] * 0.3, 0, 1))
+    top, low = rgb("#fff3e8"), rgb("#aea3cf")
+    return s, (lambda P, N: low + (top - low) * np.clip((P[:, 2:3] - flat_at) / 0.34 * 0.62 + N[:, 2:3] * 0.38, 0, 1))
+
+
+def horizon(seed, r=300):
+    """A huge island so far away that only its outline is left. Pale from the start, in case there is no haze."""
+    rng = random.Random(seed)
+    pts = lambda k, z, w: [(k * r * math.cos(a) * rng.uniform(0.85, 1.12), k * r * 0.45 * math.sin(a) * rng.uniform(0.85, 1.12), z + rng.uniform(-w, w)) for a in np.arange(9) * TAU / 9]
+    s = hull(pts(1.0, 0, 6) + pts(0.72, -r * 0.22, 14) + pts(0.36, -r * 0.44, 20) + [(rng.uniform(-0.1, 0.1) * r, 0, -r * 0.72)], "#ffffff", 0, merge=6)
+    for _ in range(4):  # smaller strands and peaks
+        x = rng.uniform(-0.62, 0.62) * r
+        q = rng.uniform(0.16, 0.30) * r
+        s += hull([(x + q * math.cos(a), q * 0.5 * math.sin(a), -2) for a in np.arange(6) * TAU / 6] + [(x + rng.uniform(-0.3, 0.3) * q, 0, -q * rng.uniform(1.6, 2.4))], "#ffffff", 0)
+    for _ in range(5):
+        x = rng.uniform(-0.66, 0.66) * r
+        q = rng.uniform(0.12, 0.26) * r
+        s += hull([(x + q * math.cos(a), q * 0.6 * math.sin(a), 0) for a in np.arange(6) * TAU / 6] + [(x + rng.uniform(-0.4, 0.4) * q, 0, q * rng.uniform(0.7, 1.5)), (x + rng.uniform(-0.5, 0.5) * q, 0, q * rng.uniform(0.4, 0.8))], "#ffffff", 0)
+    low, high = rgb("#b6a9c6"), rgb("#8f94bd")
+    return s.paint(lambda m, n, c: low + (high - low) * np.clip((m[:, 2:3] + r * 0.6) / (r * 0.9), 0, 1) * (0.94 + 0.08 * n[:, 2:3]))
+
+
+def bush(rng, r, colours):
+    """A round shrub from a few chunky balls"""
+    out = []
+    for k in range(3):
+        a, q = TAU * k / 3 + rng.uniform(-0.4, 0.4), r * rng.uniform(0.55, 0.85)
+        b = blob("#ffffff", 1, 20).scaled(q, q, q * 0.85).turned("Z", rng.uniform(0, 90)).at(math.cos(a) * r * 0.5, math.sin(a) * r * 0.5, q * 0.45)
+        c0, c1 = rgb(colours[2]), rgb(colours[0])
+        out.append(b.paint(lambda m, n, c: c0 + (c1 - c0) * np.clip(0.5 + 0.5 * n[:, 2:3] + rng.uniform(-0.08, 0.08), 0, 1)))
+    return join(out)
 
 
 def soft_cloud(P, N):

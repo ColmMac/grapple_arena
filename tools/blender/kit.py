@@ -206,10 +206,19 @@ def shrink(points, distances):
                 else:
                     hi = m
             most[i] = lo
-    out = []
+    out, along = [], np.roll(P, -1, 0) - P
     for d in distances:
         k = np.minimum(most, d)
-        out.append((P + way * k[:, None], k))
+        Q = P + way * k[:, None]
+        for _ in range(4):  # a side that has shrunk past nothing would fold over: close it to a point
+            back = ((np.roll(Q, -1, 0) - Q) * along).sum(1) < 1e-9
+            for i in np.nonzero(back)[0]:
+                j = (i + 1) % len(P)
+                Q[i] = Q[j] = (Q[i] + Q[j]) / 2
+                k[i] = k[j] = (k[i] + k[j]) / 2
+            if not back.any():
+                break
+        out.append((Q, k))
     return out
 
 
