@@ -8,7 +8,7 @@ State of 30 December 2026. The game is complete enough to play from the menu to 
 |---|---|
 | Combat | Four weapons with light, heavy, charged and special attacks in any direction. Block, parry, guard break, dash. The server decides every hit; your own swing shows at once |
 | Movement | Keyboard, gamepad and touch, sprint, dash, own camera with shake and wall handling, checks against speed and teleport cheats |
-| Grapple hook | Rope swing for every player on E, LB or a touch button; draws you back up to an edge you fell from. Checked by the server |
+| Grapple hook | For every player, on E, LB or a touch button. Up to 10 seconds a rope, 3 seconds of cooldown. Pulls in, builds speed, swings where you look, keeps the speed when you let go, carries you over edges and back from a fall. 12 floating hook points over the gaps and the middle. Checked by the server |
 | Animation | Worked out from the weapon numbers in code: wind-ups, swings, flight, hit reactions, tumbling bodies. No uploaded animations |
 | Arena | Central platform with a core that can collapse, four islands, four high platforms, breakable bridges, moving platforms, launch pads, steam vents, five events |
 | Match | Joining, weapon choice, countdown, 5 minutes, results, next match. Late joiners, leaving, bots for empty places |
@@ -39,7 +39,7 @@ Folders, commands and controls: [README](../README.md). How the parts work toget
 ## What has not been checked
 
 - The final merged version in Studio. Its parts were seen in earlier builds, the last merge only by automated tests.
-- The grapple hook in Studio: how the swing feels, how the rope and the hanging pose look, whether 6 seconds of cooldown is right.
+- The grapple hook in Studio: how it feels to fly and steer, how the rope, the pose and the floating hook points look, whether ring-outs still count with only 3 seconds of cooldown.
 - Effects and sounds with your own eyes and ears.
 - Four of the five events in Studio, among them the collapse of the middle.
 - Whether a launch pad always lands a stunned fighter safely. In one simulated case it did not.
@@ -69,4 +69,4 @@ Folders, commands and controls: [README](../README.md). How the parts work toget
 
 ## Repository
 
-https://github.com/ColmMac/grapple_arena. `main` holds everything. The branches `feature/combat`, `feature/movement`, `feature/assets`, `feature/ui`, `feature/game-systems`, `feature/qa` and `feature/grapple` are merged and kept for their history.
+https://github.com/ColmMac/grapple_arena. `main` holds everything. The branches `feature/combat`, `feature/movement`, `feature/assets`, `feature/ui`, `feature/game-systems`, `feature/qa`, `feature/grapple` and `feature/grapple-momentum` are merged and kept for their history.

@@ -54,7 +54,8 @@ end
 Controls.Tips = {
 	"Your weapon travels the way you swing. Up launches higher, sideways pushes further.",
 	"The lower your health, the further you fly.",
-	"Knocked off? Hook the edge, let the rope draw you up, then let go.",
+	"Knocked off? Hook the edge or the rock below it, and the rope brings you back up.",
+	"On the rope, look at the hook to fly in, look past it to swing round. Jump off for extra speed.",
 	"Hit someone near the edge and let the drop do the rest.",
 }
 

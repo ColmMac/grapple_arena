@@ -280,6 +280,56 @@
    "position": [35.11, 100, -14.54]
   }
  ],
+ "hooks": [
+  {
+   "name": "Hook1",
+   "position": [68.37, 132, 28.32]
+  },
+  {
+   "name": "Hook2",
+   "position": [28.32, 132, 68.37]
+  },
+  {
+   "name": "Hook3",
+   "position": [-28.32, 132, 68.37]
+  },
+  {
+   "name": "Hook4",
+   "position": [-68.37, 132, 28.32]
+  },
+  {
+   "name": "Hook5",
+   "position": [-68.37, 132, -28.32]
+  },
+  {
+   "name": "Hook6",
+   "position": [-28.32, 132, -68.37]
+  },
+  {
+   "name": "Hook7",
+   "position": [28.32, 132, -68.37]
+  },
+  {
+   "name": "Hook8",
+   "position": [68.37, 132, -28.32]
+  },
+  {
+   "name": "Hook9",
+   "position": [21.21, 136, 21.21]
+  },
+  {
+   "name": "Hook10",
+   "position": [-21.21, 136, 21.21]
+  },
+  {
+   "name": "Hook11",
+   "position": [-21.21, 136, -21.21]
+  },
+  {
+   "name": "Hook12",
+   "position": [21.21, 136, -21.21]
+  }
+ ],
  "lobbyCamera": {
   "position": [70, 150, 120],
   "lookAt": [0, 104, 0]

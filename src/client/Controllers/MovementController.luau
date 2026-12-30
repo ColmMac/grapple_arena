@@ -30,7 +30,7 @@ local CameraController = require(script.Parent.CameraController)
 
 local MovementController = {}
 
--- The rope of the grapple hook came off, for whatever reason: let go, landed, hit, out of time
+-- (cut: boolean) The rope of the grapple hook came off: let go, there, out of time, or cut by a blow
 MovementController.RopeEnded = Signal.new()
 
 local RULES = GameConfig.Movement
@@ -50,7 +50,7 @@ local LUNGE_TIME = 0.24
 local TURN_SPEED = 26 -- a second; the body follows the camera this quickly while aiming
 local SPRINT_RAMP, SLOW_RAMP = 45, 260 -- studs per second per second
 local HEAVY_STEP = 0.5 -- walking speed after a hard landing
-local ROPE_LANDS = 0.3 -- seconds on a rope from which on touching the ground ends it
+local OUTSIDE = 2 -- studs in front of a wall on the way up it, or the body would scrape along
 local FALL_IN_DASH = 10 -- a dash in the air slows the fall to this; it never lifts
 
 local rays = RaycastParams.new()
@@ -91,7 +91,17 @@ type Dash = { way: Vector3, speed: number, left: number, untilTime: number, from
 local dashing: Dash? = nil
 type Lunge = { way: Vector3, speed: number, at: number }
 local lunging: Lunge? = nil
-type Line = { part: BasePart, at: Vector3, length: number, since: number, climb: boolean }
+type Line = {
+	part: BasePart,
+	at: Vector3,
+	length: number,
+	since: number,
+	zip: boolean, -- in a straight line instead of a swing
+	rise: number?,
+	hangs: boolean,
+	inward: Vector3, -- flat, from the fighter to the hook when it was thrown
+	pushed: boolean, -- the jump at the start has been used
+}
 local roped: Line? = nil
 
 local function flat(v: Vector3): Vector3
@@ -208,8 +218,15 @@ local function floorVelocity(body: Body): Vector3
 end
 
 -- Actions -----------------------------------------------------------------------------------------
--- Takes the rope away and lets the body fly on. hop: the player let go, which gives a jump.
-local function unrope(body: Body, hop: boolean)
+-- What the rope draws towards: the hook, or the air above the edge it is in
+local function targetOf(line: Line): Vector3
+	local anchor = line.part.CFrame * line.at
+	local rise = line.rise
+	return if rise then anchor + Vector3.new(0, rise, 0) - line.inward * OUTSIDE else anchor
+end
+
+-- Takes the rope away and lets the body fly on. how: "hop" and "jump" if the player let go, "cut" if a blow did it.
+local function unrope(body: Body, how: "hop" | "jump" | "cut" | "end")
 	local line = roped
 	if not line then
 		return
@@ -217,8 +234,8 @@ local function unrope(body: Body, hop: boolean)
 	roped = nil
 	local now = os.clock()
 	local velocity = body.root.AssemblyLinearVelocity
-	if hop then
-		velocity = Rope.leave(velocity, now - line.since)
+	if how == "hop" or how == "jump" then
+		velocity = Rope.leave(velocity, now - line.since, how == "jump")
 		if velocity.Y > 5 then
 			liftOff(body)
 		end
@@ -227,11 +244,21 @@ local function unrope(body: Body, hop: boolean)
 	if flat(velocity).Magnitude > RULES.Sprint then
 		launched, launchedAt, soaring = true, now, true -- keeps the speed instead of braking to a walk
 	end
-	MovementController.RopeEnded:Fire()
+	MovementController.RopeEnded:Fire(how == "cut")
 end
 
--- Hangs the own character on a rope to a point on a part (in the part's own space). GrappleController decides whether it may.
-function MovementController.rope(part: BasePart, at: Vector3): boolean
+-- Where the player looks, up and down too
+local function look(): Vector3
+	local yaw, pitch = CameraController.aim()
+	return CFrame.fromOrientation(pitch, yaw, 0).LookVector
+end
+
+--[[
+	Hangs the own character on a rope to a point on a part (in the part's own space). GrappleController decides whether it may.
+	rise: how far above the hook there is room to stand, if it is in the side of something; nil if there is no such edge.
+	hangs: the hook is over the fighter's way, floating or in the underside of something: always a swing, and nothing to arrive at.
+]]
+function MovementController.rope(part: BasePart, at: Vector3, rise: number?, hangs: boolean?): boolean
 	local body = own
 	if not body or roped or body.humanoid.Health <= 0 or os.clock() < stunnedUntil then
 		return false
@@ -239,24 +266,32 @@ function MovementController.rope(part: BasePart, at: Vector3): boolean
 	local velocity = body.root.AssemblyLinearVelocity
 	if grounded then
 		liftOff(body)
-		body.root.AssemblyLinearVelocity = Vector3.new(velocity.X, GRAPPLE.StartHop, velocity.Z)
+		velocity = Vector3.new(velocity.X, GRAPPLE.StartHop, velocity.Z)
 	end
+	body.root.AssemblyLinearVelocity = velocity + look() * GRAPPLE.StartPush
 	dashing, lunging, launched = nil, nil, false
 	local anchor = part.CFrame * at
-	roped = {
+	local inward = flat(anchor - body.root.Position)
+	local line: Line = {
 		part = part,
 		at = at,
-		length = (anchor - body.root.Position).Magnitude,
+		length = 0,
 		since = os.clock(),
-		climb = anchor.Y < groundY + GRAPPLE.SwingAbove,
+		zip = not hangs and anchor.Y < groundY + GRAPPLE.SwingAbove,
+		rise = rise,
+		hangs = hangs == true,
+		inward = if inward.Magnitude > 1 then inward.Unit else aimWay(),
+		pushed = false,
 	}
+	line.length = Rope.length(math.huge, (targetOf(line) - body.root.Position).Magnitude)
+	roped = line
 	return true
 end
 
 -- hop: let go on purpose, which gives a jump
 function MovementController.letGo(hop: boolean)
 	if own then
-		unrope(own, hop)
+		unrope(own, if hop then "hop" else "end")
 	end
 end
 
@@ -285,7 +320,7 @@ function MovementController.dash(direction: Vector3, speed: number, seconds: num
 	end
 	local way = flat(direction)
 	way = if way.Magnitude > 0.05 then way.Unit else aimWay()
-	unrope(body, false)
+	unrope(body, "end")
 	launched = false -- a dash catches a fighter that was thrown
 	lunging = nil
 	dashing = { way = way, speed = speed, left = speed * seconds, untilTime = os.clock() + seconds + 0.06, from = body.root.Position }
@@ -338,7 +373,7 @@ local function launch(velocity: Vector3, stun: number)
 		return
 	end
 	local now = os.clock()
-	unrope(body, false)
+	unrope(body, if stun > 0 then "cut" else "end")
 	dashing, lunging = nil, nil
 	stunnedUntil = math.max(stunnedUntil, now + stun)
 	sprintSwitch, steadySince = nil, nil
@@ -363,7 +398,7 @@ local function correct(cframe: CFrame)
 	if not body then
 		return
 	end
-	unrope(body, false)
+	unrope(body, "end")
 	dashing, lunging, launched = nil, nil, false
 	body.root.CFrame = cframe
 	body.root.AssemblyLinearVelocity = Vector3.zero
@@ -514,38 +549,48 @@ local function step(body: Body, dt: number)
 		end
 	end
 
-	-- 2. On a rope. A jump lets go of it, as letting go of the key does; so does the ground.
+	-- 2. On a rope, until the player lets go of the key or jumps off
 	local line = roped
 	if line then
 		local held = now - line.since
-		if now - jumpWanted <= BUFFER and held > BUFFER then
+		if now - jumpWanted <= BUFFER and held <= GRAPPLE.EarlyJump and not line.pushed then
+			-- a jump right after the throw makes the start stronger
+			jumpWanted, line.pushed = -1e9, true
+			velocity += Vector3.new(0, GRAPPLE.EarlyJumpHop, 0)
+		end
+		if now - jumpWanted <= BUFFER and held > GRAPPLE.EarlyJump then
 			jumpWanted = -1e9
-			unrope(body, true)
+			unrope(body, "jump")
 		elseif
 			stunned
 			or held >= GRAPPLE.MaxTime
-			or (grounded and held > ROPE_LANDS)
 			or not line.part.CanCollide -- it is falling out of the arena
 			or not line.part:IsDescendantOf(workspace)
 		then
-			unrope(body, false)
+			unrope(body, "end")
 		else
-			local anchor = line.part.CFrame * line.at
-			local pulled, there = velocity, false
-			if line.climb then
-				pulled, there = Rope.climb(root.Position, velocity, anchor, workspace.Gravity, dt)
-			else
-				line.length = Rope.reel(line.length, velocity.Magnitude, dt)
-				pulled = Rope.pull(root.Position, velocity, anchor, line.length, way, dt)
-			end
-			if there then
-				unrope(body, false)
-				launched = false -- a jump like any other: the keys steer it onto the ledge
+			if grounded then
+				-- swung too low: on over the ground without stopping
 				liftOff(body)
-				root.AssemblyLinearVelocity = Rope.over(root.Position, anchor)
+				velocity = Vector3.new(velocity.X, math.max(velocity.Y, GRAPPLE.StartHop * 0.6), velocity.Z)
+			end
+			local target = targetOf(line)
+			if not line.hangs and (line.zip or line.rise) and Rope.there(root.Position, target) then
+				unrope(body, "end")
+				liftOff(body)
+				velocity = Rope.arrive(velocity, line.inward, line.rise ~= nil)
+				launched = flat(velocity).Magnitude > RULES.Sprint -- slower than that it is a jump like any other
+				soaring = launched
+				root.AssemblyLinearVelocity = velocity
 			else
-				root.AssemblyLinearVelocity = pulled
-				drive(body, flat(pulled))
+				if line.zip then
+					velocity = Rope.zip(root.Position, velocity, target, workspace.Gravity, dt)
+				else
+					line.length = Rope.length(line.length, (target - root.Position).Magnitude)
+					velocity = Rope.pull(root.Position, velocity, target, line.length, look(), way, line.rise ~= nil, workspace.Gravity, dt)
+				end
+				root.AssemblyLinearVelocity = velocity
+				drive(body, flat(velocity))
 				return
 			end
 		end
@@ -628,7 +673,7 @@ end
 local function release()
 	local body = own
 	if body then
-		unrope(body, false)
+		unrope(body, "end")
 		body.maid:clean()
 	end
 	own = nil
@@ -648,7 +693,7 @@ local function adopt(model: Model)
 		body.humanoid:SetStateEnabled(state, false)
 	end
 	body.maid:give(body.humanoid.Died:Connect(function()
-		unrope(body, false)
+		unrope(body, "end")
 		dashing, lunging, launched = nil, nil, false
 	end))
 	own = body
@@ -689,7 +734,10 @@ end
 function MovementController.start()
 	task.spawn(findControls)
 	task.spawn(function()
-		rays.FilterDescendantsInstances = { workspace:WaitForChild("Fighters") }
+		rays.FilterDescendantsInstances = {
+			workspace:WaitForChild("Fighters"),
+			workspace:WaitForChild("Arena"):WaitForChild("Hooks"), -- floating hook points are flown through
+		}
 	end)
 	RunService.PreSimulation:Connect(function(dt: number)
 		local body = own

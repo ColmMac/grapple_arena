@@ -65,6 +65,11 @@ local function refilter()
 	if folder then
 		table.insert(ignored, folder)
 	end
+	local arena = workspace:FindFirstChild("Arena")
+	local hooks = arena and arena:FindFirstChild("Hooks")
+	if hooks then
+		table.insert(ignored, hooks) -- people fight around them, blades go through
+	end
 	for fighter in histories do
 		if not folder or not fighter.model:IsDescendantOf(folder) then
 			table.insert(ignored, fighter.model)

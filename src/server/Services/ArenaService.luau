@@ -21,6 +21,7 @@ local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 
 local ArenaFallback = require(script.Parent.Parent.ArenaFallback)
+local HookPoints = require(script.Parent.Parent.HookPoints)
 local DamageService = require(script.Parent.DamageService)
 local FighterService = require(script.Parent.FighterService)
 local KnockbackService = require(script.Parent.KnockbackService)
@@ -580,6 +581,7 @@ end
 function ArenaService.init()
 	normalGravity = workspace.Gravity
 	local arena = ArenaFallback.ensure() :: any
+	HookPoints.add(arena)
 	local byName: { [string]: Piece } = {}
 	for _, place in Layout.elevated do
 		byName[place.name] = pieceOf(arena.High[place.name])

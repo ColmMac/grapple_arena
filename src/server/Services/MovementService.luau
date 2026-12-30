@@ -44,7 +44,7 @@ local WORST_STRIKE = 2 -- one sample never counts for more, however far it leaps
 local GRACE = 0.6 -- an allowance starts late on the player's device and its last samples arrive late here
 local TELEPORT = 16 -- studs beyond every budget in one sample; a sprinter whose connection stalls for 1.5 s stays below it
 local PLATFORM = 24 -- extra speed for riders of moving platforms
-local FLY_ON = 1.1 -- seconds of flight at full speed after letting go of a rope
+local FLY_ON = 1.6 -- seconds of flight at full speed after letting go of a rope
 local FORGIVE = 0.2 -- strikes forgotten per second
 local JUMP_MARGIN = 5 -- studs above a clean jump
 local FALLING_OUT = 18 -- below the last safe place: a ring-out in progress
@@ -60,6 +60,7 @@ type Record = {
 	airSince: number,
 	strikes: number,
 	safe: CFrame,
+	speed: number, -- how fast it was over the last samples, up and down included
 	settling: number, -- after being placed, until the player's device agrees about the position; `position` stays the spot meanwhile
 }
 local records: { [Fighter]: Record } = {}
@@ -82,6 +83,7 @@ local function newRecord(fighter: Fighter): Record
 		airSince = now,
 		strikes = 0,
 		safe = cframe,
+		speed = 0,
 		settling = now + 0.5,
 	}
 end
@@ -116,6 +118,12 @@ function MovementService.rope(fighter: Fighter, on: boolean, fliesOn: boolean?)
 	if not on and fliesOn then
 		MovementService.allow(fighter, GameConfig.Grapple.MaxSpeed, FLY_ON)
 	end
+end
+
+-- How fast a player's fighter really is as the server has seen it, whatever its own device says. 0 for one that only runs.
+function MovementService.flying(fighter: Fighter): number
+	local record = records[fighter]
+	return if record and record.speed > RULES.Sprint * RULES.SpeedTolerance then math.min(record.speed, GameConfig.Grapple.MaxSpeed) else 0
 end
 
 -- The server moved the fighter: start checking afresh from here
@@ -175,6 +183,7 @@ local function check(fighter: Fighter, record: Record, now: number)
 	end
 	local moved = position - record.position
 	record.position, record.at = position, now
+	record.speed += (moved.Magnitude / dt - record.speed) * 0.6
 	record.strikes = math.max(record.strikes - FORGIVE * dt, 0)
 
 	-- A wide ball, not a ray: feet stand on an edge while the middle of the body is over the drop
@@ -248,7 +257,7 @@ end
 
 function MovementService.start()
 	task.spawn(function()
-		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters") }
+		rays.FilterDescendantsInstances = { Workspace:WaitForChild("Fighters"), Workspace.Arena.Hooks }
 	end)
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)

@@ -363,7 +363,7 @@ if part == "limits" then
 			check(`{name}: at most {cap}`, (n or 0) <= cap, n)
 		end
 		check("voices are limited", voices <= 24, voices)
-		Engine.run(5) -- a rope whose end nobody reported is taken down after 4.5 seconds
+		Engine.run(H.Game.Grapple.MaxTime + 2) -- a rope whose end nobody reported is taken down 1.5 seconds after it should have ended
 		local busy = ann:with(function()
 			local n = 0
 			for _, d in localEffects():GetDescendants() do

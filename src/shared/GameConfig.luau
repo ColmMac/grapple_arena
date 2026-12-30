@@ -101,28 +101,55 @@ GameConfig.Movement = {
 	StrikesBeforeCorrection = 4,
 }
 
--- The hook every fighter carries: hold to swing on its rope, let go to fly
+-- The hook every fighter carries: hold to fly in on its rope and swing, let go to keep the speed. Meant to be used all the time.
 GameConfig.Grapple = {
-	Range = 55, -- studs from the fighter to the hook
+	-- the hook
+	Range = 75, -- studs from the fighter to the hook
 	MinRange = 5,
-	MaxTime = 3, -- seconds on one rope
-	Cooldown = 6, -- from the end of the rope. Short enough to be used, too long to be saved by it every time.
-	MinLength = 3.5,
-	Reel = 28, -- studs per second the rope is drawn in for somebody who only dangles
-	ReelSwinging = 8, -- and for somebody who swings
-	ReelSlowFrom = 14, -- speeds between which the one becomes the other
-	ReelSlowTo = 38,
-	SwingAbove = 3, -- the hook must be this far above the last ground to swing on it; lower down the rope draws the fighter up
-	ClimbSpeed = 46,
-	ClimbOver = 14, -- flat speed onto the ledge at the end of that
-	Push = 60, -- studs per second squared the keys add along the swing
-	PushSpeed = 55, -- up to this speed
-	MaxSpeed = 78,
-	Strength = 450, -- studs per second squared the rope can hold
-	StartHop = 34, -- upward speed of somebody who throws the hook while standing
-	Hop = 24, -- upward speed gained by letting go
-	LeastHop = 58, -- and at least this much altogether, enough to get onto the ledge the hook is in
-	HopAfter = 0.5, -- seconds on the rope until letting go gives all of that
+	MaxTime = 10, -- seconds on one rope
+	Cooldown = 3, -- from the end of the rope
+	CutCooldown = 6, -- the same when a blow took the rope away: hitting somebody off their rope must be worth it
+
+	-- speed, in studs per second (squared)
+	StartHop = 28, -- upwards, for somebody who throws the hook while standing
+	StartPush = 10, -- to where the player looks
+	EarlyJump = 0.3, -- seconds in which a jump adds to the start instead of letting go
+	EarlyJumpHop = 26,
+	Pull = 105, -- how hard the rope pulls
+	PullSpeed = 84, -- until this speed towards the hook
+	PullAside = 0.15, -- share of it left when looking away from the hook
+	LookAt = 0.94, -- cosine of the angle to the hook up to which the pull is whole
+	LookAside = 0.35, -- and from which on only that share is left
+	Steer = 200, -- round the hook, to where the player looks
+	Push = 85, -- and to where the keys lean
+	PushSpeed = 75, -- up to this speed
+	Weight = 0.5, -- share of gravity left on the rope
+	MaxSpeed = 100,
+	Strength = 320, -- how hard the end of the rope can hold; less lets it stretch and turns the flight more gently
+
+	-- the way in
+	SwingLength = 20, -- the rope never gets shorter than this, so there is room to fly past the hook
+	Rest = 7, -- studs from the hook where the pull ends
+	EaseIn = 16, -- studs before that in which it fades
+
+	-- a hook less than SwingAbove over the last ground draws in a straight line
+	SwingAbove = 3,
+	ZipSpeed = 78,
+	ZipPower = 330,
+
+	-- over the edge the hook is in
+	Arrive = 5, -- studs from the target where the rope lets go
+	OverFlat = 16, -- at least this fast onto it
+	OverFlatMost = 42, -- and no faster, or they would fly off again on the other side. Letting go before that keeps everything.
+	OverLeast = 24, -- upwards
+	OverMost = 40,
+
+	-- letting go
+	Hop = 14, -- upward speed gained
+	JumpHop = 34, -- the same with the jump key
+	JumpFlat = 0.12, -- and that share of the flat speed
+	LeaveUp = 72, -- those two never make it more than this
+	HopAfter = 0.35, -- seconds on the rope until letting go gives all of that
 }
 
 GameConfig.Net = {
