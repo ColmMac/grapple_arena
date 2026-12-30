@@ -87,10 +87,15 @@ local function screens(size, tag)
 	match("Waiting", nil, false, 6)
 	shot(`{tag}_home_unsaved`)
 	E.receive("Profile", Samples.profile())
-	for _, page in { "Weapons", "Cosmetics", "Statistics", "Settings", "Controls" } do
+	for _, page in { "Weapons", "Cosmetics", "Duels", "Statistics", "Settings", "Controls" } do
 		Router.push(page)
 		E.run(0.6)
 		shot(`{tag}_{page:lower()}`)
+		if page == "Duels" then
+			E.receive("Queue", Samples.queue("Queued"))
+			E.run(0.4)
+			shot(`{tag}_duels_party`)
+		end
 		if page == "Cosmetics" then
 			E.press(E.player.PlayerGui:FindFirstChild("SpearGold", true))
 			shot(`{tag}_cosmetics_skin`)
@@ -292,6 +297,19 @@ local function screens(size, tag)
 	E.receive("Notify", { text = "Challenge done: Parry 10 attacks", style = "Good" })
 	E.run(0.4)
 	shot(`{tag}_toast`)
+	do
+		local duel = Samples.results(2)
+		duel.mode, duel.scores, duel.winnerTeam, duel.duel = "DUEL", { 3, 1 }, 1, { rating = 1124, change = 21 }
+		for i, row in duel.rows do
+			row.team = i
+		end
+		E.receive("Results", duel)
+		match("Results", 14, true)
+		E.receive("RematchVotes", { open = true, yes = 1, all = 2, mine = false })
+		E.run(2.5)
+		shot(`{tag}_duel_results`)
+		E.press(E.player.PlayerGui:FindFirstChild("Leave", true)) -- or the next size begins on this screen
+	end
 end
 
 for tag, size in SIZES do

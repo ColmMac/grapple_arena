@@ -20,6 +20,7 @@ local V, V2, CF = M.Vector3.new, roblox.Vector2.new, M.CFrame
 local Services = {
 	studio = true, -- RunService:IsStudio()
 	stores = require("./datastore"),
+	cloud = require("./cloud"),
 	sounds = {} :: { any }, -- every Sound:Play: { t, realm, name, id }
 	emitted = 0, -- particles asked for with Emit
 	coreCalls = {} :: { any },
@@ -244,8 +245,8 @@ method("Player", "HasAppearanceLoaded", function()
 	return true
 end)
 method("Player", "ClearCharacterAppearance", function() end)
-method("Player", "GetJoinData", function()
-	return {}
+method("Player", "GetJoinData", function(self)
+	return { TeleportData = self[1].teleportData }
 end)
 method("Player", "DistanceFromCharacter", function(self, p)
 	local c = self.Character

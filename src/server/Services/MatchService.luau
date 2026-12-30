@@ -27,6 +27,7 @@ local BotService = require(script.Parent.BotService)
 local CombatService = require(script.Parent.CombatService)
 local DamageService = require(script.Parent.DamageService)
 local DataService = require(script.Parent.DataService)
+local DuelService = require(script.Parent.DuelService)
 local FighterService = require(script.Parent.FighterService)
 local ModeService = require(script.Parent.ModeService)
 local ProgressionService = require(script.Parent.ProgressionService)
@@ -356,11 +357,25 @@ local function makeTeams()
 	end
 	random:Shuffle(persons)
 	local first = random:NextInteger(0, 1)
-	for i, entry in persons do
-		entry.who.team = (i + first) % 2 + 1
+	local count = { 0, 0 }
+	local function place(entry: Entry, wanted: number?)
+		local team = wanted or (if count[1] == count[2] then first + 1 elseif count[1] < count[2] then 1 else 2)
+		entry.who.team = team
+		count[team] += 1
 	end
-	for i, entry in bots do
-		entry.who.team = (#persons + i + first) % 2 + 1
+	local rest = {}
+	for _, entry in persons do
+		local wanted = DuelService.teamOf(entry.who.id) -- a duel is matched before anybody arrives
+		if wanted then
+			place(entry, wanted)
+		else
+			table.insert(rest, entry)
+		end
+	end
+	for _, list in { rest, bots } do
+		for _, entry in list do
+			place(entry)
+		end
 	end
 end
 
@@ -468,6 +483,12 @@ local function leave(id: number, offServer: boolean)
 	end
 	if entry.fielded and fighting() then
 		ScoreService.leave(id)
+		if not ModeService.decided() then
+			DuelService.left(id)
+		end
+	end
+	if entry.who.player then
+		DuelService.declined(entry.who.player)
 	end
 	remove(entry)
 	if entry.fielded and not entry.who.isBot then
@@ -547,12 +568,17 @@ local function waiting()
 	while true do
 		local count = people()
 		if Bots.Enabled then
-			if count >= Bots.FillTo then
+			if count >= Bots.FillTo or DuelService.complete() then
 				break
 			elseif count == 0 then
 				fillAt = nil
 			else
-				fillAt = fillAt or now() + (if RunService:IsStudio() then Bots.WaitInStudio else Bots.WaitBeforeFill)
+				fillAt = fillAt
+					or now()
+						+ (if DuelService.live()
+							then ModeConfig.Duel.Arrive
+							elseif RunService:IsStudio() then Bots.WaitInStudio
+							else Bots.WaitBeforeFill)
 				if skipping or now() >= fillAt :: number then
 					break
 				end
@@ -625,6 +651,7 @@ local function countdown()
 		table.insert(participants, entry.who)
 	end
 	safely("starting the rewards", ProgressionService.begin)
+	safely("starting the rating", DuelService.begin, participants)
 	safely("starting the score", ScoreService.begin, participants)
 	phase = "Countdown" -- before anybody spawns: planSpawn only works during a match
 	for _, entry in order do
@@ -761,6 +788,7 @@ local function finish(): Types.Results
 	local _, rows = safely("adding up the score", ScoreService.finish)
 	rows = rows or {}
 	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares, mode.teams, winnerTeam)
+	local _, ratings = safely("rating a duel", DuelService.finish, winnerTeam)
 	for _, left in gone do
 		local amount = payLeaver(left)
 		if amount > 0 then
@@ -787,6 +815,7 @@ local function finish(): Types.Results
 		mode = mode.id,
 		scores = if mode.teams then scores else nil,
 		winnerTeam = winnerTeam,
+		ratings = ratings or {},
 	} :: any
 end
 
@@ -814,6 +843,7 @@ local function results(all: any)
 					mode = all.mode,
 					scores = all.scores,
 					winnerTeam = all.winnerTeam,
+					duel = all.ratings[entry.who.id],
 				} :: Types.Results
 			)
 		end
@@ -824,7 +854,27 @@ local function results(all: any)
 		entry.spawning = false
 		safely("clearing the arena", SpawnService.despawn, entry.who.id)
 	end
-	hold()
+	if not ModeService.current().rounds then
+		hold()
+		return
+	end
+	-- a duel: another one if everybody wants it, otherwise back to where they came from
+	local players = {}
+	for _, entry in order do
+		if entry.who.player and entry.fielded then
+			table.insert(players, entry.who.player)
+		end
+	end
+	DuelService.openVote(players)
+	hold(function()
+		return DuelService.agreed() or people() == 0
+	end)
+	if not DuelService.closeVote() then
+		for _, player in players do
+			leave(player.UserId, false)
+		end
+		DuelService.home(players)
+	end
 end
 
 -- From one intermission to the end of the results. Returns early whenever there is nobody left to play.
@@ -902,6 +952,7 @@ function MatchService.init()
 	Net.on("JoinMatch", join)
 	Net.on("LeaveMatch", function(player: Player)
 		leave(player.UserId, false)
+		DuelService.home({ player })
 	end)
 	Net.on("SelectWeapon", selectWeapon)
 	Net.handle("Snapshot", function(player: Player)
@@ -935,6 +986,9 @@ function MatchService.start()
 		local event = ArenaService.currentEvent()
 		if event then
 			Net.fire(player, "ArenaEvent", event)
+		end
+		if DuelService.live() then
+			join(player)
 		end
 	end
 	Players.PlayerAdded:Connect(welcome)

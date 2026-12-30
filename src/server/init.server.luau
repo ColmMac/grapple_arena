@@ -3,6 +3,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Place = require(ReplicatedStorage.Shared.Place)
+local DuelServers = require(script.DuelServers)
+if DuelServers.reserved() then
+	workspace:SetAttribute("Kind", "Duel") -- at once: nobody may see this server as the big arena
+	local duel = DuelServers.read()
+	workspace:SetAttribute("TeamSize", if duel then duel.size else 1)
+end
 -- Before anything reads a layout or looks for the arena
 Place.apply()
 if Place.isDuel() then
@@ -38,6 +44,9 @@ local ORDER = {
 	"BotService",
 	"ProgressionService",
 	"MonetizationService",
+	"TravelService",
+	"DuelService",
+	"DuelQueue",
 	"MatchService",
 	"DevService",
 }

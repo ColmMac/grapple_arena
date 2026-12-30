@@ -409,6 +409,7 @@ function Engine.join(name: string, userId: number, options: any?)
 	) :: any
 	local player = Instances.make("Player", name, SERVER)
 	client.player, player[1].client = player, client
+	player[1].teleportData = options.teleportData
 	player[1].props.UserId, player[1].props.DisplayName, player[1].props.AccountAge = userId, name, 400
 	table.insert(Engine.clients, client)
 	listen(client)

@@ -42,6 +42,13 @@ local Requests: { [string]: Request } = {
 	JoinMatch = { rate = 2, burst = 3, checks = {} },
 	LeaveMatch = { rate = 2, burst = 3, checks = {} },
 	SelectWeapon = { rate = 6, burst = 8, checks = { ID, Guard.boolean } }, -- weaponId, confirmed
+	-- duels
+	JoinQueue = { rate = 1, burst = 4, checks = { Guard.integer(1, 3) } }, -- how many on each side
+	LeaveQueue = { rate = 1, burst = 4, checks = {} },
+	InviteParty = { rate = 1, burst = 5, checks = { Guard.integer(-2 ^ 53, 2 ^ 53) } }, -- user id
+	AnswerParty = { rate = 2, burst = 5, checks = { Guard.integer(-2 ^ 53, 2 ^ 53), Guard.boolean } }, -- who asked, yes or no
+	LeaveParty = { rate = 1, burst = 4, checks = {} },
+	Rematch = { rate = 2, burst = 4, checks = {} },
 	-- profile
 	SaveSettings = { rate = 1, burst = 4, checks = {
 		function(value)
@@ -65,6 +72,8 @@ local Messages: { [string]: boolean } = {
 	Notify = false, -- Types.Notice
 	KillFeed = false, -- Types.KillEntry
 	Results = false, -- Types.Results
+	Queue = false, -- Types.QueueInfo
+	RematchVotes = false, -- Types.RematchInfo
 	Profile = false, -- Types.ProfileView
 	ArenaEvent = false, -- Types.ArenaEventInfo
 	ArenaFx = false, -- Types.ArenaFx

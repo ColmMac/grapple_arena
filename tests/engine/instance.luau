@@ -131,6 +131,7 @@ local EVENTS: { [string]: { string } } = {
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" },
 	UnreliableRemoteEvent = { "OnServerEvent", "OnClientEvent" },
 	BindableEvent = { "Event" },
+	TeleportService = { "TeleportInitFailed" },
 	ProximityPrompt = { "Triggered", "TriggerEnded", "PromptShown", "PromptHidden" },
 	GuiButton = {
 		"Activated",

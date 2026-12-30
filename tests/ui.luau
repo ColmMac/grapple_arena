@@ -400,10 +400,25 @@ local function playThrough(size, touch)
 	equal(State.get("MenuOpen"), true, `{where}: the menu frees the mouse`)
 	inspect(`{where} home`, touch)
 	local before = count()
-	for _, page in { "Weapons", "Cosmetics", "Statistics", "Settings", "Controls" } do
+	for _, page in { "Weapons", "Cosmetics", "Duels", "Statistics", "Settings", "Controls" } do
 		Router.push(page)
 		E.run(0.5)
 		inspect(`{where} {page}`, touch)
+		if page == "Duels" then
+			E.receive("Queue", Samples.queue())
+			E.run(0.4)
+			inspect(`{where} {page} party`, touch)
+			table.clear(E.sent)
+			E.press(find("Size2"))
+			E.press(find("Find"))
+			equal(#sent("JoinQueue"), 1, `{where}: the button searches`)
+			E.receive("Queue", Samples.queue("Queued"))
+			E.run(0.4)
+			inspect(`{where} {page} searching`, touch)
+			E.press(find("Find"))
+			equal(#sent("LeaveQueue"), 1, `{where}: and stops`)
+			E.receive("Queue", { available = true, state = "Idle", party = {}, invites = {} })
+		end
 		if page == "Settings" then
 			for _, tab in { "Camera", "Sound", "Display", "Touch" } do
 				local button = find("Tab" .. tab)

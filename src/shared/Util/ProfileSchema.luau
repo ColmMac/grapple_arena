@@ -7,6 +7,7 @@
 	the code cannot store something unreadable either.
 ]]
 local Shared = script.Parent.Parent
+local DuelRules = require(script.Parent.DuelRules)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local WeaponConfig = require(Shared.WeaponConfig)
 
@@ -26,6 +27,7 @@ export type Profile = {
 	stats: { [string]: number }, -- see Stats; playTime in seconds
 	settings: { [string]: any }, -- only what the player changed; the client fills in its defaults
 	challenges: { day: number, progress: { [string]: number }, paid: { [string]: boolean } },
+	duels: { [string]: { rating: number, wins: number, losses: number } }, -- rated duels, by how many are on a side
 	lastWeapon: string?,
 	receipts: { string }, -- purchases already handed over, newest last
 	saving: boolean, -- not stored: false while this is a stand-in for a save that could not be loaded
@@ -158,6 +160,7 @@ function ProfileSchema.clean(raw: any): Profile
 		lastWeapon = if typeof(from.lastWeapon) == "string" and (WeaponConfig.Weapons :: any)[from.lastWeapon]
 			then from.lastWeapon
 			else nil,
+		duels = {},
 		receipts = {},
 		saving = false,
 	}
@@ -172,6 +175,15 @@ function ProfileSchema.clean(raw: any): Profile
 	end
 	for _, name in ProfileSchema.Stats do
 		profile.stats[name] = whole(stats[name], MAX_NUMBER)
+	end
+	local duels = group(from.duels)
+	for _, size in { "1", "2", "3" } do
+		local had = group(duels[size])
+		profile.duels[size] = {
+			rating = if had.rating == nil then DuelRules.Start else math.max(whole(had.rating, 1e5), DuelRules.Least),
+			wins = whole(had.wins, 1e9),
+			losses = whole(had.losses, 1e9),
+		}
 	end
 	local challenges = group(from.challenges)
 	profile.challenges.day = whole(challenges.day, 1e6)

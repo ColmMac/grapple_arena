@@ -28,6 +28,7 @@ function Place.apply()
 	local size = Place.teamSize()
 	local match = GameConfig.Match
 	match.MaxPlayers, match.MinPlayers, match.Duration = size * 2, size * 2, ModeConfig.Duel.Round
+	match.Intermission, match.Results = math.min(match.Intermission, 4), ModeConfig.Duel.Results
 	GameConfig.Bots.FillTo = size * 2
 	ModeConfig.Order = { "DUEL" }
 	ModeConfig.Modes.DUEL.name = `{size}V{size} DUEL`

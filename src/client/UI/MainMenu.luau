@@ -11,8 +11,10 @@ local GameConfig = require(Shared.GameConfig)
 local ModeConfig = require(Shared.ModeConfig)
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
+local Place = require(Shared.Place)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local State = require(script.Parent.Parent.State)
+local Duels = require(script.Parent.Duels)
 local Format = require(script.Parent.Format)
 local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
@@ -243,11 +245,14 @@ function MainMenu.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 	matchCard(frame, compact, maid, { Position = UDim2.fromOffset(margin, y), Size = UDim2.fromOffset(width, if compact then 44 else 74) })
 	y += if compact then 52 else 90
 
+	-- a server for duels has nothing to search for
+	local duelWidth = if Place.isDuel() then 0 elseif compact then 100 else 146
+	local playWidth = if duelWidth > 0 then width - duelWidth - (if compact then 8 else 14) else width
 	local play = Kit.button(frame, {
 		text = "PLAY",
 		icon = "Play",
 		style = "Primary",
-		textSize = if compact then 30 else 48,
+		textSize = if duelWidth == 0 then (if compact then 30 else 48) elseif compact then 23 else 38,
 		radius = if compact then 10 else 14,
 		sound = "UIConfirm",
 		onActivate = function()
@@ -255,9 +260,40 @@ function MainMenu.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 			asked = os.clock()
 			Net.send(if match and match.inMatch then "LeaveMatch" else "JoinMatch")
 		end,
-		props = { Name = "Play", Position = UDim2.fromOffset(margin, y), Size = UDim2.fromOffset(width, if compact then 60 else 100) },
+		props = { Name = "Play", Position = UDim2.fromOffset(margin, y), Size = UDim2.fromOffset(playWidth, if compact then 60 else 100) },
 	})
-	Kit.dots(play.top, width, if compact then 40 else 66, Color.White, { ZIndex = 1, BackgroundTransparency = 1 })
+	if duelWidth > 0 then
+		local duels = Kit.button(frame, {
+			text = "DUELS",
+			style = "Purple",
+			textSize = if compact then 19 else 30,
+			radius = if compact then 10 else 14,
+			onActivate = function()
+				Router.push("Duels")
+			end,
+			props = {
+				Name = "Duels",
+				Position = UDim2.fromOffset(margin + width - duelWidth, y),
+				Size = UDim2.fromOffset(duelWidth, if compact then 60 else 100),
+			},
+		})
+		local function showDuels()
+			local status = Duels.status()
+			local info = State.get("Queue")
+			local asked_ = info ~= nil and #info.invites > 0
+			duels.setText(status or "DUELS")
+			duels.setStyle(if status or asked_ then "Gold" else "Purple")
+		end
+		maid:give(State.on("Queue", showDuels))
+		maid:give(task.spawn(function()
+			while true do
+				task.wait(0.5)
+				showDuels()
+			end
+		end))
+		showDuels()
+	end
+	Kit.dots(play.top, playWidth, if compact then 40 else 66, Color.White, { ZIndex = 1, BackgroundTransparency = 1 })
 	y += if compact then 70 else 118
 	local function showPlay()
 		local match = State.get("Match")

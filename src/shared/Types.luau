@@ -158,6 +158,7 @@ export type Results = {
 	mode: string?,
 	scores: { number }?, -- of the teams, in a team mode
 	winnerTeam: number?, -- nil for a draw
+	duel: { rating: number, change: number }?, -- what a rated duel did to the receiving player
 	mine: {
 		placement: number,
 		currency: number,
@@ -166,6 +167,17 @@ export type Results = {
 		unlocked: { string },
 	}?,
 }
+
+-- The queue for duels and the party, as one player sees them
+export type QueueInfo = {
+	available: boolean, -- false in Studio
+	state: "Idle" | "Queued" | "Sending",
+	size: number?, -- how many on each side
+	since: number?, -- os.time
+	party: { { id: number, name: string } }, -- the leader first; only the player without a party
+	invites: { { id: number, name: string } },
+}
+export type RematchInfo = { open: boolean, yes: number, all: number, mine: boolean }
 
 -- What the owner sees of their own save
 export type ProfileView = {
@@ -176,6 +188,7 @@ export type ProfileView = {
 	stats: { [string]: number },
 	settings: { [string]: any },
 	challenges: { { id: string, text: string, progress: number, goal: number, reward: number, done: boolean } },
+	duels: { [string]: { rating: number, wins: number, losses: number } }, -- "1", "2", "3": how many on a side
 	saving: boolean, -- false when data could not be loaded, so nothing will be saved
 }
 

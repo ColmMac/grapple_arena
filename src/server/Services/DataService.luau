@@ -338,6 +338,7 @@ function DataService.view(player: Player): Types.ProfileView?
 		equipped = profile.equipped,
 		mastery = mastery,
 		stats = profile.stats,
+		duels = profile.duels,
 		settings = profile.settings,
 		challenges = ProgressionRules.challengeView(profile),
 		saving = profile.saving,
