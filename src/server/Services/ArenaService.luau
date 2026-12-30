@@ -8,15 +8,17 @@
 
 	Left on the instances for clients: `Fallen` and `Cracked` on models that can fall, `Home` on moving platforms (where `Hit`
 	was built), `Warning` on a vent that is about to erupt, and on Workspace `ArenaEvent` (id of the event, from its warning to
-	its end), `Wind` (velocity while it blows) and `WindDirection` (from the warning on).
+	its end), `Wind` (velocity while it blows), `WindDirection` (from the warning on) and `FlagIslands` (see extend).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage.Shared
 local ArenaConfig = require(Shared.ArenaConfig)
 local ArenaMotion = require(Shared.Util.ArenaMotion)
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
-local Layout = require(Shared.ArenaLayout)
+local Layout = require(Shared.ArenaLayout) :: any
 local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 
@@ -45,7 +47,15 @@ type Piece = {
 	fallen: { [BasePart]: boolean }?, -- the parts that were solid; nil while it is standing
 	changed: boolean, -- clients show it shaking, cracked or gone, so they have to hear when that is over
 }
-type Pad = { name: string, position: Vector3, radius: number, target: Piece?, landing: Vector3, standing: { [number]: boolean } }
+type Pad = {
+	model: Model,
+	name: string,
+	position: Vector3,
+	radius: number,
+	target: Piece?,
+	landing: Vector3,
+	standing: { [number]: boolean },
+}
 type Vent = { model: Model, name: string, position: Vector3, radius: number, eruptAt: number, warned: boolean, hit: { [number]: boolean }? }
 type Mover = { hit: BasePart, motion: ArenaMotion.Mover, turn: CFrame, half: Vector3 }
 type Running = { def: ArenaConfig.EventDef, info: Types.ArenaEventInfo }
@@ -153,8 +163,13 @@ local function stepPieces(time: number, fighters: { Types.Fighter })
 	end
 end
 
+-- Some things are only there in capture the flag, or only in the other modes
+local function present(model: Model): boolean
+	return model:IsDescendantOf(workspace)
+end
+
 local function standing(piece: Piece): boolean
-	return piece.fallen == nil and piece.fallAt == nil
+	return piece.fallen == nil and piece.fallAt == nil and present(piece.model)
 end
 
 -- Damages bridge planks near a blow
@@ -365,7 +380,7 @@ end
 local function stepPads(time: number, fighters: { Types.Fighter })
 	for _, pad in pads do
 		-- never throw anybody at a platform that is not there
-		local ready = pad.target ~= nil and standing(pad.target)
+		local ready = pad.target ~= nil and standing(pad.target) and present(pad.model)
 		for _, fighter in fighters do
 			local offset = fighter.root.Position - pad.position
 			local on = offset.X * offset.X + offset.Z * offset.Z <= pad.radius * pad.radius
@@ -574,6 +589,85 @@ function ArenaService.setRunning(on: boolean)
 	end
 end
 
+-- The islands of capture the flag -------------------------------------------------------------------------------------
+-- They wait in ServerStorage.FlagIslands, laid out like the arena itself, and each thing in them goes into the folder of the
+-- same name in workspace.Arena. What stands in their way waits in `aside` meanwhile. MeshStore may put meshes in place of parts
+-- at any time, also in here, so parts of the scenery are looked up by name and never remembered.
+local islands: Instance? = nil
+local aside: Folder? = nil
+local travellers: { { item: Instance, group: string } } = {}
+
+local function find(root: Instance, ...: string): Instance?
+	local found: Instance? = root
+	for _, name in { ... } do
+		found = found and found:FindFirstChild(name)
+	end
+	return found
+end
+
+local function clearAway(arena: Instance, keep: Instance)
+	local function put(item: Instance?, group: string)
+		if item then
+			item.Parent = (keep :: any)[group]
+		end
+	end
+	local without = Layout.flagIslands.without
+	for _, name in without.perches or {} do
+		put(find(arena, "Static", "Perches", name), "Perches")
+		for i = 1, 4 do
+			put(find(arena, "Collision", name .. i), "Collision")
+		end
+	end
+	for _, name in without.pads or {} do
+		put(find(arena, "Pads", name), "Pads")
+	end
+end
+
+-- The arena with or without the islands of capture the flag. Between matches, while nobody is in it.
+function ArenaService.extend(on: boolean)
+	local from, keep = islands, aside
+	if not from or not keep or ArenaPlaces.extended() == on then
+		return
+	end
+	local arena = (workspace :: any).Arena
+	if on then
+		clearAway(arena, keep)
+	else
+		for _, piece in pieces do
+			if piece.fallen or piece.fallAt or piece.cracked then
+				restore(piece, now())
+			end
+		end
+		for group, home in { Perches = find(arena, "Static", "Perches"), Collision = arena.Collision, Pads = arena.Pads } do
+			for _, item in (keep :: any)[group]:GetChildren() do
+				item.Parent = home
+			end
+		end
+	end
+	for _, traveller in travellers do
+		traveller.item.Parent = (if on then arena else from :: any)[traveller.group]
+	end
+	workspace:SetAttribute(ArenaPlaces.Attribute, on)
+end
+
+local function packIslands(found: Instance)
+	islands = found
+	for _, group in found:GetChildren() do
+		for _, item in group:GetChildren() do
+			table.insert(travellers, { item = item, group = group.Name })
+		end
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "ArenaAside"
+	for _, name in { "Perches", "Collision", "Pads" } do
+		local group = Instance.new("Folder")
+		group.Name = name
+		group.Parent = folder
+	end
+	folder.Parent = ServerStorage
+	aside = folder
+end
+
 local function pieceOf(model: Instance, bridge: string?): Piece
 	local piece: Piece = {
 		model = model :: Model,
@@ -594,7 +688,15 @@ end
 function ArenaService.init()
 	normalGravity = workspace.Gravity
 	local arena = ArenaFallback.ensure() :: any
-	HookPoints.add(arena)
+	HookPoints.add(arena, Layout.hooks)
+	-- the big arena, and what capture the flag adds to it
+	local sources: { { root: any, places: any } } = { { root = arena, places = Layout } }
+	local more = ArenaFallback.islands()
+	if more then
+		HookPoints.add(more, Layout.flagIslands.hooks)
+		table.insert(sources, { root = more, places = Layout.flagIslands })
+		packIslands(more)
+	end
 	local byName: { [string]: Piece } = {}
 	for _, place in Layout.elevated do
 		byName[place.name] = pieceOf(arena.High[place.name])
@@ -603,27 +705,31 @@ function ArenaService.init()
 	for i = 1, 8 do
 		table.insert(core, pieceOf(arena.Core[`Core{i}`]))
 	end
-	for _, bridge in Layout.bridges do
-		for i = 1, bridge.planks do
-			table.insert(planks, pieceOf(arena.Bridges[bridge.name][`Plank{i}`], bridge.name))
-		end
-	end
-	for _, place in Layout.pads do
-		local target = byName[arena.Pads[place.name]:GetAttribute("Target") or place.target] or byName[place.target]
-		local landing = Vector3.zero
-		for _, high in Layout.elevated do
-			if target and high.name == target.name then
-				landing = ArenaMotion.vector(high.position)
+	for _, source in sources do
+		for _, bridge in source.places.bridges do
+			for i = 1, bridge.planks do
+				table.insert(planks, pieceOf(source.root.Bridges[bridge.name][`Plank{i}`], bridge.name))
 			end
 		end
-		table.insert(pads, {
-			name = place.name,
-			position = ArenaMotion.vector(place.position),
-			radius = place.radius,
-			target = target,
-			landing = landing,
-			standing = {},
-		})
+		for _, place in source.places.pads do
+			local model = source.root.Pads[place.name]
+			local target = byName[model:GetAttribute("Target") or place.target] or byName[place.target]
+			local landing = Vector3.zero
+			for _, high in Layout.elevated do
+				if target and high.name == target.name then
+					landing = ArenaMotion.vector(high.position)
+				end
+			end
+			table.insert(pads, {
+				model = model,
+				name = place.name,
+				position = ArenaMotion.vector(place.position),
+				radius = place.radius,
+				target = target,
+				landing = landing,
+				standing = {},
+			})
+		end
 	end
 	for _, place in Layout.vents do
 		table.insert(vents, {

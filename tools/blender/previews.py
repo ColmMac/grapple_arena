@@ -48,14 +48,20 @@ def weapon_pictures(W, folder, size=512, samples=48):
         scene.shoot(os.path.join(folder, name + ".png"), size, size, samples, clear_film=True)
 
 
-def arena_scene(A):
+def arena_scene(A, flags=None):
+    """flags: the islands of capture the flag, on top of the arena"""
     scene.clear()
     scene.HAZE = True
-    for m, look, colour, at in A.shown:
-        scene.put(m, look, colour, at)
+    gone = set()
+    if flags:
+        away = flags.layout["without"]
+        gone = {(round(q["position"][0]), round(-q["position"][2])) for kind, names in away.items() for q in A.layout[kind] if q["name"] in names}
+    for m, look, colour, at in A.shown + (flags.shown if flags else []):
+        if (round(at.translation.x), round(at.translation.y)) not in gone:
+            scene.put(m, look, colour, at)
     # the floating hook points, which the server makes: src/server/HookPoints.luau
     gem = kit.finish(kit.gem(1.7, 3.4, 6, "#ffffff", 0.5, 0.0), "HookGem", ao=0)
-    for q in A.layout["hooks"]:
+    for q in A.layout["hooks"] + (flags.layout["hooks"] if flags else []):
         x, y, z = q["position"]
         scene.put(gem, "Neon", "#ffc454", Matrix.Translation((x, -z, y - 1.7)))
         if not q.get("bare"):
@@ -65,6 +71,7 @@ def arena_scene(A):
 
 
 DUEL_VIEWS = {"duel_overview": ((95, -120, 175), (0, 0, 104), 30), "duel_ground": ((62, -4, 109), (0, 2, 106), 24)}
+FLAG_VIEWS = {"ctf_overview": ((60, -290, 260), (15, 0, 90), 27), "ctf_base": ((112, 34, 122), (166, -4, 104), 20)}
 
 
 def arena_pictures(folder, views=None, samples=32):

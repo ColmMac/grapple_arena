@@ -4,6 +4,7 @@
 		assets/roblox/Weapons.rbxm  ReplicatedStorage.Assets.Weapons: templates
 		assets/roblox/Arena.rbxm      workspace.Arena, laid out as docs/ARCHITECTURE.md says
 		assets/roblox/DuelArena.rbxm  ServerStorage.DuelArena, the same for duels
+		assets/roblox/FlagIslands.rbxm  ServerStorage.FlagIslands, what capture the flag adds to the big arena
 
 	A visual that is a mesh is a plain Part here, with the attribute Mesh = "Group/Name". src/server/Services/MeshStore.luau
 	puts the real mesh in its place when the server starts. Other attributes on such a part:

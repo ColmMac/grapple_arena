@@ -160,7 +160,13 @@ local function run()
 	local order: { string } = {}
 	local covered: { [string]: { BasePart } } = {} -- collision parts, by the mesh that covers them
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	for _, root in { assets and assets:FindFirstChild("Weapons") or false, workspace:FindFirstChild("Arena") or false } do
+	for _, root in
+		{
+			assets and assets:FindFirstChild("Weapons") or false,
+			workspace:FindFirstChild("Arena") or false,
+			ServerStorage:FindFirstChild("FlagIslands") or false,
+		}
+	do
 		for _, part in if root then root:GetDescendants() else {} do
 			if part:IsA("BasePart") then
 				local key, stand = part:GetAttribute("Mesh"), part:GetAttribute("StandIn")

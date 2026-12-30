@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ArenaLayout = require(Shared.ArenaLayout) :: any
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
 local Net = require(Shared.Net)
 local State = require(script.Parent.Parent.State)
@@ -59,16 +60,19 @@ local function addRock(island: any, depth: number)
 		depth = depth,
 	})
 end
-addRock(ArenaLayout.centre, ArenaLayout.centre.depth or ROCK_DEPTH.centre)
-for _, island in ArenaLayout.outer do
-	addRock(island, ROCK_DEPTH.outer)
-end
-for _, island in ArenaLayout.elevated do
-	addRock(island, ROCK_DEPTH.elevated)
-end
-for _, perch in ArenaLayout.perches do
-	addRock(perch, perch.depth)
-end
+ArenaPlaces.watch(function()
+	table.clear(rocks)
+	addRock(ArenaLayout.centre, ArenaLayout.centre.depth or ROCK_DEPTH.centre)
+	for _, island in ArenaPlaces.list("outer") do
+		addRock(island, island.depth or ROCK_DEPTH.outer)
+	end
+	for _, island in ArenaPlaces.list("elevated") do
+		addRock(island, ROCK_DEPTH.elevated)
+	end
+	for _, perch in ArenaPlaces.list("perches") do
+		addRock(perch, perch.depth)
+	end
+end)
 
 local readyAt = 0
 local wantedUntil = -1e9
@@ -487,11 +491,18 @@ function GrappleController.start()
 		local folder = workspace:WaitForChild("Arena"):WaitForChild("Hooks")
 		local function add(model: Instance)
 			local hit = model:WaitForChild("Hit", 10)
-			if hit and hit:IsA("BasePart") then
+			if hit and hit:IsA("BasePart") and model.Parent == folder then
 				table.insert(points, hit)
 			end
 		end
 		folder.ChildAdded:Connect(add)
+		folder.ChildRemoved:Connect(function(model: Instance) -- those of the flag islands come and go
+			for i = #points, 1, -1 do
+				if points[i].Parent == nil or points[i].Parent == model then
+					table.remove(points, i)
+				end
+			end
+		end)
 		for _, model in folder:GetChildren() do
 			task.spawn(add, model)
 		end

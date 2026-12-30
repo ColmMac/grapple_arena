@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ArenaPlaces = require(ReplicatedStorage.Shared.Util.ArenaPlaces)
 local BotFlight = require(script.Parent.Parent.BotFlight)
 local BotPilot = require(script.Parent.Parent.BotPilot)
 local CombatRules = require(ReplicatedStorage.Shared.Util.CombatRules)
@@ -151,7 +152,8 @@ end
 
 -- Where things are --------------------------------------------------------------------------------
 type Zone = { name: string, kind: "Centre" | "Outer" | "High", centre: Vector3, apothem: number }
-type Bridge = { way: Vector3, from: number, to: number, width: number, outer: string }
+-- From the edge of one island to the edge of another. `from` and `to` are measured from `at` along `way`.
+type Bridge = { at: Vector3, way: Vector3, from: number, to: number, width: number, inner: string, outer: string }
 
 local function vector(list: { number }): Vector3
 	return Vector3.new(list[1], list[2], list[3])
@@ -160,32 +162,62 @@ end
 local zones: { Zone } = {}
 local bridges: { Bridge } = {}
 local pads: { { position: Vector3, target: string } } = {}
-do
+local roads: { [string]: { [string]: number } } = {} -- studs from island to island over the bridges
+
+ArenaPlaces.watch(function()
+	table.clear(zones)
+	table.clear(bridges)
+	table.clear(pads)
+	table.clear(roads)
 	table.insert(
 		zones,
 		{ name = Layout.centre.name, kind = "Centre", centre = vector(Layout.centre.position), apothem = Layout.centre.apothem }
 	)
-	for _, platform in Layout.outer do
+	for _, platform in ArenaPlaces.list("outer") do
 		table.insert(zones, { name = platform.name, kind = "Outer", centre = vector(platform.position), apothem = platform.apothem })
 	end
-	for _, platform in Layout.elevated do
+	for _, zone in zones do
+		roads[zone.name] = { [zone.name] = 0 }
+	end
+	for _, platform in ArenaPlaces.list("elevated") do
 		table.insert(zones, { name = platform.name, kind = "High", centre = vector(platform.position), apothem = platform.apothem })
 	end
-	for _, bridge in Layout.bridges do
+	for _, bridge in ArenaPlaces.list("bridges") do
 		local angle = math.rad(bridge.angle)
 		local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		local outer = ""
+		local inner, outer = bridge.inner or Layout.centre.name, bridge.outer or ""
 		for _, platform in Layout.outer do
-			if platform.angle == bridge.angle then
+			if not bridge.outer and platform.angle == bridge.angle then
 				outer = platform.name
 			end
 		end
-		table.insert(bridges, { way = way, from = bridge.from, to = bridge.to, width = bridge.width, outer = outer })
+		table.insert(bridges, {
+			at = ArenaPlaces.origin(bridge),
+			way = way,
+			from = bridge.from,
+			to = bridge.to,
+			width = bridge.width,
+			inner = inner,
+			outer = outer,
+		})
+		if roads[inner] and roads[outer] then
+			local length = bridge.to - bridge.from + 45 -- and the way over an island
+			roads[inner][outer], roads[outer][inner] = length, length
+		end
 	end
-	for _, pad in Layout.pads do
+	for by, first in roads do
+		for _, row in roads do
+			for goal, rest in first do
+				if row[by] and row[by] + rest < (row[goal] or math.huge) then
+					row[goal] = row[by] + rest
+				end
+			end
+		end
+	end
+	for _, pad in ArenaPlaces.list("pads") do
 		table.insert(pads, { position = vector(pad.position), target = pad.target })
 	end
-end
+end)
 
 -- Distance to the nearest side of an octagonal platform (negative outside), and which way that side is
 local function edgeOf(zone: Zone, position: Vector3): (number, Vector3)
@@ -213,7 +245,7 @@ end
 
 -- The small rocks round the arena. The way off them is the hook, or a long jump.
 local function marooned(position: Vector3): boolean
-	for _, perch in Layout.perches do
+	for _, perch in ArenaPlaces.list("perches") do
 		local offset = position - vector(perch.position)
 		if offset.Y > 0 and offset.Y < 6 and flat(offset).Magnitude < perch.apothem * 1.1 then
 			return true
@@ -224,8 +256,9 @@ end
 
 local function bridgeAt(position: Vector3): Bridge?
 	for _, bridge in bridges do
-		local along = flat(position):Dot(bridge.way)
-		local across = (flat(position) - bridge.way * along).Magnitude
+		local offset = flat(position) - bridge.at
+		local along = offset:Dot(bridge.way)
+		local across = (offset - bridge.way * along).Magnitude
 		if along > bridge.from - 2 and along < bridge.to + 2 and across < bridge.width / 2 + 1 then
 			return bridge
 		end
@@ -245,6 +278,20 @@ local function nearestZone(position: Vector3): Zone
 		end
 	end
 	return best
+end
+
+-- A point `inside` studs onto the island at one end of a bridge
+local function mouth(bridge: Bridge, atOuter: boolean, inside: number): Vector3
+	return bridge.at + bridge.way * (if atOuter then bridge.to + inside else bridge.from - inside)
+end
+
+-- Studs over the bridges from an island to the nearest of these
+local function road(from: string, goals: { string }): number
+	local shortest = math.huge
+	for _, goal in goals do
+		shortest = math.min(shortest, roads[from] and roads[from][goal] or math.huge)
+	end
+	return shortest
 end
 
 -- The next point to walk to on the way from one place to another. Bridges are the only roads.
@@ -268,25 +315,43 @@ local function waypoint(from: Vector3, to: Vector3): Vector3
 	if here and not there and not target and nearestZone(to) == here then
 		return to -- on a rock out there: as near as the ground goes, the rest is for the hook
 	end
-	local goalOuter = if there and there.kind == "Outer" then there.name elseif target then target.outer else nil
+	if onBridge and onBridge == target then
+		return to
+	end
+	local goals: { string } = if there and there.kind ~= "High" then { there.name } elseif target then { target.inner, target.outer } else {}
+	if #goals == 0 then
+		if here and here.kind == "Centre" then
+			return to
+		end
+		goals = { zones[1].name } -- from the middle everything can be reached
+	end
 	if onBridge then
-		return onBridge.way * (if onBridge.outer == goalOuter then onBridge.to + 5 else onBridge.from - 5)
+		local inwards = flat(from - mouth(onBridge, false, 5)).Magnitude + road(onBridge.inner, goals)
+		local outwards = flat(from - mouth(onBridge, true, 5)).Magnitude + road(onBridge.outer, goals)
+		return mouth(onBridge, outwards < inwards, 5)
 	end
 	if here then
-		local wanted = if here.kind == "Outer" then here.name else goalOuter
+		local best: Bridge?, shortest = nil, math.huge
 		for _, bridge in bridges do
-			if bridge.outer == wanted then
-				local along = flat(from):Dot(bridge.way)
-				local across = (flat(from) - bridge.way * along).Magnitude
-				local outwards = here.kind ~= "Outer"
-				local mouth = if outwards then bridge.from - 3 else bridge.to + 3
-				if across > 2.5 then
-					return bridge.way * mouth -- line up with the bridge first
+			if bridge.inner == here.name or bridge.outer == here.name then
+				local atOuter = bridge.outer == here.name
+				local length = if bridge == target
+					then 0 -- whoever it is about stands on this one
+					else flat(from - mouth(bridge, atOuter, 3)).Magnitude + road(if atOuter then bridge.inner else bridge.outer, goals)
+				if length < shortest then
+					best, shortest = bridge, length
 				end
-				return bridge.way * (if outwards then bridge.to + 5 else bridge.from - 5)
 			end
 		end
-		return to
+		if not best then
+			return to
+		end
+		local atOuter = best.outer == here.name
+		local offset = flat(from) - best.at
+		if (offset - best.way * offset:Dot(best.way)).Magnitude > 2.5 then
+			return mouth(best, atOuter, 3) -- line up with the bridge first
+		end
+		return mouth(best, not atOuter, 5)
 	end
 	return nearestZone(from).centre
 end

@@ -2,11 +2,14 @@
 --[[
 	A plain arena made of Parts, straight from ArenaLayout.luau, with the structure docs/ARCHITECTURE.md describes.
 	It fills in whatever `workspace.Arena` lacks, down to a single missing pad, so the game can always be played.
-	Everything it makes sits exactly where the real models go.
+	Everything it makes sits exactly where the real models go. The islands of capture the flag are done in the same way, in
+	ServerStorage.FlagIslands, where ArenaService fetches them for such a match.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local ArenaPlaces = require(ReplicatedStorage.Shared.Util.ArenaPlaces)
 local ArenaMotion = require(ReplicatedStorage.Shared.Util.ArenaMotion)
-local Layout = require(ReplicatedStorage.Shared.ArenaLayout)
+local Layout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
 
 local ArenaFallback = {}
 
@@ -33,11 +36,12 @@ local function radial(centre: Vector3, degrees: number, out: number): CFrame
 	return CFrame.new(centre) * CFrame.Angles(0, -math.rad(degrees), 0) * CFrame.new(out, 0, 0)
 end
 
--- Four crossed slabs make an exact octagon
-local function octagon(centre: Vector3, apothem: number, thickness: number, color: Color3, parent: Instance)
+-- Four crossed slabs make an exact octagon. name: of ground, which is numbered as in the real model
+local function octagon(centre: Vector3, apothem: number, thickness: number, color: Color3, parent: Instance, name: string?)
 	for i = 0, 3 do
 		local size = Vector3.new(apothem * 2, thickness, apothem * SIDE)
-		part(if i == 0 then "Hit" else "Slab", size, radial(centre - Vector3.new(0, thickness / 2, 0), i * 45, 0), color, parent)
+		local called = if name then `{name}{i + 1}` elseif i == 0 then "Hit" else "Slab"
+		part(called, size, radial(centre - Vector3.new(0, thickness / 2, 0), i * 45, 0), color, parent)
 	end
 end
 
@@ -66,7 +70,7 @@ local builders: { [string]: (place: any, parent: Instance) -> () } = {
 	end,
 }
 
-local function ground(parent: Instance)
+local function crown(parent: Instance)
 	local centre = Layout.centre
 	local middle = ArenaMotion.vector(centre.position)
 	-- a ring round the core: one slab per side, from the edge of the core outwards
@@ -75,14 +79,16 @@ local function ground(parent: Instance)
 		local frame = radial(middle - Vector3.new(0, centre.thickness / 2, 0), i * 45, centre.core + depth / 2)
 		part("Crown", Vector3.new(depth, centre.thickness, centre.apothem * SIDE), frame, STONE, parent)
 	end
-	for _, place in Layout.outer do
-		octagon(ArenaMotion.vector(place.position), place.apothem, place.thickness, STONE, parent)
+end
+
+local function ground(places: any, parent: Instance)
+	for _, list in { places.outer, places.perches } do
+		for _, place in list do
+			octagon(ArenaMotion.vector(place.position), place.apothem, place.thickness, STONE, parent, place.name)
+		end
 	end
-	for _, place in Layout.perches do
-		octagon(ArenaMotion.vector(place.position), place.apothem, place.thickness, STONE, parent)
-	end
-	for _, place in Layout.arches do
-		local frame = radial(Vector3.new(0, Layout.top, 0), place.angle, place.distance)
+	for _, place in places.arches do
+		local frame = radial(ArenaPlaces.origin(place) + Vector3.new(0, Layout.top, 0), place.angle, place.distance)
 		for _, side in { -1, 1 } do
 			local leg = Vector3.new(place.leg, place.under, place.leg)
 			part("ArchLeg", leg, frame * CFrame.new(0, place.under / 2, side * place.half), LIGHT, parent)
@@ -90,7 +96,7 @@ local function ground(parent: Instance)
 		local lintel = Vector3.new(place.leg, place.lintel, place.half * 2 + place.leg)
 		part("ArchLintel", lintel, frame * CFrame.new(0, place.under + place.lintel / 2, 0), LIGHT, parent)
 	end
-	for _, place in Layout.pillars do
+	for _, place in places.pillars or {} do
 		local at = ArenaMotion.vector(place.position) + Vector3.new(0, place.height / 2, 0)
 		local pillar = part(
 			"Pillar",
@@ -126,11 +132,8 @@ local function finish(model: Model, parent: Instance)
 	model.Parent = parent
 end
 
--- Returns workspace.Arena, complete
-function ArenaFallback.ensure(): Instance
-	local arena: Instance = workspace:FindFirstChild("Arena") or Instance.new("Folder")
-	arena.Name = "Arena"
-	arena.Parent = workspace
+-- Fills in what `arena` lacks of these places (Layout, or its part for capture the flag)
+local function complete(arena: Instance, places: any)
 	local built: { [string]: number } = {}
 	local function folder(name: string): Instance
 		local found = arena:FindFirstChild(name)
@@ -147,13 +150,14 @@ function ArenaFallback.ensure(): Instance
 
 	folder("Static")
 	if not folder("Collision"):FindFirstChildWhichIsA("BasePart", true) then
-		ground(folder("Collision"))
+		if places.centre then
+			crown(folder("Collision"))
+		end
+		ground(places, folder("Collision"))
 		count("Collision")
 	end
-	for group, places in
-		{ High = Layout.elevated, Pads = Layout.pads, Vents = Layout.vents, Movers = Layout.movers } :: { [string]: { any } }
-	do
-		for _, place in places do
+	for group, list in { High = places.elevated, Pads = places.pads, Vents = places.vents, Movers = places.movers } :: { [string]: { any } } do
+		for _, place in list do
 			local model = needsModel(folder(group), place.name)
 			if model then
 				builders[group](place, model)
@@ -162,8 +166,8 @@ function ArenaFallback.ensure(): Instance
 			end
 		end
 	end
-	local centre = Layout.centre
-	for i = 1, 8 do
+	local centre = places.centre
+	for i = 1, if centre then 8 else 0 do
 		local model = needsModel(folder("Core"), `Core{i}`)
 		if model then
 			local frame =
@@ -173,7 +177,7 @@ function ArenaFallback.ensure(): Instance
 			count("Core")
 		end
 	end
-	for _, bridge in Layout.bridges do
+	for _, bridge in places.bridges do
 		local parent = folder("Bridges"):FindFirstChild(bridge.name)
 		if not parent then
 			parent = Instance.new("Folder")
@@ -184,7 +188,7 @@ function ArenaFallback.ensure(): Instance
 		for i = 1, bridge.planks do
 			local model = needsModel(parent :: Instance, `Plank{i}`)
 			if model then
-				local centreLine = Vector3.new(0, bridge.top - bridge.thickness / 2, 0)
+				local centreLine = ArenaPlaces.origin(bridge) + Vector3.new(0, bridge.top - bridge.thickness / 2, 0)
 				local frame = radial(centreLine, bridge.angle, bridge.from + (i - 0.5) * step)
 				part("Hit", Vector3.new(step - 0.12, bridge.thickness, bridge.width), frame, WOOD, model)
 				finish(model, parent :: Instance)
@@ -192,7 +196,7 @@ function ArenaFallback.ensure(): Instance
 			end
 		end
 	end
-	for _, place in Layout.spawns do
+	for _, place in places.spawns do
 		if not folder("Spawns"):FindFirstChild(place.name) then
 			local at = ArenaMotion.vector(place.position)
 			local spot = part(place.name, Vector3.new(4, 0.2, 4), CFrame.lookAt(at, Vector3.new(0, at.Y, 0)), LIGHT, folder("Spawns"))
@@ -208,9 +212,32 @@ function ArenaFallback.ensure(): Instance
 			table.insert(names, `{name} ({number})`)
 		end
 		table.sort(names)
-		warn(`[Arena] no model for these, using plain parts: {table.concat(names, ", ")}`)
+		warn(`[Arena] no model for these in {arena.Name}, using plain parts: {table.concat(names, ", ")}`)
 	end
+end
+
+local function root(name: string, parent: Instance): Instance
+	local found: Instance = parent:FindFirstChild(name) or Instance.new("Folder")
+	found.Name = name
+	found.Parent = parent
+	return found
+end
+
+-- Returns workspace.Arena, complete
+function ArenaFallback.ensure(): Instance
+	local arena = root("Arena", workspace)
+	complete(arena, Layout)
 	return arena
+end
+
+-- Returns ServerStorage.FlagIslands, complete. Nil: this arena has none.
+function ArenaFallback.islands(): Instance?
+	if not Layout.flagIslands then
+		return nil
+	end
+	local islands = root("FlagIslands", ServerStorage)
+	complete(islands, Layout.flagIslands)
+	return islands
 end
 
 return ArenaFallback

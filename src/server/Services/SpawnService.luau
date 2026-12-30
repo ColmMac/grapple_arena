@@ -12,8 +12,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Shared = ReplicatedStorage.Shared
 local ArenaConfig = require(Shared.ArenaConfig)
 local ArenaMotion = require(Shared.Util.ArenaMotion)
+local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
-local Layout = require(Shared.ArenaLayout)
 local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 
@@ -32,7 +32,7 @@ local JITTER = 35 -- studs of luck, so nobody can predict the spot
 local RESERVED = 2 -- seconds a chosen spot counts as taken, while its fighter is still loading
 local SETTLE = 0.15 -- held this long after being placed, so the new position reaches the player before they take control
 
-type Spot = { name: string, frame: CFrame, takenAt: number }
+type Spot = { name: string, frame: CFrame, takenAt: number, onIsland: boolean } -- onIsland: only there in capture the flag
 
 local random = Random.new()
 local spots: { Spot } = {}
@@ -85,7 +85,11 @@ local function choose(id: number, team: number?): CFrame
 		end
 	end
 	local best, bestScore = spots[1], -math.huge
+	local islands = ArenaPlaces.extended()
 	for _, spot in spots do
+		if spot.onIsland and not islands then
+			continue
+		end
 		local nearest = FAR
 		for _, other in others do
 			nearest = math.min(nearest, (other - spot.frame.Position).Magnitude)
@@ -342,10 +346,12 @@ end
 -- the drop from there, and whoever simply ran forwards would run over the edge.
 function SpawnService.ahead(at: Vector3): Vector3
 	local best, bestDistance = Vector3.new(0, at.Y, 0), math.huge
-	for _, bridge in Layout.bridges do
-		if Vector3.new(at.X, 0, at.Z).Magnitude > bridge.to then
-			local way = math.rad(bridge.angle)
-			local start = Vector3.new(math.cos(way) * bridge.to, at.Y, math.sin(way) * bridge.to)
+	local out = Vector3.new(at.X, 0, at.Z).Magnitude
+	for _, bridge in ArenaPlaces.all("bridges") do
+		local way = math.rad(bridge.angle)
+		local mouth = ArenaPlaces.origin(bridge) + Vector3.new(math.cos(way), 0, math.sin(way)) * bridge.to
+		if out > mouth.Magnitude then
+			local start = mouth + Vector3.new(0, at.Y, 0)
 			local distance = (start - at).Magnitude
 			if distance < bestDistance then
 				best, bestDistance = start, distance
@@ -364,7 +370,8 @@ function SpawnService.init()
 	end
 	folder = found :: Instance
 	local parts = (workspace :: any).Arena.Spawns
-	for _, entry in Layout.spawns do
+	local always = #ArenaPlaces.list("spawns")
+	for i, entry in ArenaPlaces.all("spawns") do
 		local at = ArenaMotion.vector(entry.position)
 		local part = parts:FindFirstChild(entry.name)
 		-- the model says where, on the walking surface the layout gives
@@ -373,6 +380,7 @@ function SpawnService.init()
 			name = entry.name,
 			frame = CFrame.lookAt(ground, SpawnService.ahead(ground)),
 			takenAt = -math.huge,
+			onIsland = i > always,
 		})
 	end
 end

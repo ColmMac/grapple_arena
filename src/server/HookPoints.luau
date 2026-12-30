@@ -7,7 +7,6 @@
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ArenaMotion = require(ReplicatedStorage.Shared.Util.ArenaMotion)
-local Layout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
 
 local HookPoints = {}
 
@@ -58,13 +57,13 @@ local function build(name: string, at: Vector3, bare: boolean, parent: Instance)
 	model.Parent = parent
 end
 
--- Puts them into workspace.Arena. Before MeshStore starts, and after FighterService has made its collision group.
-function HookPoints.add(arena: Instance)
+-- Puts them into an arena. Before MeshStore starts, and after FighterService has made its collision group.
+function HookPoints.add(arena: Instance, places: { any })
 	PhysicsService:RegisterCollisionGroup(GROUP)
 	PhysicsService:CollisionGroupSetCollidable(GROUP, "Fighters", false)
 	local folder = Instance.new("Folder")
 	folder.Name = "Hooks"
-	for _, place in Layout.hooks do
+	for _, place in places do
 		build(place.name, ArenaMotion.vector(place.position), place.bare == true, folder)
 	end
 	folder.Parent = arena

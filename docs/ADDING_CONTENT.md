@@ -29,6 +29,8 @@ Skins, titles and trails for it go in `ProgressionConfig.luau`. Mastery is creat
 
 Hook points: every place people stand on needs at least two within 75 studs, and every hook point two others within 70 (`tests/systems` checks both). About 24 studs above a floor gives long passes at the height of a sword; from 32 on people mostly fly over heads. Hook points alone need no `tools/build_assets.sh`.
 
+The islands that only capture the flag has are in the same file under `flagIslands`; see [ARCHITECTURE.md](ARCHITECTURE.md#the-flag-islands).
+
 Without `assets/roblox/Arena.rbxm` the server builds the same layout from plain parts (`src/server/ArenaFallback.luau`), so a new layout can be played before anything is modelled.
 
 A server has one arena for as long as it runs: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. A third arena needs a layout, a line in `tools/blender/build_all.py`, its model in `default.project.json` and a kind of its own there. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2.

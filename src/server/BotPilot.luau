@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Services = script.Parent.Services
 local ArenaLayout = require(ReplicatedStorage.Shared.ArenaLayout) :: any
+local ArenaPlaces = require(ReplicatedStorage.Shared.Util.ArenaPlaces)
 local BotFlight = require(script.Parent.BotFlight)
 local CombatRules = require(ReplicatedStorage.Shared.Util.CombatRules)
 local CombatService = require(Services.CombatService)
@@ -226,7 +227,7 @@ end
 -- The outer island with the most room round it that is not too far to swing to
 local function shelter(fighter: Fighter, position: Vector3): Vector3?
 	local best: Vector3?, most = nil, 25
-	for _, island in ArenaLayout.outer do
+	for _, island in ArenaPlaces.list("outer") do
 		local place = Vector3.new(island.position[1], PLANE, island.position[3])
 		local away = (place - position).Magnitude
 		local room = enemyNear(fighter, place)

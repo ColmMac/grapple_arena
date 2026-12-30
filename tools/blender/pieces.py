@@ -414,6 +414,24 @@ def duel_paving(seed=36, stone=F1, dark=F3):
     return join([arc_stones(rng, 0, 0, 16.7, 19.6, 30, stone), arc_stones(rng, 0, 0, 23.2, 25.8, 40, dark, 0.75, 0.1)])
 
 
+def base_paving(seed=37, stone=F1, dark=F3):
+    """Island of a flag: a path from each of the two bridges, a ring where they meet, one round the flag and one round the pad"""
+    rng = random.Random(seed)
+    inside = lambda x, y: in_octagon(x, y, 28.2)
+    out = [arc_stones(rng, 0, 0, 2.6, 5.0, 9, dark), arc_stones(rng, 13, 0, 5.5, 7.7, 15, stone), arc_stones(rng, 13, 0, 7.9, 9.4, 20, dark, 0.6, 0.1, inside)]
+    out.append(arc_stones(rng, -24, 0, 3.75, 5.2, 11, dark, 0.95, 0.2, inside, 1))
+    for turn in (135, 225):
+        x = 5.8
+        while x < 26.4:
+            e = min(x + rng.uniform(2.2, 3.0), 28.6)
+            cuts = [-4.6 + rng.uniform(-0.4, 0.4), rng.uniform(-1.9, -0.9), rng.uniform(0.9, 1.9), 4.6 + rng.uniform(-0.4, 0.4)]
+            for a, b in zip(cuts, cuts[1:]):
+                q = [(x + 0.08, a + 0.1), (e - 0.08, a + 0.1), (e - 0.08, b - 0.1), (x + 0.08, b - 0.1)]
+                out.append(tile(q, 0.0, 0.35, tone(rng, stone, 0.06), 0.12, 1.14).turned("Z", turn))
+            x = e
+    return join(out)
+
+
 # Landmarks ---------------------------------------------------------------------------------------------------------------
 def courses(rng, w, d, h, rows, colour, jitter=0.12, taper=1.0, bev=0.2, amount=0.07):
     """A pier of big stacked blocks"""
@@ -703,18 +721,18 @@ def plank(seed):
     return join(out)
 
 
-def rail(k):
-    """Rope on both sides for plank k of 8 (1 to 4; the other half is the same turned round)"""
-    L = 38.0
-    x0 = -L / 2 + (k - 1) * L / 8
+def rail(k, n=8):
+    """Rope on both sides for plank k of n (the first half; the other half is the same turned round)"""
+    L = 4.75 * n
+    x0 = -L / 2 + (k - 1) * L / n
     z = lambda x: 1.75 + 2.0 * abs(x / (L / 2)) ** 2.1
     out = []
     for y in (-5.25, 5.25):
-        xs = np.linspace(x0, x0 + L / 8, 4)
-        out.append(tube([(x - x0 - L / 16, y, z(x)) for x in xs], 0.13, 4, "#d9b27c"))
+        xs = np.linspace(x0, x0 + 4.75, 4)
+        out.append(tube([(x - x0 - 2.375, y, z(x)) for x in xs], 0.13, 4, "#d9b27c"))
         if k > 1:
-            out.append(tube([(-L / 16 + 0.1, y, -0.3), (-L / 16 + 0.1, y, z(x0))], 0.075, 4, "#b98f5e"))
-            out.append(box((0.4, 0.34, 0.34), "#b98f5e", 0.08).at(-L / 16 + 0.1, y, z(x0)))
+            out.append(tube([(-2.275, y, -0.3), (-2.275, y, z(x0))], 0.075, 4, "#b98f5e"))
+            out.append(box((0.4, 0.34, 0.34), "#b98f5e", 0.08).at(-2.275, y, z(x0)))
     return join(out)
 
 

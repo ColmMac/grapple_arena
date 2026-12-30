@@ -49,8 +49,8 @@ ModeConfig.Hill = {
 }
 
 ModeConfig.Flag = {
-	Distance = 122, -- from the middle of the arena: the far side of an outer island, clear of its vent
-	Angles = { 45, 225 }, -- of the two islands, by team
+	-- where the flags stand: `flagIslands` in Layouts/Main.json
+	SpawnBeyond = 60, -- studs from the middle towards the own flag: on its island, or on the two in front of it
 	Reach = 7, -- studs at which a flag is taken or brought back
 	Capture = 9, -- and at which one is brought home
 	ReturnAfter = 15, -- seconds on the ground

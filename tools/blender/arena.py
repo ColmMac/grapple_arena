@@ -21,6 +21,9 @@ STYLE = {
     "Outer2": dict(moss=("#7fd09a", "#4fae86", "#2f7f73"), accent="#46dccf", flower=("#c6fff2", "#7fe0ff")),
     "Outer3": dict(moss=("#a9bd55", "#7a9a44", "#52703b"), accent="#e0484f", flower=("#ff6b62", "#ff9a86")),
     "Outer4": dict(moss=("#94ca55", "#63a548", "#437d3f"), accent="#4a78e8", flower=("#8fb2ff", "#e6ecff")),
+    # the islands of the flags, in the colours of the teams (ModeConfig.Teams)
+    "Base1": dict(moss=("#86c777", "#559f66", "#38755a"), accent="#3f86f0", flower=("#8fc4ff", "#e6f2ff"), glow="#2a6cff"),
+    "Base2": dict(moss=("#c2b95a", "#93994a", "#66703c"), accent="#e8443f", flower=("#ff7d6b", "#ffc0a8"), glow="#ff352c"),
 }
 
 
@@ -47,9 +50,11 @@ def shift(x=0, y=0, z=0, turn=0.0, scale=1.0, lean=0.0):
 
 
 class Arena:
-    def __init__(self, name, meshes):
-        """meshes: finished shapes, shared by all arenas"""
-        self.layout = json.load(open(os.path.join(ROOT, f"src/shared/Layouts/{name}.json")))
+    def __init__(self, name, meshes, block=None):
+        """meshes: finished shapes, shared by all arenas. block: only this part of the layout"""
+        self.layout = json.load(open(os.path.join(ROOT, f"src/shared/Layouts/{name}.json"), encoding="utf8"))
+        if block:
+            self.layout = dict(self.layout[block], top=self.layout["top"], elevated=self.layout["elevated"])
         self.meshes, self.parts, self.groups, self.shown = meshes, [], {}, []
 
     def group(self, path, kind="Folder", pivot=None, **attributes):
@@ -115,13 +120,45 @@ def build(name="Main", meshes=None):
     rope_places(A, L)
     movable(A, L)
     sky(A, L)
+    spawns(A, L)
+    return A
+
+
+def build_flags(meshes):
+    """What only capture the flag has: ArenaService puts it into the big arena for such a match"""
+    A = Arena("Main", meshes, "flagIslands")
+    L = A.layout
+    for path in ("Static", "Collision", "Bridges", "Pads", "Spawns"):
+        A.group(path)
+    for o in L["outer"]:
+        flag_base(A, o)
+    posts(A, L)
+    rope_places(A, L, "Flag")
+    bridges(A, L)
+    pads(A, L)
+    spawns(A, L)
+    return A
+
+
+def spawns(A, L):
     for s in L["spawns"]:
         x, y, z = s["position"]
         look = -np.array([x, 0, z]) / math.hypot(x, z)
         back = -look
         right = np.cross((0, 1, 0), back)
         A.solid("Spawns", s["name"], from_axes((x, y, z), right, (0, 1, 0), back), (4, 1, 4), "#ffffff", collide=False, query=False)
-    return A
+
+
+def along(q, d):
+    """Roblox x and z of a point d studs along a bridge or on the line of an arch"""
+    ox, oz = q.get("at", (0, 0))
+    a = math.radians(q["angle"])
+    return ox + math.cos(a) * d, oz + math.sin(a) * d
+
+
+def base_of(q, top):
+    ox, oz = q.get("at", (0, 0))
+    return spot((ox, top, oz), q["angle"])
 
 
 def centre(A, L):
@@ -298,8 +335,95 @@ def outer(A, L):
         A.put(path, "Mound", f"Arena/{look}Mound", here)
         A.octagon_boxes("Collision", name, pos, ap, thick, hexed(rgb(style["moss"][1])), f"{look}Moss")
         landmark(A, name, look, path, here, pos, o["angle"], style)
+    posts(A, L)
+
+
+def base_dressing(seed, style):
+    """Grass, flowers, stones and trees along the edge of a flag's island. Paths, pad and the places to appear stay clear."""
+    rng = random.Random(seed)
+    out, moss = [], style["moss"]
+
+    def free(x, y, margin=0.0):
+        for turn in (135, 225):
+            c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+            if x * c + y * s > 0 and abs(y * c - x * s) < 5.8 + margin:
+                return False
+            if any(math.hypot(x - (20.5 * c - side * 11.3 * s), y - (20.5 * s + side * 11.3 * c)) < 3.4 + margin for side in (-1, 1)):
+                return False  # the arches
+        return math.hypot(x - 13, y) > 10 + margin and math.hypot(x + 24, y) > 5.6 + margin and p.in_octagon(x, y, 28.2 - margin * 0.4) and not (x > 23.5 and abs(y) < 13) and x + abs(y) < 32
+
+    def scatter(n, margin=0.0, rim=0.0):
+        got, tries = [], 0
+        while len(got) < n and tries < 4000:
+            tries += 1
+            x, y = rng.uniform(-29, 29), rng.uniform(-29, 29)
+            if free(x, y, margin) and not p.in_octagon(x, y, rim):
+                got.append((x, y))
+        return got
+    for x, y in scatter(34, rim=19):
+        out.append(p.tuft(rng, rng.uniform(0.7, 1.4), moss[rng.choice((0, 1, 1))], rng.choice((3, 4, 5))).at(x, y, -0.05))
+    for x, y in scatter(8, 0.6, 19):
+        for _ in range(rng.choice((2, 3, 4))):
+            out.append(p.flower(rng, rng.uniform(0.6, 1.0), rng.choice(style["flower"])).at(x + rng.uniform(-0.9, 0.9), y + rng.uniform(-0.9, 0.9), -0.05))
+    for x, y in scatter(10, 0.2, 22):
+        out.append(p.boulder(rng, rng.uniform(0.35, 0.8), points=9).paint(p.slate_paint(p.S1, p.S4, seed)).at(x, y, 0))
+    for side in (-1, 1):
+        for x, y in ((1.5, 26.2), (9.0, 26.6)):  # bushes on the flanks
+            out.append(p.bush(rng, rng.uniform(1.0, 1.4), moss).at(x, side * y, -0.1))
+        for x, y in ((26.4, 14.0), (10.6, 28.0)):  # dark trees beside the towers
+            h = rng.uniform(7.0, 11.0)
+            out.append(p.pine(h, h * 0.30, "#2f6a5c", tiers=3, seed=seed + side + int(x)).at(x, side * y, -0.25))
+    return join(out)
+
+
+def flag_base(A, o):
+    """The island of a flag: a gate behind the flag, a watchtower to either side of it, all in the colour of the team"""
+    name, pos, ap, angle = o["name"], o["position"], o["apothem"], o["angle"]
+    style, path, here = STYLE[name], f"Static/{name}", spot(pos, angle)
+    A.group(path)
+    A.mesh(f"{name}Moss", lambda: p.meadow(ap, 24 + o["team"], style["moss"], n=96), ao=0.45, reach=2.5, grade=p.patches(7, 0.09))
+    A.put(path, "Ground", f"Arena/{name}Moss", here, look=MATTE)
+    A.mesh("BasePaving", p.base_paving, ao=0.3, reach=1.0, floor=-0.1)
+    A.put(path, "Paving", "Arena/BasePaving", here, look=MATTE, shadow=False)
+    A.mesh("BaseRock", lambda: p.cliff(ap, 36, 48, ((0.80, 10, 0.30, 0.34, 0.72), (0.42, 5, 0.38, 0.72, 0.95), (0.0, 1, 0.40, 1.0, 1.0)), -0.7), ao=0.75, reach=7, tint="#6a3a66")
+    A.put(path, "Rock", "Arena/BaseRock", here)
+    A.mesh(f"{name}Dressing", lambda: base_dressing(56, style), ao=0.0, grade=lambda P, N: np.repeat(0.84 + 0.16 * np.clip(P[:, 2:3] / 0.8, 0, 1), 3, 1))
+    A.put(path, "Dressing", f"Arena/{name}Dressing", here, shadow=False)
+    A.octagon_boxes("Collision", name, pos, ap, o["thickness"], hexed(rgb(style["moss"][1])), f"{name}Moss")
+
+    def block(tag, stand, turn, x, y, z, sx, sy, sz):
+        """x: towards the back, y: to the side, both turned by `turn`"""
+        q = math.radians(angle + turn)
+        out, side = np.array([math.cos(q), 0, math.sin(q)]), np.array([-math.sin(q), 0, math.cos(q)])
+        A.solid("Collision", f"{name}{tag}", from_axes(np.array(pos) + out * x + side * y + np.array([0, z, 0]), out, (0, 1, 0), side), (sx, sz, sy), p.ROCK[1] if "Mound" in tag else "#6d6f9e", stand=stand)
+    # the gate
+    s = 1.15
+    A.mesh("BaseMound", lambda: p.mound(random.Random(66), 24.4, 34.5, 12.5, 2.6, 66, count=8), ao=0.6, reach=4, tint="#6a3a66")
+    A.put(path, "Mound", "Arena/BaseMound", here)
+    block("Mound", "BaseMound", 0, 29.4, 0, 0.5, 9, 24, 2.6)
+    at = here @ shift(29.0, 0, 1.4, scale=s)
+    A.put(path, "Gate", "Arena/Gate", at)
+    A.put(path, "GateGlow", "Arena/GateGlow", at, style["glow"], "Neon", False, light=dict(color=style["accent"], range=18, brightness=0.7))
+    for k in (-1, 1):
+        block("Leg" + "AB"[k > 0], "Gate", 0, 29.0, 8 * s * k, 11, 5.3, 5.3, 20)
+    block("Lintel", "Gate", 0, 29.0, 0, 1.4 + 19.1 * s, 5.3, 27 * s, 3.8 * s)
+    # the towers
+    A.mesh("TowerMound", lambda: p.mound(random.Random(67), 23.4, 33.5, 5.6, 2.2, 67, count=3), ao=0.6, reach=4, tint="#6a3a66")
+    for k, turn in enumerate((-45, 45)):
+        tag = "AB"[k]
+        base = spot(pos, angle + turn)
+        A.put(path, f"TowerMound{tag}", "Arena/TowerMound", base)
+        block(f"TowerMound{tag}", "TowerMound", turn, 28.4, 0, 0.4, 9, 12, 2.4)
+        up = base @ shift(28.6, 0, 1.0)
+        A.put(path, f"Tower{tag}", "Arena/Tower", up)
+        A.put(path, f"TowerGlow{tag}", "Arena/TowerGlow", up, LAMP, "Neon", False, light=dict(color=LAMP, range=14, brightness=0.7))
+        A.put(path, f"Flag{tag}", "Arena/Flag", up @ shift(0, 0.2, 28.6, 25), style["accent"])
+        A.put(path, f"Banner{tag}", "Arena/Banner", up @ shift(-5.0, 0, 15.2, 0, 0.7), style["accent"])
+        block(f"Tower{tag}", "Tower", turn, 28.6, 0, 9.4, 9.4, 9.4, 18.4)
+
+
+def posts(A, L):
     for b in L["bridges"]:
-        a = math.radians(b["angle"])
         A.mesh("Post", p.post, ao=0.45, reach=1.2)
         A.mesh("PostGlow", p.post_glow, ao=0)
         path = f"Static/{b['name']}Posts"
@@ -308,7 +432,7 @@ def outer(A, L):
         for d in (b["from"] - 0.9, b["to"] + 0.9):
             for side in (-1, 1):
                 n += 1
-                m = spot((0, b["top"], 0), b["angle"]) @ shift(d, side * (b["width"] / 2 + 0.35), 0, 30)
+                m = base_of(b, b["top"]) @ shift(d, side * (b["width"] / 2 + 0.35), 0, 30)
                 A.put(path, f"Post{n}", "Arena/Post", m)
                 A.put(path, f"Lamp{n}", "Arena/PostGlow", m, LAMP, "Neon", False, light=dict(color=LAMP, range=12, brightness=0.8) if side > 0 else None)
 
@@ -316,19 +440,21 @@ def outer(A, L):
 ISLETS = {"Islet1": (5.2, 11, 70, 2), "Islet2": (3.6, 8, 71, 1), "Islet3": (4.4, 10, 72, 1)}  # radius, depth, seed, trees
 
 
-def rope_places(A, L):
+def rope_places(A, L, prefix=""):
     """What is there for the grapple hook: arches over the mouths of the bridges, and small rocks all round to land on"""
-    A.group("Static/Arches")
-    A.group("Static/Perches")
+    arches, perches = f"Static/{prefix}Arches", f"Static/{prefix}Perches"
+    A.group(arches)
+    A.group(perches)
     for q in L["arches"]:
         half, leg, under, lintel = q["half"], q["leg"], q["under"], q["lintel"]
         A.mesh("Arch", lambda: p.arch(half, leg, under, lintel), ao=0.5, reach=3)
-        A.put("Static/Arches", q["name"], "Arena/Arch", spot((0, L["top"], 0), q["angle"]) @ shift(q["distance"]))
+        A.put(arches, q["name"], "Arena/Arch", base_of(q, L["top"]) @ shift(q["distance"]))
+        ox, oz = q.get("at", (0, 0))
         a = math.radians(q["angle"])
         out, side = (math.cos(a), 0, math.sin(a)), (-math.sin(a), 0, math.cos(a))
 
         def block(tag, across, height, size):
-            c = [out[i] * q["distance"] + side[i] * across for i in range(3)]
+            c = [(ox, 0, oz)[i] + out[i] * q["distance"] + side[i] * across for i in range(3)]
             A.solid("Collision", q["name"] + tag, from_axes((c[0], L["top"] + height, c[2]), out, (0, 1, 0), side), size, "#6d6f9e", stand="Arch")
         block("LegA", -half, under / 2, (leg, under, leg))
         block("LegB", half, under / 2, (leg, under, leg))
@@ -336,7 +462,7 @@ def rope_places(A, L):
     for k, q in enumerate(L["perches"]):
         r, depth, seed, trees = ISLETS[q["mesh"]]
         A.mesh(q["mesh"], lambda: p.islet(r, depth, seed, trees, level=True), ao=0.6, reach=3, tint="#6a3a66")
-        A.put("Static/Perches", q["name"], f"Arena/{q['mesh']}", spot(q["position"], 137 * k) @ Matrix.Scale(q["apothem"] / (0.95 * r), 4))
+        A.put(perches, q["name"], f"Arena/{q['mesh']}", spot(q["position"], 137 * k) @ Matrix.Scale(q["apothem"] / (0.95 * r), 4))
         A.octagon_boxes("Collision", q["name"], q["position"], q["apothem"], q["thickness"], p.MOSS[1], q["mesh"])
 
 
@@ -407,6 +533,13 @@ def movable(A, L):
         A.mesh(f"Rune{k + 1}", lambda: p.core_glow(k), ao=0)
         A.put(path, "Stone", f"Arena/Core{v}", spot((0, top, 0), angle), look=MATTE)
         A.put(path, "Glow", f"Arena/Rune{k + 1}", spot((0, top, 0), angle), CORE_GLOW, "Neon", False)
+    bridges(A, L)
+    platforms(A, L)
+    pads(A, L)
+    machines(A, L)
+
+
+def bridges(A, L):
     for b in L["bridges"]:
         n, step = b["planks"], (b["to"] - b["from"]) / b["planks"]
         A.group(f"Bridges/{b['name']}", "Model")
@@ -416,16 +549,23 @@ def movable(A, L):
             path = f"Bridges/{b['name']}/Plank{i + 1}"
             A.group(path, "Model")
             d = b["from"] + step * (i + 0.5)
-            m = spot((0, b["top"], 0), b["angle"]) @ shift(d)
+            m = base_of(b, b["top"]) @ shift(d)
             v = (i * 2 + rng.randrange(2)) % 3 + 1
-            c = (math.cos(a) * d, b["top"] - b["thickness"] / 2, math.sin(a) * d)
+            x, z = along(b, d)
+            c = (x, b["top"] - b["thickness"] / 2, z)
             A.solid(path, "Hit", from_axes(c, (math.cos(a), 0, math.sin(a)), (0, 1, 0), (-math.sin(a), 0, math.cos(a))), (step, b["thickness"], b["width"]), p.WOOD, primary=True, pivot=cframe(m), stand=f"Plank{v}")
             A.mesh(f"Plank{v}", lambda: p.plank(v), ao=0.5, reach=1.5)
             A.put(path, "Boards", f"Arena/Plank{v}", m @ shift(turn=180 * rng.randrange(2)))
             r = i + 1 if i < n / 2 else n - i
-            r += 4 - n // 2  # a short bridge has only the middle of the rope
-            A.mesh(f"Rail{r}", lambda: p.rail(r), ao=0)
-            A.put(path, "Rail", f"Arena/Rail{r}", m @ shift(turn=0 if i < n / 2 else 180), shadow=False)
+            if n > 8:
+                rail = A.mesh(f"LongRail{r}", lambda: p.rail(r, n), ao=0)
+            else:
+                r += 4 - n // 2  # a short bridge has only the middle of the rope
+                rail = A.mesh(f"Rail{r}", lambda: p.rail(r), ao=0)
+            A.put(path, "Rail", rail, m @ shift(turn=0 if i < n / 2 else 180), shadow=False)
+
+
+def platforms(A, L):
     A.mesh("HighTop", p.high_top, ao=0.5, reach=2)
     A.mesh("HighRock", p.high_rock, ao=0.7, reach=5, tint="#6a3a66")
     A.mesh("HighGlow", p.high_glow, ao=0)
@@ -437,24 +577,33 @@ def movable(A, L):
         A.put(path, "Top", "Arena/HighTop", m, look=MATTE)
         A.put(path, "Rock", "Arena/HighRock", spot(h["position"], h["angle"]))
         A.put(path, "Glow", "Arena/HighGlow", m, PAD_GLOW, "Neon", False)
+
+
+UPRIGHT = lambda pos, r, t: (from_axes((pos[0], pos[1] - t / 2, pos[2]), (0, 1, 0), (-1, 0, 0), (0, 0, 1)), (t, 2 * r, 2 * r))
+
+
+def pads(A, L):
     A.mesh("Pad", p.pad_base, ao=0.3, reach=0.6)
     A.mesh("PadGlow", p.pad_glow, ao=0)
     where = {h["name"]: h["position"] for h in L["elevated"]}
-    upright = lambda pos, r, t: (from_axes((pos[0], pos[1] - t / 2, pos[2]), (0, 1, 0), (-1, 0, 0), (0, 0, 1)), (t, 2 * r, 2 * r))
     for q in L["pads"]:
         path, pos, to = f"Pads/{q['name']}", q["position"], where[q["target"]]
         A.group(path, "Model", Target=q["target"])
         turn = math.degrees(math.atan2(to[2] - pos[2], to[0] - pos[0]))
-        A.solid(path, "Hit", *upright(pos, q["radius"], 1.0), PAD_GLOW, shape="Cylinder", primary=True, touch=True, pivot=cframe(spot(pos)), stand="Pad")
+        A.solid(path, "Hit", *UPRIGHT(pos, q["radius"], 1.0), PAD_GLOW, shape="Cylinder", primary=True, touch=True, pivot=cframe(spot(pos)), stand="Pad")
         A.put(path, "Base", "Arena/Pad", spot(pos, turn), shadow=False)
         A.put(path, "Glow", "Arena/PadGlow", spot(pos, turn), PAD_GLOW, "Neon", False)
+
+
+def machines(A, L):
+    """Vents and moving platforms"""
     A.mesh("VentRock", p.vent_rock, ao=0.0)
     A.mesh("VentGlow", p.vent_glow, ao=0)
     for q in L["vents"]:
         path, pos = f"Vents/{q['name']}", q["position"]
         A.group(path, "Model")
         turn = math.degrees(math.atan2(pos[2], pos[0]))
-        A.solid(path, "Hit", *upright(pos, q["radius"], 1.0), "#5a4458", shape="Cylinder", primary=True, touch=True, pivot=cframe(spot(pos)), stand="VentRock")
+        A.solid(path, "Hit", *UPRIGHT(pos, q["radius"], 1.0), "#5a4458", shape="Cylinder", primary=True, touch=True, pivot=cframe(spot(pos)), stand="VentRock")
         A.put(path, "Crust", "Arena/VentRock", spot(pos, turn), shadow=False)
         A.put(path, "Glow", "Arena/VentGlow", spot(pos, turn), VENT_GLOW, "Neon", False, light=dict(color=VENT_GLOW, range=12, brightness=0.8))
     A.mesh("Mover", p.mover_body, ao=0.5, reach=2)
