@@ -397,12 +397,16 @@ end
 --[[ options:
 	scripts = true    run the game's LocalScript, as a real player would
 	ping = 0.08       seconds there and back
+	jitter = 0.02     up to this much more, different for every message
 	obey = true       a puppet that flies when the server says so (Knockback) and goes where it is put (Correct)
 	device = { TouchEnabled = true, ... }   viewport = Vector2
 ]]
 function Engine.join(name: string, userId: number, options: any?)
 	options = options or {}
-	local client = setmetatable({ name = name, ping = options.ping, device = options.device, obey = options.obey ~= false }, Client) :: any
+	local client = setmetatable(
+		{ name = name, ping = options.ping, jitter = options.jitter, device = options.device, obey = options.obey ~= false },
+		Client
+	) :: any
 	local player = Instances.make("Player", name, SERVER)
 	client.player, player[1].client = player, client
 	player[1].props.UserId, player[1].props.DisplayName, player[1].props.AccountAge = userId, name, 400

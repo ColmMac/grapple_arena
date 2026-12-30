@@ -183,6 +183,43 @@ function H.fighter(client: any): any
 	return H.S.Fighter.ofPlayer(client.player)
 end
 
+-- Fighters without a match, for tests of fighting alone. A player's character is loaded and registered as SpawnService would.
+function H.bare(id: number, x: number, z: number, weapon: string?, yaw: number?): any
+	local model = Engine.call(function()
+		local Players = Engine.service("Players")
+		return Players:CreateHumanoidModelFromDescription(
+			Engine.serverEnv.Instance.new("HumanoidDescription"),
+			Engine.Enum.HumanoidRigType.R15
+		)
+	end)
+	model.Name = `Bare{id}`
+	model:PivotTo(CF.new(x, H.STAND, z) * CF.Angles(0, yaw or 0, 0))
+	model.Parent = Engine.service("Workspace").Fighters
+	-- BotService gives a mind to every fighter that arrives without a player; this one is to stand still
+	local fighter =
+		H.S.Fighter.add(model, { id = id, name = model.Name, player = Engine.clients[1].player, weapon = weapon or "Greatsword" })
+	fighter.player = nil
+	return fighter
+end
+function H.barePlayer(client: any, x: number, z: number, weapon: string): any
+	Engine.call(function()
+		client.player:LoadCharacter()
+	end)
+	local model = client:character()
+	model:PivotTo(CF.new(x, H.STAND, z))
+	model.Parent = Engine.service("Workspace").Fighters
+	return H.S.Fighter.add(model, { id = client.id, name = client.name, player = client.player, weapon = weapon })
+end
+function H.removeAll()
+	for _, f in table.clone(H.S.Fighter.all()) do
+		H.S.Fighter.remove(f.id)
+		f.model:Destroy()
+	end
+	for _, model in Engine.service("Workspace").Fighters:GetChildren() do
+		model:Destroy()
+	end
+end
+
 -- positions -------------------------------------------------------------------------------------------------------
 H.STAND = 103.2 -- height of a root part standing on the arena
 function H.yawTo(from: any, to: any): number

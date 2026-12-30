@@ -185,6 +185,13 @@ end
 local function later(client, realm, f)
 	local before = Core.enter(realm)
 	local delay = (client.ping or 0) / 2
+	if client.jitter then
+		-- an uneven connection; reliable messages still arrive in the order they were sent
+		local key = if realm.isServer then "upAt" else "downAt"
+		local at = math.max(client[key] or 0, Core.clock + delay + Net.random:NextNumber() * client.jitter)
+		client[key] = at
+		delay = at - Core.clock
+	end
 	if delay > 0 then
 		Core.task.delay(delay, f)
 	else
