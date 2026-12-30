@@ -519,7 +519,7 @@ function CombatService.init()
 			combo = 0,
 			comboUntil = 0,
 			freeAt = 0,
-			specialAt = 0,
+			specialAt = workspace:GetServerTimeNow() + WeaponConfig.Weapons[fighter.weapon].special.cooldown * CombatRules.SpecialAtSpawn,
 			dashAt = 0,
 			dashUntil = 0,
 			flashUntil = 0,

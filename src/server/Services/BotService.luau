@@ -39,12 +39,12 @@ type Style = {
 	dodge: number, -- chance to dash out of the way of a swing
 }
 local STYLES: { [string]: Style } = {
-	Greatsword = { stand = 0.75, strings = { 1, 1, 2 }, rest = 0.9, heavy = 0.3, dashIn = 0.03, dashOut = 0.1, dodge = 0.14 },
-	DualDaggers = { stand = 0.6, strings = { 2, 3, 3 }, rest = 0.7, heavy = 0.12, dashIn = 0.3, dashOut = 0.7, dodge = 0.36 },
-	Spear = { stand = 0.85, strings = { 1, 2, 2 }, rest = 0.9, heavy = 0.2, dashIn = 0.02, dashOut = 0.2, dodge = 0.16 },
-	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 0.7, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
+	Greatsword = { stand = 0.75, strings = { 1, 1, 2 }, rest = 1.2, heavy = 0.3, dashIn = 0.03, dashOut = 0.1, dodge = 0.14 },
+	DualDaggers = { stand = 0.6, strings = { 2, 3, 3 }, rest = 1.0, heavy = 0.12, dashIn = 0.3, dashOut = 0.7, dodge = 0.36 },
+	Spear = { stand = 0.85, strings = { 1, 2, 2 }, rest = 1.2, heavy = 0.2, dashIn = 0.02, dashOut = 0.2, dodge = 0.16 },
+	BattleAxe = { stand = 0.7, strings = { 1, 2, 3 }, rest = 0.8, heavy = 0.28, dashIn = 0.12, dashOut = 0.1, dodge = 0.14 },
 }
-local GUARD_UP = 0.6 -- times a bot's `block`: chance per thought to raise the guard while waiting within reach
+local GUARD_UP = 0.8 -- times a bot's `block`: chance per thought to raise the guard while waiting within reach
 local HOP = 0.3 -- seconds before a shock ring that a jump over it has to begin
 local MAX_HUNTERS = 2 -- bots that may be after the same fighter at a time
 local NEWCOMER = 8 -- seconds after spawning in which only one of them may be after a person
@@ -546,6 +546,17 @@ local function clearOf(fighter: Fighter, position: Vector3, zone: Zone?): Vector
 	return way
 end
 
+local function nearest(fighter: Fighter, position: Vector3, within: number): (Fighter?, number)
+	local best: Fighter?, distance = nil, within
+	for _, other in FighterService.all() do
+		local away = (other.root.Position - position).Magnitude
+		if other ~= fighter and away < distance then
+			best, distance = other, away
+		end
+	end
+	return best, distance
+end
+
 -- Picks and starts an attack if there is a good one. Returns true if it did.
 local function tryAttack(brain: Brain, target: Fighter, position: Vector3, distance: number, now: number): boolean
 	local fighter, skill = brain.fighter, brain.skill
@@ -568,7 +579,7 @@ local function tryAttack(brain: Brain, target: Fighter, position: Vector3, dista
 		local id = fighter.weapon
 		local good = if id == "DualDaggers"
 			then distance > 7 and distance < 24 and solid(position + unit(flat(place - position)) * 25)
-			elseif id == "BattleAxe" then distance < 8.5 and (open or target.state == "Blocking")
+			elseif id == "BattleAxe" then distance < 10 and (open or target.state == "Blocking" or countNear(fighter, position, 10) >= 2)
 			elseif id == "Spear" then distance < 9 or countNear(fighter, position, 11) >= 2
 			else distance < 11 or countNear(fighter, position, 15) >= 2
 		if good and CombatService.special(fighter, angle, yaw, pitch) then
@@ -727,20 +738,21 @@ local function think(brain: Brain, now: number)
 	local place = target.root.Position
 	local offset = flat(place - position)
 	local distance = offset.Magnitude
-	-- a raised weapon close by: sometimes the arms go up before anything has happened
-	if fighter.state == "Idle" and not brain.blockAt and distance < 11 then
-		if target.state == "Windup" and rng:NextNumber() < skill.block * 0.4 then
-			brain.guardFrom = target
+	-- a raised weapon close by, whoever holds it: sometimes the arms go up before anything has happened
+	local threat, gap = nearest(fighter, position, 12)
+	if threat and fighter.state == "Idle" and not brain.blockAt then
+		if threat.state == "Windup" and rng:NextNumber() < skill.block * 0.4 then
+			brain.guardFrom = threat
 			brain.blockAt = now + skill.reaction * 0.4
 			brain.blockUntil = now + rng:NextNumber(0.5, 0.9)
 		elseif
 			-- most swings are too quick to answer, so whoever has to wait in reach of one waits behind their guard
 			now < brain.restUntil
 			and fighter.guard > 45
-			and distance < WeaponConfig.Weapons[target.weapon].light.range + 2.5
+			and gap < WeaponConfig.Weapons[threat.weapon].light.range + 2.5
 			and rng:NextNumber() < skill.block * GUARD_UP
 		then
-			brain.guardFrom = target
+			brain.guardFrom = threat
 			brain.blockAt = now
 			brain.blockUntil = math.min(now + rng:NextNumber(0.4, 1), brain.restUntil)
 		end
