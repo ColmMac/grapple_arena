@@ -433,7 +433,7 @@ def sky(A, L):
     a = 238.0
     A.put("Static/Sky", "Citadel", "Arena/Citadel", spot((760 * math.cos(math.radians(a)), 95, 760 * math.sin(math.radians(a))), a) @ Matrix.Scale(1.15, 4), shadow=False)
     for k in range(3):
-        s, grade = p.cloud(90 + k, (4, 3, 4)[k], (9, 9, 9)[k])
+        s, grade = p.cloud(90 + k, (4, 3, 4)[k], (13, 12, 14)[k])
         A.mesh(f"Cloud{k + 1}", s, ao=0.0, grade=grade, soften=p.soft_cloud)
     n = 0
     # (how many, nearest, farthest, lowest, highest, smallest, largest)
@@ -444,7 +444,7 @@ def sky(A, L):
             n += 1
             A.put("Static/Sky", f"Cloud{n}", f"Arena/Cloud{n % 3 + 1}", spot((d * math.cos(math.radians(a)), rng.uniform(y0, y1), d * math.sin(math.radians(a))), rng.uniform(0, 360)) @ Matrix.Diagonal((1, 1, rng.uniform(0.75, 1.05), 1)) @ Matrix.Scale(rng.uniform(s0, s1), 4), look=MATTE, shadow=False)
     # outlines on the horizon
-    for k, (a, d, y, size) in enumerate(((20, 1500, 120, 1.0), (140, 1700, 60, 1.25), (285, 1600, 150, 0.9))):
+    for k, (a, d, y, size) in enumerate(((20, 1500, 70, 1.0), (140, 1700, 40, 1.25), (285, 1600, 95, 0.9))):
         A.mesh(f"Horizon{k + 1}", lambda: p.horizon(110 + k), ao=0)
         A.put("Static/Sky", f"Horizon{k + 1}", f"Arena/Horizon{k + 1}", spot((d * math.cos(math.radians(a)), y, d * math.sin(math.radians(a))), a + 90) @ Matrix.Scale(size, 4), look=MATTE, shadow=False)
 
