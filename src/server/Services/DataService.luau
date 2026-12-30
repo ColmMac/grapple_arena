@@ -31,7 +31,7 @@ local LOCK_LASTS = 180 -- three autosaves
 local FIRST_WAITS = { 1, 2, 4, 6, 8 } -- between the first tries to load; a save still being written elsewhere is free by then
 local LATER_WAIT = 45 -- after that, while the player already plays with a stand-in
 local SAVE_WAITS = { 1, 2, 4 }
-local LEAVE_WAITS = { 1, 2, 4, 8 }
+local LEAVE_WAITS = { 1, 2, 4, 8, 15, 30 } -- the last chance to save. One minute is safe: the lock keeps others out for two or more.
 local CLOSE_LIMIT = 25 -- Roblox gives a closing server 30 seconds
 local PUSH_EVERY = 0.5 -- at most two profile messages a second to each player
 
