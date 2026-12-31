@@ -1,9 +1,9 @@
 --!strict
 --[[
-	What the scene on this screen (SceneController) does by itself: rain round the camera, steam, smoke, lamps that flicker, warning lights, the turning
-	beams, and once in a while a far-off flash. Nothing here matters to the game, and all of it gets less with Reduced effects.
+	What the scene on this screen (SceneController) does by itself: rain round the camera, steam, smoke, mist on the water, lamps that flicker, warning lights, the turning
+	beams, rides that still turn, balloons in the wind, and once in a while a far-off flash. Nothing here matters to the game, and all of it gets less with Reduced effects.
 
-	The model says where: a part with the attribute Life = "Flicker", "Pulse", "Sweep", "Steam" or "Smoke" (tools/blender/city_plan.py).
+	The model says where: a part with the attribute Life = "Flicker", "Pulse", "Sweep", "Steam", "Smoke", "Mist", "Spin" or "Sway" (tools/blender/city_plan.py, park_plan.py).
 	Lamps also cost: of all the lights in the arena only the nearest ones are on.
 ]]
 local Lighting = game:GetService("Lighting")
@@ -20,16 +20,19 @@ local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local RING = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
 
 local LIGHTS, FEW_LIGHTS = 40, 20 -- lit at the same time
-local SEEN = { Steam = 190, Smoke = 900 } -- studs from which on an emitter rests
+local SEEN = { Steam = 190, Smoke = 900, Mist = 240 } -- studs from which on an emitter rests
 local SLOW, QUICK = 0.4, 0.05 -- seconds between looks at what is near, and between steps of the lamps
 local RAIN_OVER = 34 -- studs above the camera where the drops begin
 local SHELTERED = 0.2 -- of the rain is left under a roof
+local MOVES = { Spin = 260, Sway = 130 } -- studs up to which these are seen to move
+local SPIN, LEAN = math.rad(7), math.rad(5) -- a second; and how far the wind pushes
 local BEAM_LENGTH, BEAM_TURN = 260, math.rad(14) -- studs, and per second
 
 local MapController = {}
 
 type Lamp = { part: BasePart, light: PointLight?, colour: Color3, brightness: number, phase: number }
 type Cloud = { part: BasePart, emitter: ParticleEmitter, seen: number, rate: number }
+type Loose = { part: BasePart, home: CFrame, foot: CFrame, spins: boolean, phase: number, near: boolean }
 type Turning = { a: Attachment, b: Attachment, at: Vector3, beam: Beam }
 
 local lights: { [PointLight]: BasePart } = {}
@@ -37,6 +40,7 @@ local lamps: { [BasePart]: Lamp } = {}
 local pulses: { [BasePart]: Lamp } = {}
 local clouds: { [BasePart]: Cloud } = {}
 local beams: { Turning } = {}
+local loose: { [BasePart]: Loose } = {}
 local links: { RBXScriptConnection } = {}
 local map: MapConfig.Map? = nil -- the one on this screen, if it has weather
 local random = Random.new()
@@ -86,6 +90,20 @@ local function cloud(part: BasePart, kind: string)
 		e.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
 			NumberSequenceKeypoint.new(0.15, 0.82),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+	elseif kind == "Mist" then -- wide, slow and thin: it hides the water, not people
+		e.Shape = Enum.ParticleEmitterShape.Box
+		e.Color = ColorSequence.new(part.Color)
+		e.Rate = 1.2
+		e.Lifetime = NumberRange.new(9, 13)
+		e.Speed = NumberRange.new(0.3, 0.9)
+		e.SpreadAngle = Vector2.new(80, 80)
+		e.RotSpeed = NumberRange.new(-4, 4)
+		e.Size = NumberSequence.new(16, 30)
+		e.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.35, 0.9),
 			NumberSequenceKeypoint.new(1, 1),
 		})
 	else
@@ -141,7 +159,11 @@ local function add(thing: Instance)
 		pulses[thing] = lamp(thing)
 	elseif life == "Sweep" then
 		sweep(thing)
-	elseif (life == "Steam" or life == "Smoke") and not clouds[thing] then
+	elseif (life == "Spin" or life == "Sway") and not loose[thing] then
+		local foot = CFrame.new(0, -thing.Size.Y / 2, 0)
+		loose[thing] =
+			{ part = thing, home = thing.CFrame, foot = foot, spins = life == "Spin", phase = random:NextNumber(0, 6), near = false }
+	elseif (life == "Steam" or life == "Smoke" or life == "Mist") and not clouds[thing] then
 		cloud(thing, life)
 	end
 end
@@ -150,7 +172,7 @@ local function remove(thing: Instance)
 	if thing:IsA("PointLight") then
 		lights[thing] = nil
 	elseif thing:IsA("BasePart") then
-		lamps[thing], pulses[thing], clouds[thing] = nil, nil, nil
+		lamps[thing], pulses[thing], clouds[thing], loose[thing] = nil, nil, nil, nil
 	end
 end
 
@@ -178,6 +200,23 @@ local function choose(eye: Vector3, reduced: boolean)
 	end
 	for _, each in beams do
 		each.beam.Enabled = not reduced
+	end
+	for _, each in loose do
+		each.near = not reduced and (each.home.Position - eye).Magnitude < (if each.spins then MOVES.Spin else MOVES.Sway)
+	end
+end
+
+-- Turns what still turns, and lets the wind have the rest. Only looks: none of these can be stood on or hooked.
+local function move(now: number)
+	for part, each in loose do
+		if each.near then
+			if each.spins then
+				part.CFrame = each.home * CFrame.Angles(0, now * SPIN % (math.pi * 2), 0)
+			else
+				local x, z = math.sin(now * 0.8 + each.phase), math.cos(now * 0.57 + each.phase * 2)
+				part.CFrame = each.home * each.foot * CFrame.Angles(x * LEAN, 0, z * LEAN) * each.foot:Inverse()
+			end
+		end
 	end
 end
 
@@ -249,13 +288,16 @@ local function leave()
 			end
 		end
 	end
+	for part, each in loose do
+		part.CFrame = each.home
+	end
 	for _, each in clouds do
 		each.emitter:Destroy()
 	end
 	for _, each in beams do
 		each.beam.Parent:Destroy()
 	end
-	for _, list in { lights, lamps, pulses, clouds, beams } :: { any } do
+	for _, list in { lights, lamps, pulses, clouds, beams, loose } :: { any } do
 		table.clear(list)
 	end
 	if rain and splash then
@@ -306,6 +348,7 @@ function MapController.start()
 			local look = camera.CFrame.LookVector
 			rainPart.CFrame = CFrame.new(eye + Vector3.new(look.X * 22, RAIN_OVER, look.Z * 22))
 		end
+		move(workspace:GetServerTimeNow())
 		slow -= dt
 		if slow <= 0 then
 			slow = SLOW
@@ -318,7 +361,7 @@ function MapController.start()
 		end
 		quick = QUICK
 		local now = os.clock()
-		if not reduced then
+		if not reduced and (map.rain :: number) > 0 then -- no storm without rain
 			flashIn -= QUICK
 			if flashIn <= 0 then
 				flashIn = random:NextNumber(35, 80)
