@@ -1,10 +1,10 @@
 --!nocheck
 --[[
-	lune run tests/health <part>      parts: islands, city
+	lune run tests/health <part>      parts: islands, city, park
 	The health pads of each map: where they are, whom they heal, how they recharge, what a client shows, and bots that need one.
 ]]
 local process = require("@lune/process")
-local PARTS = { "islands", "city" }
+local PARTS = { "islands", "city", "park" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -20,7 +20,7 @@ assert(table.find(PARTS, part), `no such part: {part}. Parts: {table.concat(PART
 local H = require("./harness")
 local Engine, check, group = H.Engine, H.check, H.group
 local V = Engine.Vector3.new
-H.boot({ map = if part == "city" then "City" else "Islands" })
+H.boot({ map = if part == "city" then "City" elseif part == "park" then "Park" else "Islands" })
 local Workspace = Engine.service("Workspace")
 local Layout = Engine.require(H.Shared.ArenaLayout)
 local RULES = H.Arena.HealthPad

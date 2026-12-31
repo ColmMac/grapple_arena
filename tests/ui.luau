@@ -460,7 +460,10 @@ local function playThrough(size, touch)
 	equal(Router.top(), "MapVote", `{where}: the vote`)
 	local maps = find("Maps")
 	equal(#maps:GetChildren(), 3, `{where}: three slots`)
-	check(maps:FindFirstChild("Islands") and maps:FindFirstChild("City") and maps:FindFirstChild("Empty"), `{where}: two maps, one to come`)
+	check(
+		maps:FindFirstChild("Islands") and maps:FindFirstChild("City") and maps:FindFirstChild("Park") and not maps:FindFirstChild("Empty"),
+		`{where}: three maps`
+	)
 	inspect(`{where} vote`, touch)
 	table.clear(E.sent)
 	E.press(maps.City)

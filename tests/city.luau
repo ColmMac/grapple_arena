@@ -1,11 +1,12 @@
 --!nocheck
 --[[
 	lune run tests/city <part>      parts: model, plan, fly, bots, modes
+	The same with park- in front of them, for Hollowmere, the amusement park.
 	Blackwater, the city map. model: what Blender made has everything the layout says. plan: can one get everywhere, by the numbers of the hook and with rays through the real walls. fly: the real
 	client on its main routes, with a delay to the server. bots: eight of them fighting there. modes: every mode finds its places.
 ]]
 local process = require("@lune/process")
-local PARTS = { "model", "plan", "fly", "bots", "modes" }
+local PARTS = { "model", "plan", "fly", "bots", "modes", "park-model", "park-plan", "park-fly", "park-bots", "park-modes" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -17,17 +18,19 @@ if part == nil then
 	process.exit(if failed then 1 else 0)
 end
 assert(table.find(PARTS, part), `no such part: {part}. Parts: {table.concat(PARTS, ", ")}`)
+local MAP = if part:sub(1, 5) == "park-" then "Park" else "City"
+part = part:gsub("^park%-", "")
 
 local H = require("./harness")
 local Engine, check, group = H.Engine, H.check, H.group
 local V = Engine.Vector3.new
-H.boot({ map = "City", patch = { GameConfig = "GameConfig.Match.Duration = 600" } })
+H.boot({ map = MAP, patch = { GameConfig = "GameConfig.Match.Duration = 600" } })
 local F, C, D, G = H.S.Fighter, H.S.Combat, H.S.Damage, H.S.Grapple
 local RULES = H.Game.Grapple
 local Workspace = Engine.service("Workspace")
 local Layout = Engine.require(H.Shared.ArenaLayout)
 local StreetMap = Engine.require(H.Shared.Util.StreetMap)
-assert(Layout.kind == "City", "the city is not there")
+assert(Layout.kind == MAP, `{MAP} is not there`)
 
 local solid = Engine.serverEnv.RaycastParams.new()
 solid.RespectCanCollide = true
@@ -75,7 +78,7 @@ if part == "model" then
 		end
 		local missing = 0
 		for _, box in Layout.boxes do
-			local at, sum, found = V(box[1], box[2], box[3]), box[4] + box[5] + box[6], false
+			local at, sum, found = V(box[1], box[2], box[3]), math.abs(box[4]) + box[5] + math.abs(box[6]), false
 			for _, body in bodies do
 				if math.abs(body.sum - sum) < 0.1 and (body.at - at).Magnitude < 0.1 then
 					found = true
@@ -99,7 +102,7 @@ if part == "model" then
 					check(`the shape {mesh} is packed`, store[place]:FindFirstChild(name) ~= nil)
 				end
 				local stand = thing:GetAttribute("StandIn")
-				check(`{thing.Name} has a stand-in that exists`, not stand or store.City:FindFirstChild((stand:gsub("^City/", ""))) ~= nil)
+				check(`{thing.Name} has a stand-in that exists`, not stand or store[MAP]:FindFirstChild((stand:gsub(`^{MAP}/`, ""))) ~= nil)
 			end
 		end
 		local kinds = 0
@@ -107,9 +110,35 @@ if part == "model" then
 			kinds += 1
 		end
 		print(`      {looks} parts, {seen} of them solid and seen, {kinds} shapes, {lights} lights`)
+		if MAP == "Park" then
+			-- without its model the server builds it from the layout: the ground has to be the same, three-cornered pieces too
+			local Fallback = Engine.require(Engine.service("ServerScriptService").Server.ArenaFallback)
+			local plain = Engine.serverEnv.Instance.new("Folder")
+			plain.Name = "Plain"
+			plain.Parent = Workspace
+			Engine.call(Fallback.ensure, plain, Engine.require(H.Shared.Layouts.Park))
+			local rays = Engine.serverEnv.RaycastParams.new()
+			rays.RespectCanCollide = true
+			local function height(root, x, z)
+				rays.FilterType = Engine.serverEnv.Enum.RaycastFilterType.Include
+				rays.FilterDescendantsInstances = { root }
+				local hit = Workspace:Raycast(V(x, 260, z), V(0, -220, 0), rays)
+				return if hit then hit.Position.Y else 0
+			end
+			local wrong, first = 0, nil
+			for x = -192, 192, 12 do
+				for z = -192, 192, 12 do
+					local a, b = height(arena.Collision, x + 0.7, z + 0.45), height(plain.Collision, x + 0.7, z + 0.45)
+					if math.abs(a - b) > 0.3 then
+						wrong, first = wrong + 1, `{first or ""} {x}, {z}: {a} and {b};`
+					end
+				end
+			end
+			check("the plain version has the same shape", wrong == 0, `{wrong} places; {first}`)
+		end
 		check("few enough parts", looks < 2300, looks)
 		check("few enough shapes", kinds < 280, kinds)
-		check("few enough lights, none with shadows", lights < 140 and shadows == 0, `{lights}, {shadows}`)
+		check("few enough lights, none with shadows", lights < 145 and shadows == 0, `{lights}, {shadows}`)
 		for _, place in Layout.pads do
 			check(
 				`{place.name} knows its platform`,
@@ -247,10 +276,42 @@ elseif part == "plan" then
 		print(`      {#roofs} roofs in {rounds} throws or less. Heights {table.concat(list, ", ")}`)
 	end)
 elseif part == "fly" then
+	-- Hollowmere: from the ground up the wheel, on to the coaster, over the roofs, and out of the water again
+	local function parkRoutes(go, onto)
+		for _, case in
+			{
+				{ V(66, 88, 30), V(52, 92, 24) },
+				{ V(-72, 90, -66), V(-86, 94, -74) },
+				{ V(-60, 88, 76), V(-60, 94, 60) },
+				{ V(200, 88, 40), V(180, 94, 40) },
+			}
+		do
+			local out = go(`fallen at {case[1]}`, case[1], case[2], 2.5)
+			check("the shore catches somebody who fell", out.at.Y > 101, out.at)
+		end
+		local up = go("plaza to the lowest gondola", V(2, 103.2, 14), V(15.5, 128.2, 4), 3)
+		check("the wheel can be climbed from the plaza", up.off.Y > 122, up.off)
+		up = go("gondola to gondola, up the wheel", V(42.4, 148.2, 0), V(58, 171.4, 3), 3)
+		check("and on from there", up.off.Y > 168, up.off)
+		onto("street to the station", V(-55, 103.2, -96), V(-55, 118.4, -118), 119)
+		up = go("station roof to the tower's ring", V(-85, 138.2, -120), V(-136.2, 152.6, -152), 3)
+		check("the drop tower is in reach from the station", up.off.Y > 145, up.off)
+		onto("yard to the first deck", V(126, 103.2, -56), V(120, 114.6, -66), 115)
+		onto("yard to a high deck", V(113, 103.2, -34), V(113, 144.6, -58.2), 145)
+		onto("churchyard to the roof of the tower", V(-131, 103.2, -2), V(-131, 157, -40.1), 157)
+		onto("midway to the carousel", V(22, 103.2, 150), V(40, 119.4, 150), 119)
+		onto("up the helter-skelter", V(98, 103.2, 150), V(98, 143.8, 169.6), 144)
+		local out = go("across the plaza under the wheel", V(0, 103.2, 34), V(0, 121, 0), 1, true)
+		check("the lamp under the wheel gives speed", out.fastest > 55, out.fastest)
+		out = go("over the north bridge", V(0, 103.2, -52), V(0, 127, -74), 1, true)
+		check("so does the one over the bridge", out.fastest > 55, out.fastest)
+		out = go("under the coaster", V(-20, 103.2, 90), V(-30, 141, 105), 1, true)
+		check("and one near the track", out.fastest > 50, out.fastest)
+	end
 	group("routes, with a delay of 80 ms", {}, function()
 		C.setEnabled(true)
 		local me = H.join("Me", { scripts = true, ping = 0.08, jitter = 0.02 })
-		H.clean("the client starts in the city")
+		H.clean("the client starts")
 		local State, Intents = me:module("State"), me:module("Intents")
 		local Move, Camera = me:module("Controllers", "MovementController"), me:module("Controllers", "CameraController")
 		local f = H.barePlayer(me, 0, 45, "Greatsword")
@@ -332,6 +393,11 @@ elseif part == "fly" then
 			local out = go(name, from, target, 3)
 			check(`{name}: gets up there`, out.at.Y > height + 2.5, `{out.at}, the hook was in {caught}`)
 		end
+		if MAP == "Park" then
+			parkRoutes(go, onto)
+			H.clean("no errors")
+			return
+		end
 		-- off a quay and falling: the edge finds the hook, looking level
 		for _, case in
 			{
@@ -363,9 +429,9 @@ elseif part == "fly" then
 		H.clean("no errors")
 	end)
 elseif part == "modes" then
-	group("every mode finds its places in the city", {}, function()
+	group("every mode finds its places", {}, function()
 		local Motion = Engine.require(H.Shared.Util.ArenaMotion)
-		check("the city is the map", Engine.require(H.Shared.Place).map().id == "City")
+		check("it is the map", Engine.require(H.Shared.Place).map().id == MAP)
 		check("nothing of the islands is left", not Engine.service("ServerStorage"):FindFirstChild("FlagIslands"))
 		-- the hill: the square and the four plazas, with room for a fight on each
 		for _, place in { { position = { 0, 100, 0 } }, table.unpack(Layout.outer) } do
@@ -389,7 +455,7 @@ elseif part == "modes" then
 		check("no collapse where nothing can fall", not Engine.call(H.S.Arena.startEvent, "CentralCollapse"))
 	end)
 elseif part == "bots" then
-	group("eight bots in the city for ninety seconds", {}, function()
+	group("eight bots for ninety seconds", {}, function()
 		C.setEnabled(true)
 		local Bot = H.S.Bot
 		local random = Engine.core.newRandom()

@@ -4,7 +4,22 @@
 	Teams, team deathmatch, the hill and the flags, in the imitated engine. The bots-* parts watch bots play the objective.
 ]]
 local process = require("@lune/process")
-local PARTS = { "rules", "tdm", "koth", "ctf", "screen", "bots-koth", "bots-ctf", "city-koth", "city-ctf", "duel", "duel-end", "bots-duel" }
+local PARTS = {
+	"rules",
+	"tdm",
+	"koth",
+	"ctf",
+	"screen",
+	"bots-koth",
+	"bots-ctf",
+	"city-koth",
+	"city-ctf",
+	"park-koth",
+	"park-ctf",
+	"duel",
+	"duel-end",
+	"bots-duel",
+}
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -350,10 +365,10 @@ elseif part == "bots-duel" then
 		check("by fighting", fallen >= 4 and alone <= fallen * 0.5, `{alone} of {fallen}`)
 	end)
 else
-	local city = part:sub(1, 4) == "city"
+	local city = part:sub(1, 4) == "city" or part:sub(1, 4) == "park"
 	local mode = if part:find("koth") then "KOTH" else "CTF"
 	H.boot({
-		map = if city then "City" else nil,
+		map = if part:sub(1, 4) == "park" then "Park" elseif city then "City" else nil,
 		fast = false,
 		mode = mode,
 		patch = {

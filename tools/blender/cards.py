@@ -76,11 +76,15 @@ def pack(p):
 
 
 def render(names):
-    import arena, city, city_plan, previews, scene
+    import arena, city, city_plan, park_pieces, park_plan, previews, scene
     for name in names:
         if name == "City":
             plan, layout = city_plan.lay_out()
             previews.city_scene(city.build(plan, layout, {}), clear=True)
+        elif name == "Park":
+            plan, layout = park_plan.lay_out()
+            park_pieces.LEGS[:] = plan.legs
+            previews.city_scene(city.build(plan, layout, {}, "Park"), clear=True)
         else:
             previews.arena_scene(arena.build("Main"))
         at, look, lens = previews.CARD_VIEWS[name]
@@ -94,7 +98,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     if "--render" in args:
         after = args[args.index("--render") + 1:]
-        render(after[0].split(",") if after else ["Islands", "City"])
+        render(after[0].split(",") if after else ["Islands", "City", "Park"])
     seen = {}
     for file in sorted(os.listdir(PICTURES)):
         name, kind = os.path.splitext(file)

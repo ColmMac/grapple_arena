@@ -778,8 +778,11 @@ def boxes(p):
     return [[tidy(v) for v in (*s["at"], *s["size"], s["yaw"])] + [SHAPES[s["shape"]]] for s in p.solids if not s.get("ghost") and s["grid"]]
 
 
-def write(layout):
-    lines = ['"about": "Made by tools/blender/city_plan.py: change that and run it, not this file. Same form as Main.json, for a city: streets at `top`, water below. `ledges`: edges of the quays. `roofs`: flat places above the street (x0, z0, x1, z1, y). `streets`: where bots can walk. `boxes`: everything solid."']
+ABOUT = "Made by tools/blender/city_plan.py: change that and run it, not this file. Same form as Main.json, for a city: streets at `top`, water below. `ledges`: edges of the quays. `roofs`: flat places above the street (x0, z0, x1, z1, y). `streets`: where bots can walk. `boxes`: everything solid."
+
+
+def write(layout, name="City", about=ABOUT):
+    lines = [f'"about": {json.dumps(about)}']
     for key, value in layout.items():
         if isinstance(value, list) and value:
             body = ",\n".join("  " + json.dumps(v) for v in value)
@@ -789,7 +792,7 @@ def write(layout):
             lines.append(f'"streets": {{"cell": {value["cell"]}, "x": {value["x"]}, "z": {value["z"]}, "rows": [\n{rows}\n ]}}')
         else:
             lines.append(f'"{key}": {json.dumps(value)}')
-    path = os.path.join(ROOT, "src/shared/Layouts/City.json")
+    path = os.path.join(ROOT, f"src/shared/Layouts/{name}.json")
     with open(path, "w", encoding="utf8", newline="\n") as f:
         f.write("{\n " + ",\n ".join(lines) + "\n}\n")
     return path

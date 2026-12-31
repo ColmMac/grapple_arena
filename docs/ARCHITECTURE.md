@@ -182,6 +182,7 @@ Made for the grapple hook, all in the layout (heights above the floor of the mid
 |---|---|
 | Islands | On two opposite outer islands, beside the landing of the moving platform, and on the two high rocks north and south, which need the hook |
 | Blackwater | Under the gantry crane, at the foot of a tower crane, in an alley of the Old Town, between the containers at the docks, and on the first gallery of the clock tower |
+| Hollowmere | In the Big Top, in the middle of the dodgems, in the hall of the haunted house, on the island of the flying chairs, and on the top deck of the drop tower |
 
 Bots under `BotsBelow` health go to one on their own level when nobody is close. Tests: `tests/health.luau`.
 
@@ -193,9 +194,9 @@ Capture the flag is played on a bigger map: `flagIslands` in `Main.json` adds an
 
 `arches` and `perches` are parts of `Static` (looks) and `Collision` (ground). Bots reach and leave a perch by hook, and jump off it if that does not work.
 
-### Maps, and the city
+### Maps: the city and the park
 
-The main game has two maps, listed in `src/shared/MapConfig.luau`. Before each match the people who signed up vote for one (phase `MapVote`, message `VoteMap`, `MatchInfo.vote`, screen `UI/MapVote`). The most votes win, a tie or no vote at all is left to chance, bots do not vote. `MapConfig.Slots` cards are shown; those without a map say "coming soon". Duels have their own arena, and the tutorial is always on the islands.
+The main game has three maps, listed in `src/shared/MapConfig.luau`. Before each match the people who signed up vote for one (phase `MapVote`, message `VoteMap`, `MatchInfo.vote`, screen `UI/MapVote`). The most votes win, a tie or no vote at all is left to chance, bots do not vote. `MapConfig.Slots` cards are shown; those without a map say "coming soon". Duels have their own arena, and the tutorial is always on the islands.
 
 The pictures on the cards are taken of the maps themselves: `assets/cards/<id>.jpg`, packed by `tools/cards.sh` into `assets/roblox/Cards.rbxm`. `CardStore` unpacks them when the server starts (`Util/Photo`) and leaves finished images in `ReplicatedStorage.Cards`, so nothing has to be uploaded. This needs the same "Allow Mesh / Image APIs" switch as the meshes.
 
@@ -204,17 +205,17 @@ The pictures on the cards are taken of the maps themselves: `assets/cards/<id>.j
 - A place file with the name of a map in `Map` instead of `Vote` stays on that map and has an intermission instead of the vote (`tools/map_place`).
 - Behind the menus there is always the city (`MapConfig.Menu`). `SceneController` decides what a screen looks at: the arena during a match, otherwise the city, and if that is not in place, a copy 20,000 studs away that exists on this client only. Light and sky are set there, on the client, because menu and match may be on different maps.
 
-`Layouts/City.json` has the same form as `Main.json`, without what a city has no use for, and with these besides:
+`Layouts/City.json` and `Layouts/Park.json` have the same form as `Main.json`, without what a city has no use for, and with these besides:
 
 | Field | What it is | Who needs it |
 |---|---|---|
-| `boxes` | everything solid | `ArenaFallback`, to play without the model |
+| `boxes` | everything solid. In the park some lean (a ninth number) or are three-cornered (shape 4) | `ArenaFallback`, to play without the model |
 | `ledges` | edges of the quays | `Util/Ledges`: the hook of somebody who falls finds them |
 | `roofs` | flat places above the street | bots, to pull themselves up |
 | `streets` | a map of the ground in squares | `Util/StreetMap`: how bots walk round houses |
 | `flags` | where the flags stand | `ModeService` |
 
-Walls and floors are plain parts with Roblox's materials, seen and solid at once. The meshes on them have no body. `MapController` makes rain, steam, flicker and beacons on each client, and keeps only the nearest 40 lights on. The model marks the places with the attribute `Life`. Districts and routes: [CITY_ROUTES.md](CITY_ROUTES.md).
+Walls and floors are plain parts with Roblox's materials, seen and solid at once. The meshes on them have no body. `MapController` makes rain, steam, mist, flicker, beacons and what turns or sways on each client, for every map with a `rain` (0 is a dry night), and keeps only the nearest 40 lights on. The model marks the places with the attribute `Life`. Districts and routes: [CITY_ROUTES.md](CITY_ROUTES.md), [PARK_ROUTES.md](PARK_ROUTES.md).
 
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
 

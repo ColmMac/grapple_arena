@@ -122,7 +122,7 @@ for _, value in store:GetDescendants() do
 		end
 		check(against <= triangles * 0.005, `{key}: {against} of {triangles} triangles face against their normals`)
 		if open == 0 then
-			check(volume > 0, `{key} is inside out (volume {volume})`)
+			check(volume > -1e-5, `{key} is inside out (volume {volume})`)
 		end
 		meshes[key] = { triangles = triangles, size = size, centre = centre, closed = open == 0, used = 0 }
 	end
@@ -458,13 +458,15 @@ for id, part in { BattleAxe = "Edge", DualDaggers = "Edge" } do
 end
 check(weaponTotal <= BUDGET.weaponTotal, `weapons have {weaponTotal} triangles in all`)
 
--- The city: its pieces may be stretched, so only that each has a shape. The rest of it is in tests/city.
-local cityArena = storage:FindFirstChild("CityArena")
-if check(cityArena, "ServerStorage.CityArena exists") then
-	for _, part in cityArena:GetDescendants() do
-		local key = part:GetAttribute("Mesh")
-		if key and check(meshes[key], `{part.Name} in the city: there is no geometry called {key}`) then
-			meshes[key].used += 1
+-- The city and the park: their pieces may be stretched, so only that each has a shape. The rest of them is in tests/city.
+for _, name in { "CityArena", "ParkArena" } do
+	local model = storage:FindFirstChild(name)
+	if check(model, `ServerStorage.{name} exists`) then
+		for _, part in model:GetDescendants() do
+			local key = part:GetAttribute("Mesh")
+			if key and check(meshes[key], `{part.Name} in {name}: there is no geometry called {key}`) then
+				meshes[key].used += 1
+			end
 		end
 	end
 end

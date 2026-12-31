@@ -82,23 +82,34 @@ local function crown(parent: Instance)
 	end
 end
 
--- A city: every solid thing is in the list as x, y, z, size x, y, z, yaw and shape
+-- Three-cornered ground is a wedge on its side. The size along x and z has a sign: where the sides go from the right angle.
+local function corner(box: { number }): (Vector3, CFrame)
+	local along, away = Vector3.new(math.sign(box[4]), 0, 0), Vector3.new(0, 0, -math.sign(box[6]))
+	return Vector3.new(box[5], math.abs(box[4]), math.abs(box[6])),
+		CFrame.fromMatrix(Vector3.new(box[1], box[2], box[3]), along:Cross(away), along, away)
+end
+
+-- A city or a park: every solid thing is in the list as x, y, z, size x, y, z, yaw, shape, and how much it leans if it does
 local GREY = { Color3.fromRGB(72, 78, 86), Color3.fromRGB(88, 92, 98), Color3.fromRGB(62, 70, 80) }
 local function boxes(list: { { number } }, parent: Instance)
 	for i, box in list do
 		local size, shape = Vector3.new(box[4], box[5], box[6]), box[8]
-		local frame = CFrame.new(box[1], box[2], box[3]) * CFrame.Angles(0, math.rad(box[7]), 0)
+		local frame = CFrame.new(box[1], box[2], box[3])
+			* CFrame.Angles(0, math.rad(box[7]), 0)
+			* CFrame.Angles(0, 0, math.rad(box[9] or 0))
 		if shape == 2 then
 			frame *= CFrame.Angles(0, 0, math.rad(90))
+		elseif shape == 4 then
+			size, frame = corner(box)
 		end
 		local made: BasePart = part("Box", size, frame, GREY[i % #GREY + 1], parent)
-		if shape == 1 then
+		if shape == 1 or shape == 4 then
 			local wedge = Instance.new("WedgePart")
 			wedge.Name, wedge.Anchored, wedge.Size, wedge.CFrame, wedge.Color = "Box", true, size, frame, made.Color
 			wedge.Material = made.Material
 			made:Destroy()
 			wedge.Parent = parent
-		elseif shape >= 2 then
+		elseif shape >= 2 then -- a cylinder
 			(made :: Part).Shape = Enum.PartType.Cylinder
 		end
 	end

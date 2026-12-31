@@ -23,7 +23,7 @@ E.start({
 	end,
 })
 local cards = E.make("Folder", "Cards")
-for _, id in { "Islands", "City" } do
+for _, id in { "Islands", "City", "Park" } do
 	local photo = E.make("ImageLabel", id)
 	photo:SetAttribute("File", `../../assets/cards/{id}.jpg`)
 	photo:SetAttribute("Round", 7)
