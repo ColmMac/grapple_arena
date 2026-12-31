@@ -6,6 +6,7 @@
 		assets/roblox/DuelArena.rbxm  ServerStorage.DuelArena, the same for duels
 		assets/roblox/FlagIslands.rbxm  ServerStorage.FlagIslands, what capture the flag adds to the big arena
 		assets/roblox/CityArena.rbxm    ServerStorage.CityArena, the map Blackwater
+		assets/roblox/ParkArena.rbxm    ServerStorage.ParkArena, the map Hollowmere
 
 	A visual that is a mesh is a plain Part here, with the attribute Mesh = "Group/Name". src/server/Services/MeshStore.luau
 	puts the real mesh in its place when the server starts. Other attributes on such a part:
@@ -25,6 +26,7 @@ local SOURCE, TARGET = "build/assets", "assets/roblox"
 local weapons = serde.decode("json", fs.readFile(`{SOURCE}/weapons.json`))
 local arena = serde.decode("json", fs.readFile(`{SOURCE}/arena.json`))
 local city = serde.decode("json", fs.readFile(`{SOURCE}/city.json`))
+local park = serde.decode("json", fs.readFile(`{SOURCE}/park.json`))
 
 local function hex(h: string)
 	return Color3.fromRGB(tonumber(h:sub(2, 3), 16), tonumber(h:sub(4, 5), 16), tonumber(h:sub(6, 7), 16))
@@ -43,8 +45,8 @@ end
 local store = Instance.new("Folder")
 store.Name = "Meshes"
 local groups, bytes, count = {}, 0, 0
-for i, source in { "weapons", "arena", "city" } do
-	local data = ({ weapons, arena, city })[i]
+for i, source in { "weapons", "arena", "city", "park" } do
+	local data = ({ weapons, arena, city, park })[i]
 	local blob = fs.readFile(`{SOURCE}/{source}.bin`)
 	for _, key in sorted(data.meshes) do
 		local info = data.meshes[key]
@@ -134,7 +136,7 @@ fs.writeFile(`{TARGET}/Weapons.rbxm`, roblox.serializeModel({ rack }))
 
 -- Arena -----------------------------------------------------------------------------------------------
 local arenas = {}
-for _, source in { arena, city } do
+for _, source in { arena, city, park } do
 	for name, spec in source.arenas do
 		arenas[name] = { parts = spec.parts, groups = spec.groups, meshes = source.meshes }
 	end

@@ -25,13 +25,13 @@ export type Map = {
 	about: string, -- a line for its card
 	model: string?, -- in ServerStorage; nil: it is workspace.Arena already
 	look: Look?, -- nil: as the project file sets it
-	rain: number?, -- drops a second round the camera
+	rain: number?, -- drops a second round the camera; 0: a dry night. nil: MapController leaves the map alone
 	without: { [string]: boolean }?, -- arena events that make no sense there
 }
 
 local rgb = Color3.fromRGB
 
-MapConfig.Order = { "Islands", "City" } -- the vote, from left to right
+MapConfig.Order = { "Islands", "City", "Park" } -- the vote, from left to right
 MapConfig.Slots = 3 -- cards in the vote; those without a map say that one is coming
 MapConfig.Menu = "City" -- what lies behind the menus, whichever map is being played
 
@@ -72,6 +72,44 @@ MapConfig.Maps = {
 			Grade = { Saturation = -0.16, Contrast = 0.14, Brightness = 0.02, TintColor = rgb(232, 241, 255) },
 			SunRays = { Intensity = 0.02, Spread = 0.5 },
 			Clouds = { Cover = 0.78, Density = 0.62, Color = rgb(96, 106, 122) },
+		},
+	},
+	Park = {
+		id = "Park",
+		name = "Hollowmere",
+		about = "A dead fairground: swing off the big wheel.",
+		model = "ParkArena",
+		rain = 0,
+		without = { CentralCollapse = true }, -- the plaza under the wheel is solid ground
+		look = {
+			-- Three in the morning: teal and foggy, a big moon, warm bulbs. As in the city the ambient light keeps people visible.
+			Lighting = {
+				ClockTime = 2.6,
+				GeographicLatitude = 34,
+				Brightness = 1.9,
+				ExposureCompensation = 0.4,
+				Ambient = rgb(84, 110, 112),
+				OutdoorAmbient = rgb(96, 128, 130),
+				ColorShift_Top = rgb(10, 30, 32),
+				ColorShift_Bottom = rgb(0, 0, 0),
+				EnvironmentDiffuseScale = 0.45,
+				EnvironmentSpecularScale = 0.7,
+				ShadowSoftness = 0.4,
+			},
+			-- thicker towards the horizon than at arm's length: a fighter 75 studs away, as far as the hook goes, stays clear
+			Atmosphere = {
+				Density = 0.36,
+				Offset = 0.1,
+				Color = rgb(84, 122, 122),
+				Decay = rgb(36, 62, 66),
+				Glare = 0.15,
+				Haze = 2.3,
+			},
+			Sky = { MoonAngularSize = 26, SunAngularSize = 0, StarCount = 900, CelestialBodiesShown = true },
+			Bloom = { Intensity = 0.55, Size = 28, Threshold = 1.3 },
+			Grade = { Saturation = -0.08, Contrast = 0.14, Brightness = 0.02, TintColor = rgb(228, 246, 242) },
+			SunRays = { Intensity = 0.02, Spread = 0.5 },
+			Clouds = { Cover = 0.52, Density = 0.5, Color = rgb(78, 104, 106) },
 		},
 	},
 } :: { [string]: Map }

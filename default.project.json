@@ -41,6 +41,11 @@
           "optional": "assets/roblox/CityArena.rbxm"
         }
       },
+      "ParkArena": {
+        "$path": {
+          "optional": "assets/roblox/ParkArena.rbxm"
+        }
+      },
       "FlagIslands": {
         "$path": {
           "optional": "assets/roblox/FlagIslands.rbxm"

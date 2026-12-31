@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Where everything is in the arena people fight in now: Layouts/Main.json, Duel.json or City.json. A server that lets people
+	Where everything is in the arena people fight in now: Layouts/Main.json, Duel.json, City.json or Park.json. A server that lets people
 	vote changes its map between matches, and then these fields change with it. So read them when they are needed; what is
 	worked out from them belongs in ArenaPlaces.watch.
 ]]
@@ -10,6 +10,7 @@ local Place = require(script.Parent.Place)
 local LAYOUTS: { [string]: ModuleScript } = {
 	Islands = script.Parent.Layouts.Main,
 	City = script.Parent.Layouts.City,
+	Park = script.Parent.Layouts.Park,
 	Duel = script.Parent.Layouts.Duel,
 }
 
