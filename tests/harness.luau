@@ -45,9 +45,11 @@ function H.boot(options: any?)
 		Engine.service("Workspace"):SetAttribute("TeamSize", o.duel)
 	end
 	Engine.service("Workspace"):SetAttribute("Map", o.map or "Islands")
-	local city = Engine.service("ServerStorage"):FindFirstChild("CityArena")
-	if city and not o.map then
-		city:Destroy() -- only the menu would show it, and its two thousand parts take time; tests/maps looks at that
+	for _, name in if o.map then {} else { "CityArena", "ParkArena" } do
+		local other = Engine.service("ServerStorage"):FindFirstChild(name)
+		if other then
+			other:Destroy() -- only the menu would show it, and its two thousand parts take time; tests/maps looks at that
+		end
 	end
 	if not o.tutorial then -- everybody in these tests is new
 		Engine.service("Workspace"):SetAttribute("Tutorial", "Off")

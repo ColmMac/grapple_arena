@@ -160,9 +160,13 @@ elseif part == "vote" then
 		check("whatever the dice say", MapConfig.winner({ Islands = 1, City = 2 }, 0.99) == "City")
 		check("a tie: the first", MapConfig.winner({ Islands = 1, City = 1 }, 0) == "Islands")
 		check("a tie: the second", MapConfig.winner({ Islands = 1, City = 1 }, 0.99) == "City")
-		check("nobody voted", MapConfig.winner({}, 0) == "Islands" and MapConfig.winner({}, 1) == "City")
+		check(
+			"nobody voted",
+			MapConfig.winner({}, 0) == "Islands" and MapConfig.winner({}, 0.5) == "City" and MapConfig.winner({}, 1) == "Park"
+		)
+		check("the third can win", MapConfig.winner({ Islands = 1, City = 1, Park = 2 }, 0) == "Park")
 		check("only what is there can win", MapConfig.winner({ Moon = 9, City = 1 }, 0) == "City")
-		check("room for a third", MapConfig.Slots == 3 and #MapConfig.Order <= MapConfig.Slots)
+		check("a card for each", MapConfig.Slots == 3 and #MapConfig.Order == 3)
 		for _, id in MapConfig.Order do
 			check(`{id} can be shown and played`, MapConfig.Maps[id] and Layout.of(id).lobbyCamera ~= nil)
 		end
@@ -223,12 +227,12 @@ elseif part == "vote" then
 		check("and leaves with them", info(cat).vote.counts.City == nil)
 	end)
 elseif part == "change" then
-	group("three matches, three changes", {}, function()
+	group("one match after the other, another map each time", {}, function()
 		local ann, bob = H.join("Ann"), H.join("Bob")
 		ann:send("JoinMatch")
 		bob:send("JoinMatch")
 		local parts = {}
-		for round, map in { "City", "Islands", "City", "Islands" } do
+		for round, map in { "City", "Park", "Islands", "Park", "City", "Islands" } do
 			local name = `match {round}`
 			vote(map, { ann, bob }, name)
 			consistent(name, map)
@@ -372,7 +376,7 @@ else
 	group("bots play one map after the other", {}, function()
 		local ann = H.join("Ann")
 		ann:send("JoinMatch")
-		for round, map in { "Islands", "City", "Islands" } do
+		for round, map in { "Islands", "Park", "City" } do
 			vote(map, { ann }, `match {round}`)
 			ann:send("SelectWeapon", "Spear", true)
 			check(`match {round}: starts`, H.waitPhase("Active", 20), H.phase())
