@@ -13,11 +13,11 @@ local Quality = require(script.Parent.Parent.Quality)
 local State = require(script.Parent.Parent.State)
 local TouchController = require(script.Parent.Parent.Controllers.TouchController)
 local Format = require(script.Parent.Format)
-local Kit = require(script.Parent.Kit)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
 local Router = require(script.Parent.Router)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 
 local Color = Theme.Color
 
@@ -249,7 +249,7 @@ end
 
 function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local body, back, right = Parts.page(frame, canvas, "SETTINGS", "Settings")
+	local body, back, right = Parts.page(frame, canvas, "Settings")
 	local hasTouch = UserInputService.TouchEnabled
 	local tabs = {}
 	for _, entry in TABS do
@@ -345,7 +345,7 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 						else set
 				else
 					Kit.button(line, {
-						text = "EDIT LAYOUT",
+						text = "Edit layout",
 						style = "Blue",
 						textSize = if compact then 15 else 20,
 						onActivate = row.press,
@@ -362,7 +362,7 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 	show()
 
 	Kit.button(right, {
-		text = "RESET ALL",
+		text = "Reset all",
 		style = "Orange",
 		inset = if compact then 5 else 0,
 		textSize = if compact then 12 else 16,

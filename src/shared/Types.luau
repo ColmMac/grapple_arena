@@ -189,6 +189,7 @@ export type ProfileView = {
 	owned: { [string]: boolean },
 	equipped: { [string]: string }, -- slot -> cosmetic id; see ProgressionConfig.Slots
 	mastery: { [string]: { xp: number, level: number } },
+	weapon: WeaponId?, -- the one they chose or used last
 	stats: { [string]: number },
 	settings: { [string]: any },
 	challenges: { { id: string, text: string, progress: number, goal: number, reward: number, done: boolean } },

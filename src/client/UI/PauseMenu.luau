@@ -7,11 +7,11 @@ local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
 local State = require(script.Parent.Parent.State)
 local Controls = require(script.Parent.Controls)
-local Kit = require(script.Parent.Kit)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
 local Router = require(script.Parent.Router)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 local Tutorial = require(script.Parent.Tutorial)
 
 local Color = Theme.Color
@@ -29,7 +29,7 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 		Name = "Pause",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-	}, { title = "MENU", icon = "Weapons", pad = pad, onClose = Router.closePages })
+	}, { title = "Menu", icon = "Weapons", pad = pad, onClose = Router.closePages })
 	window.root.Size = UDim2.fromOffset(width, window.extra + note + 4 * height + 3 * gap)
 	local panel = window.body
 	Kit.text(panel, "The match goes on while this is open", if compact then 11 else 15, {
@@ -39,9 +39,9 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 	local first: GuiObject? = nil
 	local sure = false
 	local entries = {
-		{ text = "BACK TO THE FIGHT", style = "Primary", icon = "Play", press = Router.closePages },
+		{ text = "Back to the fight", style = "Primary", icon = "Play", press = Router.closePages },
 		{
-			text = "SETTINGS",
+			text = "Settings",
 			style = "Blue",
 			icon = "Settings",
 			press = function()
@@ -49,14 +49,14 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 			end,
 		},
 		{
-			text = "CONTROLS",
+			text = "Controls",
 			style = "Purple",
 			icon = "Controls",
 			press = function()
 				Router.push("Controls")
 			end,
 		},
-		{ text = if Tutorial.on() then "SKIP TUTORIAL" else "LEAVE MATCH", style = "Danger", icon = "Left", press = nil },
+		{ text = if Tutorial.on() then "Skip tutorial" else "Leave match", style = "Danger", icon = "Left", press = nil },
 	}
 	for i, entry in entries do
 		local button: Kit.Button
@@ -71,7 +71,7 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 					Router.closePages()
 				else -- leaving gives up the place in the table, so it takes two presses
 					sure = true
-					button.setText(if Tutorial.on() then "PRESS AGAIN TO SKIP" else "PRESS AGAIN TO LEAVE")
+					button.setText(if Tutorial.on() then "Press again to skip" else "Press again to leave")
 				end
 			end,
 			props = {
@@ -86,7 +86,7 @@ end
 
 function PauseMenu.buildControls(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local body, back = Parts.page(frame, canvas, "CONTROLS", "Controls", Color.Info)
+	local body, back = Parts.page(frame, canvas, "Controls")
 	local size = if compact then 13 else 18
 	local width = math.min(Parts.pageWidth(canvas), 1000)
 	local column = Kit.panel(body, {
@@ -112,7 +112,7 @@ function PauseMenu.buildControls(frame: Frame, canvas: Layout.Canvas, _maid: Mai
 		Kit.round(key, size * 0.35)
 		Kit.stroke(key, Color.Edge, 2)
 	end
-	Kit.section(list, "GOOD TO KNOW", if compact then 16 else 22, { LayoutOrder = 100 })
+	Kit.section(list, "Good to know", if compact then 16 else 22, { LayoutOrder = 100 })
 	for i, tip in Controls.Tips do
 		Kit.text(list, tip, size, {
 			Size = UDim2.fromScale(1, 0),

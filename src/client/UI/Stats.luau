@@ -7,11 +7,11 @@ local Maid = require(Shared.Util.Maid)
 local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
-local Icons = require(script.Parent.Icons)
-local Kit = require(script.Parent.Kit)
+local Icons = require(script.Parent.SoftIcons)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 
 local Color = Theme.Color
 
@@ -33,8 +33,6 @@ local KNOWN: { { key: string, text: string, time: boolean? } } = {
 	{ key = "timeplayed", text = "Time played", time = true },
 	{ key = "seconds", text = "Time played", time = true },
 }
-
-local TILES = { "Blue", "Gold", "Purple", "Red", "Green", "Orange", "Pink", "Cyan" } -- the colours, in turn
 
 local function tiles(stats: { [string]: number }): { { text: string, value: string } }
 	local left: { [string]: number } = {}
@@ -70,7 +68,7 @@ end
 
 function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local body, back, right = Parts.page(frame, canvas, "STATISTICS", "Stats", Color.Info)
+	local body, back, right = Parts.page(frame, canvas, "Statistics")
 	Parts.currency(right, if compact then 15 else 22, maid)
 	local sideWidth = if compact then math.min(250, canvas.width * 0.38) else 420
 	local gap = if compact then 10 else 22
@@ -92,7 +90,7 @@ function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		Size = UDim2.new(0, sideWidth, 1, 0),
 	}, { well = true })
 	Kit.pad(side, if compact then 10 else 22, if compact then 8 else 18)
-	Kit.section(side, "WEAPON MASTERY", if compact then 15 else 22, nil, "Trophy")
+	Kit.section(side, "Weapon mastery", if compact then 15 else 22, nil, "Trophy")
 	local rows = Kit.frame(
 		side,
 		{ Position = UDim2.fromOffset(0, if compact then 24 else 46), Size = UDim2.new(1, 0, 1, if compact then -24 else -46) }
@@ -113,23 +111,20 @@ function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		end
 		local shown = tiles(profile.stats or {})
 		for i, tile in shown do
-			local box = Kit.panel(list, { Name = "Tile", LayoutOrder = i }, { radius = 8 })
-			local paint = Theme.Paint[TILES[(i - 1) % #TILES + 1]]
-			Kit.fill(box, paint)
-			Kit.rim(box, 8, paint.line, 2, 0.1)
+			local box = Kit.panel(list, { Name = "Tile", LayoutOrder = i }, { well = true })
 			local inside = Kit.frame(box, { Size = UDim2.fromScale(1, 1) })
 			Kit.pad(inside, if compact then 9 else 18, if compact then 5 else 13)
 			Kit.heading(inside, tile.value, Kit.fit(tile.value, if compact then 21 else 38, cellWidth - (if compact then 22 else 40), true))
-			local words = Kit.text(inside, tile.text, if compact then 11 else 16, {
+			Kit.text(inside, tile.text, if compact then 11 else 16, {
 				FontFace = Theme.Font.Strong,
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.fromScale(0, 1),
+				TextColor3 = Color.Muted,
 			})
-			Kit.outline(words, if compact then 1 else 1.5)
 		end
 		if #shown == 0 then
 			local holder = Kit.frame(body, { Size = UDim2.new(0, width, 1, 0) })
-			Parts.empty(holder, "NO MATCHES YET", "Your numbers appear here after your first match.", if compact then 14 else 18)
+			Parts.empty(holder, "No matches yet", "Your numbers appear here after your first match.", if compact then 14 else 18)
 			empty = holder
 		end
 		for i, id in WeaponConfig.Order do

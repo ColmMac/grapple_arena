@@ -337,6 +337,7 @@ function DataService.view(player: Player): Types.ProfileView?
 		owned = profile.owned,
 		equipped = profile.equipped,
 		mastery = mastery,
+		weapon = profile.lastWeapon,
 		stats = profile.stats,
 		duels = profile.duels,
 		settings = profile.settings,

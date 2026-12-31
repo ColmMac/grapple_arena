@@ -1,11 +1,12 @@
 --!strict
 --[[
 	What this client knows, in one place. Net messages are written here once; controllers and UI read and listen.
-	Keys: Match (Types.MatchInfo), Scoreboard ({ScoreRow}), Objective (Types.ObjectiveInfo), Profile (ProfileView), Results, ArenaEvent, Weapon (own weapon id),
+	Keys: Match (Types.MatchInfo), Scoreboard ({ScoreRow}), Objective (Types.ObjectiveInfo), Profile (ProfileView), Results, ArenaEvent, Weapon (own weapon id: carried in a match, before that the one chosen last),
 	Fighting (true while the own character is alive in a match), Device ("Keyboard" | "Touch" | "Gamepad"), MenuOpen (true while a
 	menu needs the mouse), Settings (merged with defaults), Cooldowns ({Special = {start, length}, Dash = ..., Grapple = ...}, os.clock times),
 	Hook (true while the grapple hook is ready and there is something in the middle of the screen to throw it at; "Fighter" if that is
 	somebody else), HookFoe (the model of that fighter, or nil), Strike (true on the rope and just after it, while a held blow becomes a swing strike).
+	Stage (behind the home screen: "Avatar" with the own fighter in the picture, "Empty" without; nil anywhere else).
 	Events that are not state are signals: State.CombatFx, State.ArenaFx, State.Notify, State.KillFeed.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -92,6 +93,9 @@ function State.init()
 			end
 		end
 		State.set("Settings", settings)
+		if profile.weapon and not values.Weapon then -- later on this client knows better
+			State.set("Weapon", profile.weapon)
+		end
 		State.set("Profile", profile)
 	end)
 	for _, name in { "CombatFx", "ArenaFx", "Notify", "KillFeed" } do

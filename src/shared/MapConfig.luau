@@ -34,6 +34,9 @@ local rgb = Color3.fromRGB
 MapConfig.Order = { "Islands", "City", "Park" } -- the vote, from left to right
 MapConfig.Slots = 3 -- cards in the vote; those without a map say that one is coming
 MapConfig.Menu = "City" -- what lies behind the menus, whichever map is being played
+-- On that map: where the camera of the home screen stands and what it looks at. Beside the clock tower, with the crane and the
+-- roofs behind whoever stands there. MeshStore makes what is seen from here first.
+MapConfig.Stage = { eye = Vector3.new(62, 178, -118), look = Vector3.new(-60, 165, -40) }
 
 MapConfig.Maps = {
 	Islands = { id = "Islands", name = "Sky Islands", about = "Floating rocks, long bridges and a long way down." },

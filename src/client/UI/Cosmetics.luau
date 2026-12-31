@@ -13,12 +13,12 @@ local ProgressionConfig = require(Shared.ProgressionConfig)
 local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
-local Icons = require(script.Parent.Icons)
-local Kit = require(script.Parent.Kit)
+local Icons = require(script.Parent.SoftIcons)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
 local Rarity = require(script.Parent.Rarity)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 local WeaponPreview = require(script.Parent.WeaponPreview)
 
 local Color, Font = Theme.Color, Theme.Font
@@ -203,8 +203,7 @@ end
 
 function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local body, backButton, right =
-		Parts.page(frame, canvas, "COSMETICS", "Cosmetics", Color3.fromRGB(226, 120, 255), "Looks only: nothing here changes how you fight")
+	local body, backButton, right = Parts.page(frame, canvas, "Cosmetics", "Looks only: nothing here changes how you fight")
 	local small = if compact then 11 else 14
 
 	-- weapon filter: press one to see only its things, again to see all
@@ -252,7 +251,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	Parts.currency(right, if compact then 15 else 22, maid, { LayoutOrder = 9 })
 
 	if next(ProgressionConfig.Cosmetics) == nil then
-		Parts.empty(body, "NOTHING HERE YET", "Skins, trails and titles will appear here.", small + 2)
+		Parts.empty(body, "Nothing here yet", "Skins, trails and titles will appear here.", small + 2)
 		return backButton.root
 	end
 
@@ -342,12 +341,12 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		local profile = State.get("Profile")
 		if status.state == "Equipped" then
 			act.setIcon("Close")
-			act.setText("TAKE OFF")
+			act.setText("Take off")
 			act.setStyle("Danger")
 			act.setEnabled(not busy)
 		elseif status.state == "Owned" then
 			act.setIcon("Check")
-			act.setText("EQUIP")
+			act.setText("Equip")
 			act.setStyle("Primary")
 			act.setEnabled(not busy)
 		elseif status.state == "Price" then
@@ -359,24 +358,22 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 			act.setEnabled(enough and not busy)
 			if not enough then
 				act.setText(
-					if compact
-						then `{Format.short(short)} SHORT`
-						else `{Format.number(short)} {ProgressionConfig.CurrencyName:upper()} SHORT`
+					if compact then `{Format.short(short)} short` else `{Format.number(short)} {ProgressionConfig.CurrencyName} short`
 				)
 			elseif sure > os.clock() then
-				act.setText(`PAY {Format.number(price)}?`)
+				act.setText(`Pay {Format.number(price)}?`)
 			else
-				act.setText(`BUY FOR {Format.number(price)}`)
+				act.setText(`Buy for {Format.number(price)}`)
 			end
 		else
 			act.setIcon("Lock")
-			act.setText(if item.mastery then `REACH LEVEL {item.mastery.level}` else "NOT FOR SALE")
+			act.setText(if item.mastery then `Reach level {item.mastery.level}` else "Not for sale")
 			act.setStyle("Secondary")
 			act.setEnabled(false)
 		end
 	end
 	act = Kit.button(panel, {
-		text = "EQUIP",
+		text = "Equip",
 		style = "Primary",
 		textSize = if compact then 13 else 19,
 		onActivate = function()
@@ -437,7 +434,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 			name.Text = item.name
 			name.TextSize = Kit.fit(item.name, if compact then 15 else 25, detailWidth - 40, true)
 			local tier = tierOf(item)
-			tag.Text = tier:upper()
+			tag.Text = tier
 			tag.BackgroundColor3 = TIERS[tier].color:Lerp(Color.Edge, 0.25)
 			local def = Parts.weapon(weaponOf(item))
 			kind.Text = (ONE[item.kind] or item.kind) .. (if def then ` for {def.name}` else "")

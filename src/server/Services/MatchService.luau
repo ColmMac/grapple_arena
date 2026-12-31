@@ -211,6 +211,16 @@ end
 
 -- Weapons --------------------------------------------------------------------------------------------------------
 
+-- Their weapon from now on, also the next time they join
+local function remember(player: Player, weapon: Types.WeaponId)
+	local profile = DataService.get(player)
+	if profile and profile.lastWeapon ~= weapon then
+		DataService.update(player, function(current)
+			current.lastWeapon = weapon
+		end)
+	end
+end
+
 -- What they chose or had highlighted, else what they used last, else anything
 local function settleWeapon(who: Types.Participant)
 	local profile = if who.player then DataService.get(who.player) else nil
@@ -219,10 +229,8 @@ local function settleWeapon(who: Types.Participant)
 	end
 	who.weapon = who.weapon or WeaponConfig.Order[random:NextInteger(1, #WeaponConfig.Order)]
 	who.confirmed = true
-	if who.player and profile and profile.lastWeapon ~= who.weapon then
-		DataService.update(who.player, function(current)
-			current.lastWeapon = who.weapon
-		end)
+	if who.player then
+		remember(who.player, who.weapon)
 	end
 end
 
@@ -569,6 +577,7 @@ local function selectWeapon(player: Player, weapon: string, confirmed: boolean)
 	local entry = entries[player.UserId]
 	if not entry then
 		preferred[player.UserId] = id
+		remember(player, id)
 		return
 	end
 	if entry.fielded and underWay() then
@@ -576,6 +585,7 @@ local function selectWeapon(player: Player, weapon: string, confirmed: boolean)
 	end
 	entry.who.weapon = id
 	preferred[player.UserId] = id
+	remember(player, id)
 	if phase == "WeaponSelect" then
 		entry.who.confirmed = confirmed
 	elseif entry.pickBy and confirmed then

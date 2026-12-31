@@ -6,8 +6,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Maid = require(ReplicatedStorage:WaitForChild("Shared").Util.Maid)
-local Kit = require(script.Parent.Kit)
-local Theme = require(script.Parent.Theme)
+local Kit = require(script.Parent.SoftKit)
+local Theme = require(script.Parent.SoftTheme)
 
 local MapArt = {}
 

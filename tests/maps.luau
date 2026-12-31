@@ -293,6 +293,14 @@ elseif part == "change" then
 		end
 	end)
 elseif part == "scene" then
+	-- Roblox delivers in its own time, and armour lies anywhere until the model is in the world
+	Engine.services.dress = function(rig)
+		local armour = Engine.serverEnv.Instance.new("Part")
+		armour.Name, armour.CFrame = "Armour", rig:GetPivot() * Engine.CFrame.new(0, 25, 0)
+		armour.Parent = rig
+		return rig
+	end
+	Engine.services.rigDelay = 2
 	group("the city behind the menu", {}, function()
 		local ann, bob = H.join("Ann", { scripts = true }), H.join("Bob")
 		Engine.run(1)
@@ -354,6 +362,84 @@ elseif part == "scene" then
 		check("back in the menu: the city again", scene.map.id == "City" and eye().X > 15000, eye())
 		H.clean("the menu")
 
+		-- the own avatar on a roof in front of it
+		local Router = ann:module("UI", "Router")
+		Engine.run(4)
+		local function onScreen() -- only Ann's device has it
+			return ann:with(function()
+				return Workspace:FindFirstChild("MenuAvatar")
+			end)
+		end
+		local folder = onScreen()
+		local avatar = folder and folder:FindFirstChild("MenuAvatar")
+		if check("the avatar stands on the roof", avatar ~= nil) then
+			local view = ann.camera.CFrame
+			check("the picture is the one the menu is laid out for", math.abs(ann.camera.FieldOfView - 50) < 0.5, ann.camera.FieldOfView)
+			local half = math.tan(math.rad(25))
+			local function heightOf(part)
+				local at = view:PointToObjectSpace(part.Position)
+				return at.Y / -at.Z / half, at.X / -at.Z / half, -at.Z -- 1 is the upper edge of the picture
+			end
+			local head, side, far = heightOf(avatar.Head)
+			check(
+				"the head is in the picture",
+				head > 0.4 and head < 0.95 and math.abs(side) < 0.15 and far > 6 and far < 12,
+				`{head} {side} {far}`
+			)
+			local foot = heightOf(avatar.LeftFoot)
+			check("the feet are above Play", foot < -0.35 and foot > -0.7, foot)
+			check("it looks at the camera", avatar.HumanoidRootPart.CFrame.LookVector:Dot(view.LookVector) < -0.85)
+			local soles = avatar.LeftFoot.Position.Y - avatar.LeftFoot.Size.Y / 2
+			local roof = folder.Ledge.Top.Position.Y + folder.Ledge.Top.Size.Y / 2
+			check("it stands on the stone, not in it", math.abs(soles - roof) < 0.35, soles - roof)
+			local joint = avatar.RightHand:FindFirstChild("WeaponGrip")
+			check(
+				"with its weapon in hand",
+				joint ~= nil and avatar:FindFirstChild("Weapon") ~= nil and joint.Part1 == avatar.Weapon.PrimaryPart
+			)
+			check("the weapon last chosen", avatar.Weapon:GetAttribute("Weapon") == "Spear", avatar.Weapon:GetAttribute("Weapon"))
+			local bodies = 0
+			for _, child in folder:GetChildren() do
+				bodies += if child:FindFirstChildOfClass("Humanoid") then 1 else 0
+			end
+			check("only one of it, though the plain body came first", bodies == 1, bodies)
+			local fighter = Engine.call(function()
+				return Engine.service("Players"):CreateHumanoidModelFromDescription(
+					Engine.serverEnv.Instance.new("HumanoidDescription"),
+					Engine.Enum.HumanoidRigType.R15
+				)
+			end)
+			check("as large as in a match", math.abs(avatar.UpperTorso.Size.Y - fighter.UpperTorso.Size.Y) < 0.01, avatar.UpperTorso.Size)
+			fighter:Destroy()
+			local rack = Engine.service("ReplicatedStorage").Assets.Weapons.Spear
+			check("and so is the weapon", (avatar.Weapon.PrimaryPart.Size - rack.PrimaryPart.Size).Magnitude < 0.01)
+			local before = avatar.RightHand.CFrame
+			Engine.run(0.7)
+			check("it breathes", (avatar.RightHand.Position - before.Position).Magnitude > 0.001)
+			ann:with(function()
+				Router.push("Weapons")
+			end)
+			Engine.run(0.3)
+			check("it steps aside for a page", onScreen() == nil)
+			local button = ann:with(function()
+				return ann.player.PlayerGui.Screens:FindFirstChild("Strip", true):FindFirstChild("BattleAxe")
+			end)
+			check("the weapon in hand is the one marked on the page", button ~= nil)
+			ann:press(button)
+			ann:with(function()
+				Router.back()
+			end)
+			Engine.run(0.3)
+			check(
+				"it holds the weapon clicked last",
+				avatar.Weapon:GetAttribute("Weapon") == "BattleAxe",
+				avatar.Weapon:GetAttribute("Weapon")
+			)
+			check("the server remembers it", H.S.Data.get(ann.player).lastWeapon == "BattleAxe", H.S.Data.get(ann.player).lastWeapon)
+			check("and comes back", onScreen() == folder)
+		end
+		H.clean("the avatar")
+
 		ann:send("JoinMatch")
 		Engine.untilTrue(60, function()
 			if H.phase() ~= "MapVote" then
@@ -369,6 +455,7 @@ elseif part == "scene" then
 		ann:send("SelectWeapon", "Spear", true)
 		bob:send("SelectWeapon", "Spear", true)
 		check("a fight in the city", H.waitPhase("Active", 20), H.phase())
+		check("no avatar in the way of a fight", onScreen() == nil)
 		Engine.run(1)
 		check("seen from there", current().root == Workspace.Arena and eye().Magnitude < 400, eye())
 

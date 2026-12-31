@@ -306,10 +306,10 @@ else
 			return false
 		end
 		check("rank on the results", says(ann, "Placement duels 1/5"))
-		check("rematch is offered", says(ann, "REMATCH"))
+		check("rematch is offered", says(ann, "Rematch"))
 		ann:press(ann.player.PlayerGui:FindFirstChild("Continue", true))
 		Engine.run(0.4)
-		check("one of two", says(bob, "REMATCH 1/2") and says(ann, "WAITING 1/2"))
+		check("one of two", says(bob, "Rematch 1/2") and says(ann, "Waiting 1/2"))
 		bob:send("Rematch")
 		begin(ann, bob)
 		check("nobody was sent away", #Cloud.travels == 0)

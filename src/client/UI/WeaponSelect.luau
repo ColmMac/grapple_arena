@@ -13,10 +13,10 @@ local Signal = require(Shared.Util.Signal)
 local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
-local Kit = require(script.Parent.Kit)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 local WeaponPreview = require(script.Parent.WeaponPreview)
 
 local Color = Theme.Color
@@ -29,6 +29,7 @@ local confirmed = false
 local openFor = -1 -- the match this choice is for
 
 local function send()
+	State.set("Weapon", chosen)
 	Net.send("SelectWeapon", chosen, confirmed)
 end
 
@@ -51,8 +52,8 @@ local function wideCard(
 		Position = UDim2.fromOffset(x, 12),
 		Size = UDim2.fromOffset(width, height - 12),
 	}, { radius = 12, color = def.color, onActivate = onActivate })
-	-- the weapon in its colour on top, everything about it on navy below
-	local facts = 338 -- height of everything under the preview
+	-- the weapon on top, everything about it below
+	local facts = 344 -- height of everything under the preview
 	local top = height - 12 - facts
 	local preview = WeaponPreview.new(
 		card,
@@ -61,31 +62,22 @@ local function wideCard(
 	)
 	preview.set(weapon, skinOf(weapon))
 
-	local sheet = Kit.panel(card, {
-		Name = "Sheet",
-		Position = UDim2.fromOffset(7, top),
-		Size = UDim2.new(1, -14, 0, facts - 7),
-	}, { radius = 8 })
-	local body = Kit.frame(sheet, { Name = "Facts", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, -12) })
-	local name = def.name:upper()
-	Kit.heading(body, name, Kit.fit(name, 27, width - 38, true), { Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 7) })
-	Kit.chip(body, def.role, 13, def.color, { Position = UDim2.fromOffset(1, 46) })
+	local body = Kit.frame(card, { Name = "Facts", Position = UDim2.fromOffset(14, top), Size = UDim2.new(1, -28, 0, facts - 14) })
+	local name = def.name
+	Kit.heading(body, name, Kit.fit(name, 27, width - 38, true), { Size = UDim2.new(1, 0, 0, 34) })
+	Kit.chip(body, def.role, 13, def.color, { Position = UDim2.fromOffset(0, 37) })
 	Kit.pips(
 		body,
 		3,
 		def.difficulty,
 		10,
 		def.color,
-		{ Name = "Difficulty", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 48) }
+		{ Name = "Difficulty", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 39) }
 	)
-	Kit.text(body, def.description, 14, {
-		Position = UDim2.fromOffset(0, 74),
-		Size = UDim2.new(1, 0, 0, 64),
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-	})
-	Parts.stats(body, def, 13, 20, { Position = UDim2.fromOffset(0, 138) })
-	Parts.special(body, def, 12, 4, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
+	Parts.stats(body, def, 13, 18, { Position = UDim2.fromOffset(0, 65) })
+	local words, lines = if width < 270 then 12 else 14, if width < 270 then 4 else 3
+	Parts.ability(body, def, "Special", words, lines, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -98) })
+	Parts.ability(body, def, "Rope", words, lines, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
 
 	return card,
 		function(on: boolean)
@@ -103,7 +95,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		openFor = matchId
 		confirmed = false
 	end
-	if not chosen then
+	if not chosen or not confirmed then
 		local last = State.get("Weapon")
 		chosen = if Parts.weapon(last) then last else WeaponConfig.Order[1]
 	end
@@ -117,7 +109,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 	-- On a phone the title stands beside Roblox's buttons, elsewhere below them, in line with the first card
 	local left = if compact then math.max(margin, canvas.barLeft + 10) else (canvas.width - across) / 2
 	local titleTop = if compact then 10 else math.max(canvas.barHeight + 2, 22)
-	local title = Kit.heading(frame, "CHOOSE YOUR WEAPON", if compact then 20 else 38, {
+	local title = Kit.heading(frame, "Choose your weapon", if compact then 20 else 38, {
 		Name = "Title",
 		Position = UDim2.fromOffset(left, titleTop),
 		Size = UDim2.new(1, -left - 150, 0, if compact then 34 else 50),
@@ -137,8 +129,8 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 	local first: GuiObject? = nil
 
 	local function refresh()
-		title.Text = if confirmed then "WAITING FOR THE OTHERS" else "CHOOSE YOUR WEAPON"
-		confirm.setText(if confirmed then "READY" else "CONFIRM")
+		title.Text = if confirmed then "Waiting for the others" else "Choose your weapon"
+		confirm.setText(if confirmed then "Ready" else "Confirm")
 		confirm.setIcon(if confirmed then "Check" else chosen :: string)
 		confirm.setStyle(if confirmed then "Cyan" else "Primary")
 	end
@@ -181,7 +173,7 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 			Size = UDim2.fromOffset(middle, height - buttonHeight - 8),
 		}, { drag = true, icon = 104 })
 		confirm = Kit.button(frame, {
-			text = "CONFIRM",
+			text = "Confirm",
 			style = "Primary",
 			textSize = 20,
 			sound = "UIConfirm",
@@ -234,10 +226,9 @@ function WeaponSelect.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		end
 		showInfo = function() end
 		confirm = Kit.button(frame, {
-			text = "CONFIRM",
+			text = "Confirm",
 			style = "Primary",
 			textSize = 32,
-			radius = 12,
 			sound = "UIConfirm",
 			onActivate = toggle,
 			props = {

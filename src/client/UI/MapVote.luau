@@ -12,11 +12,11 @@ local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
-local Icons = require(script.Parent.Icons)
-local Kit = require(script.Parent.Kit)
+local Icons = require(script.Parent.SoftIcons)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local MapArt = require(script.Parent.MapArt)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 
 local Color, Font = Theme.Color, Theme.Font
 
@@ -37,7 +37,7 @@ local function emptyCard(parent: Instance, x: number, width: number, height: num
 		Position = UDim2.new(0.5, 0, 0, 7 + art / 2),
 	})
 	local text = if compact then 15 else 26
-	Kit.heading(card, "COMING SOON", Kit.fit("COMING SOON", text, width - 28, true), {
+	Kit.heading(card, "Coming soon", Kit.fit("Coming soon", text, width - 28, true), {
 		Position = UDim2.fromOffset(14, art + (if compact then 12 else 20)),
 		Size = UDim2.new(1, -28, 0, text * 1.3),
 		TextColor3 = Color.Muted,
@@ -71,7 +71,7 @@ local function mapCard(
 	MapArt.show(frame, id, 7, maid)
 
 	local left, size = if compact then 12 else 18, if compact then 17 else 30
-	local name = map.name:upper()
+	local name = map.name
 	Kit.heading(card, name, Kit.fit(name, size, width - 2 * left, true), {
 		Position = UDim2.fromOffset(left, art + (if compact then 10 else 18)),
 		Size = UDim2.new(1, -2 * left, 0, size * 1.25),
@@ -209,7 +209,7 @@ function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 			decided = true
 			Kit.sound("UIConfirm")
 		end
-		title.Text = if winner then `NEXT MAP: {MapConfig.Maps[winner].name:upper()}` else "VOTE FOR A MAP"
+		title.Text = if winner then `Next map: {MapConfig.Maps[winner].name}` else "Vote for a map"
 		for id, card in cards do
 			card.show(vote.counts[id] or 0, vote.mine == id, winner)
 		end

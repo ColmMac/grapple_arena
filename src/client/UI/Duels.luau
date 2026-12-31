@@ -14,11 +14,11 @@ local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
-local Kit = require(script.Parent.Kit)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
 local RankBadge = require(script.Parent.RankBadge)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 
 local Color, Font = Theme.Color, Theme.Font
 
@@ -38,7 +38,7 @@ function Duels.status(): string?
 	if not info or info.state == "Idle" then
 		return nil
 	end
-	return if info.state == "Sending" then "GO!" else waited(info)
+	return if info.state == "Sending" then "Go!" else waited(info)
 end
 
 function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
@@ -46,9 +46,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 	local body, backButton = Parts.page(
 		frame,
 		canvas,
-		"DUELS",
-		"Crown",
-		Color.Gold,
+		"Duels",
 		if compact then nil else "First to 3 rounds, no respawns. Only duels without bots count for your rank"
 	)
 	local small = if compact then 11 else 15
@@ -72,7 +70,6 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 			Position = UDim2.fromOffset((size - 1) * (cardWidth + gap), 0),
 			Size = UDim2.new(0, cardWidth, 1, cardHeight - Parts.pageHeight(canvas)),
 		}, {
-			color = ({ Color3.fromRGB(48, 132, 255), Color3.fromRGB(172, 66, 255), Color3.fromRGB(255, 130, 24) })[size],
 			onActivate = function()
 				chosen = size
 				show()
@@ -88,7 +85,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 				TextColor3 = color,
 			})
 		end
-		line(`{size}V{size}`, if compact then 20 else 36, 0.1, Color.Text)
+		line(`{size}v{size}`, if compact then 20 else 36, 0.1, Color.Text)
 		labels[size] = {
 			holder = Kit.frame(card, {
 				Name = "Rank",
@@ -141,7 +138,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		end
 	end
 	local find = Kit.button(body, {
-		text = "FIND A DUEL",
+		text = "Find a duel",
 		icon = "Play",
 		style = "Primary",
 		textSize = if compact then 17 else 30,
@@ -229,26 +226,26 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		local info = State.get("Queue") or { party = {}, invites = {} }
 		local inParty: { [number]: boolean } = {}
 		if #info.invites > 0 then
-			title(0, "INVITATIONS")
+			title(0, "Invitations")
 		end
 		local wide = math.max(canvas.target, if compact then 38 else 58)
 		for i, from in info.invites do
 			local row = person(i, from.name, nil, 2 * wide)
-			button(row, "Accept", "YES", "Primary", wide + 2, wide, function()
+			button(row, "Accept", "Yes", "Primary", wide + 2, wide, function()
 				Net.send("AnswerParty", from.id, true)
 			end)
-			button(row, "Decline", "NO", "Danger", 0, wide, function()
+			button(row, "Decline", "No", "Danger", 0, wide, function()
 				Net.send("AnswerParty", from.id, false)
 			end)
 		end
-		title(10, `YOUR PARTY  {math.max(#info.party, 1)}/{MOST}`)
+		title(10, `Your party  {math.max(#info.party, 1)}/{MOST}`)
 		for i, member in info.party do
 			inParty[member.id] = true
 			person(10 + i, member.name, if i == 1 and #info.party > 1 then "Leader" else nil)
 		end
 		if #info.party > 1 then
 			Kit.button(list, {
-				text = "LEAVE PARTY",
+				text = "Leave party",
 				style = "Danger",
 				textSize = small,
 				onActivate = function()
@@ -260,7 +257,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		if #info.party >= MOST then
 			return
 		end
-		title(20, "INVITE")
+		title(20, "Invite")
 		local others = {}
 		for _, player in Players:GetPlayers() do
 			if player ~= Players.LocalPlayer and not inParty[player.UserId] then
@@ -274,7 +271,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		for i, player in others do
 			local askWidth = if compact then 66 else 100
 			local label = player.DisplayName .. (if friends[player.UserId] then "  (friend)" else "")
-			button(person(20 + i, label, nil, askWidth), "Invite", "INVITE", "Cyan", 0, askWidth, function()
+			button(person(20 + i, label, nil, askWidth), "Invite", "Invite", "Cyan", 0, askWidth, function()
 				Net.send("InviteParty", player.UserId)
 			end)
 		end
@@ -306,7 +303,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 					label.badge:Destroy()
 				end
 				label.badge = RankBadge.make(label.holder, rank, badgeSize)
-				label.tier.Text = rank.name:upper()
+				label.tier.Text = rank.name
 				label.tier.TextColor3 = rank.color
 				label.bar.setColor(rank.color)
 			end
@@ -331,22 +328,22 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 			end
 		end
 		if not info or not info.available then
-			find.setText(if compact then "LIVE GAME ONLY" else "ONLY IN THE LIVE GAME")
+			find.setText(if compact then "Live game only" else "Only in the live game")
 			find.setIcon("Lock")
 			find.setStyle("Secondary")
 			find.setEnabled(false)
 		elseif info.state == "Sending" then
-			find.setText("DUEL FOUND")
+			find.setText("Duel found")
 			find.setIcon("Check")
 			find.setStyle("Gold")
 			find.setEnabled(false)
 		elseif info.state == "Queued" then
-			find.setText(`STOP SEARCHING  {waited(info)}`)
+			find.setText(`Stop searching  {waited(info)}`)
 			find.setIcon("Close")
 			find.setStyle("Danger")
 			find.setEnabled(true)
 		else
-			find.setText(`FIND A {chosen}V{chosen}`)
+			find.setText(`Find a {chosen}v{chosen}`)
 			find.setIcon("Play")
 			find.setStyle("Primary")
 			find.setEnabled(true)

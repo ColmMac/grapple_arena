@@ -32,6 +32,7 @@ local Root = require(script.Parent.Root)
 local Router = require(script.Parent.Router)
 local Scoreboard = require(script.Parent.Scoreboard)
 local Settings = require(script.Parent.Settings)
+local SoftKit = require(script.Parent.SoftKit)
 local Stats = require(script.Parent.Stats)
 local Tutorial = require(script.Parent.Tutorial)
 local WeaponSelect = require(script.Parent.WeaponSelect)
@@ -76,6 +77,12 @@ local function applyVisibility()
 	Nameplates.setActive(visible)
 	DamageNumbers.setActive(visible)
 	Scoreboard.setActive(visible and not Router.isOpen())
+	-- Behind the home screen the camera stands still in front of the player's own fighter, who steps aside for the pages
+	local top = Router.top()
+	State.set(
+		"Stage",
+		if Router.root() ~= "Home" then nil elseif top == "Home" or top == "FirstQuality" or top == "Challenges" then "Avatar" else "Empty"
+	)
 	-- the chat window lies where the menus are
 	pcall(function()
 		local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
@@ -124,6 +131,7 @@ function UIController.init()
 	Tutorial.init()
 
 	Router.add("Home", { build = MainMenu.build, shade = "Side" })
+	Router.add("Challenges", { build = MainMenu.buildChallenges, shade = "Light" })
 	Router.add("MapVote", { build = MapVote.build, shade = "Side" })
 	Router.add("WeaponSelect", { build = WeaponSelect.build, shade = "Full" })
 	Router.add("Results", { build = Results.build, shade = "Full" })
@@ -140,6 +148,7 @@ end
 
 function UIController.start()
 	hideRobloxUi()
+	task.spawn(SoftKit.preload)
 	GuiService.AutoSelectGuiEnabled = false -- the Select button opens our menu; Router chooses what is selected
 	State.on("Match", function()
 		decide()

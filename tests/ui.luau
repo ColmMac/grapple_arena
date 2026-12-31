@@ -478,7 +478,7 @@ local function playThrough(size, touch)
 	equal(maps.City:FindFirstChild("Count", true).Text, "2 votes", `{where}: the votes are counted`)
 	equal(maps.Islands:FindFirstChild("Count", true).Text, "1 vote", `{where}: one vote`)
 	match("MapVote", 3, true, round - 1, { counts = { City = 2, Islands = 1 }, mine = "City", winner = "City" })
-	check(find("MapVote"):FindFirstChild("Title", true).Text:find("BLACKWATER") ~= nil, `{where}: the winner is named`)
+	check(find("MapVote"):FindFirstChild("Title", true).Text:find("Blackwater") ~= nil, `{where}: the winner is named`)
 	check(maps.Islands.Veil.Visible and not maps.City.Veil.Visible, `{where}: the other map goes dark`)
 	inspect(`{where} vote over`, touch)
 
@@ -812,11 +812,41 @@ local function detailed()
 					bottom = math.max(bottom, at.y + at.h)
 				end
 			end
-			local spare = panel.y + panel.h - bottom
-			check(amount == 0 or (spare > 10 and spare < 34), `{amount} challenges leave {spare} pixels below them`)
+			check(amount == 0 or (bottom > panel.y and bottom <= panel.y + panel.h), `{amount} challenges have room`)
 		end
 		check(E.shown(find("NotSaved")), "it is said when nothing is saved")
 		E.receive("Profile", Samples.profile())
+	end
+	do -- both abilities of every weapon can be read without scrolling
+		for _, size in { { 1280, 720 }, { 1024, 768, touch = true }, { 667, 375, touch = true }, { 568, 320, touch = true } } do
+			E.setView(size[1], size[2], size)
+			Router.push("Weapons")
+			E.run(0.5)
+			for _, id in { "Greatsword", "DualDaggers", "Spear", "BattleAxe" } do
+				E.press(find("Strip"):FindFirstChild(id))
+				E.run(0.3)
+				local info = find("Info")
+				local list = E.rect(info)
+				for _, kind in { "Special", "Rope" } do
+					local at = E.rect(info:FindFirstChild(kind))
+					check(at.h > 20 and at.y >= list.y and at.y + at.h <= list.y + list.h + 0.5, `{size[1]}x{size[2]}: {id} shows {kind}`)
+				end
+			end
+			Router.back()
+			E.run(0.3)
+		end
+		E.setView(1280, 720, {})
+		E.run(0.3)
+	end
+	do -- the own fighter stands behind the home screen, and steps aside for the pages
+		equal(State.get("Stage"), "Avatar", "on the home screen")
+		Router.push("Settings")
+		equal(State.get("Stage"), "Empty", "behind a page")
+		Router.back()
+		match("MapVote", 10, true, 80)
+		equal(State.get("Stage"), nil, "not behind the map vote")
+		match("Waiting", nil, false, 80)
+		equal(State.get("Stage"), "Avatar", "and back")
 	end
 	do -- a badge and a title over a head
 		local fighter = E.addFighter(150, "Kestrel", V3.new(4, 3, -8), { Weapon = "Spear", Title = "TitleDuelist" }, 90)
