@@ -896,7 +896,17 @@ local function faceFor(font)
 				best, gap = `{contentFolder}/{localPath}`, math.abs(face.weight - wanted)
 			end
 		end
-		families[key] = if best then readFace(best) else FALLBACK_FACE
+		local face = if best then readFace(best) else FALLBACK_FACE
+		if gap ~= math.huge and gap > 100 then
+			-- the heavier letters of this family are only in the game itself; they are about this much wider
+			face = table.clone(face)
+			face.bold = true
+			face.advance = {}
+			for code, width in faces[best].advance do
+				face.advance[code] = width * (1 + gap * 0.0002)
+			end
+		end
+		families[key] = face
 	end
 	return families[key]
 end
@@ -1468,6 +1478,7 @@ function E.start(options)
 	E.client = client
 	if not options.realControllers then
 		replaceControllers(client.Controllers)
+		raw[E.client.OwnAvatar].value = { load = function() end } -- there are no avatars here
 		raw[client.Controllers.AudioController].value.play = function(name)
 			table.insert(E.sounds, name)
 		end
@@ -1744,6 +1755,7 @@ local function draw(self, ox, oy)
 		if face.path then
 			family = "f" .. face.path:match("([%w%-]+)%.%w+$"):gsub("%-", "")
 			usedFonts[family] = face.path
+			family ..= if face.bold then ";font-weight:800" else ""
 		end
 		local pad = childOf(self, "UIPadding")
 		local inset = if pad

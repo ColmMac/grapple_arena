@@ -13,10 +13,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
 local Signal = require(Shared.Util.Signal)
 local State = require(script.Parent.Parent.State)
-local Kit = require(script.Parent.Kit)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Root = require(script.Parent.Root)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 
 export type Screen = {
 	-- Fills the frame. Returns what a gamepad selects first.
@@ -36,7 +36,6 @@ local held = false -- see Router.hold
 local stage: Frame
 local shade: Frame
 local shadeGradient: UIGradient
-local print_: Frame -- dots along the bottom of the sky
 
 function Router.add(name: string, screen: Screen)
 	screens[name] = screen
@@ -44,6 +43,11 @@ end
 
 function Router.top(): string?
 	return pages[#pages] or root
+end
+
+-- The screen under the pages
+function Router.root(): string?
+	return root
 end
 
 function Router.isOpen(): boolean
@@ -56,21 +60,20 @@ function Router.showsGame(): boolean
 	return root == nil and (top == nil or held or screens[top].overGame == true)
 end
 
--- Behind a page lies a bright sky, so that the navy windows stand out; beside the home screen only a breath of it
-local SKY = ColorSequence.new(Color3.fromRGB(92, 186, 255), Color3.fromRGB(10, 84, 190))
+-- The city stays visible behind everything; it only gets as dark as the words in front of it need
 local SHADES = {
 	Side = {
 		transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.3),
-			NumberSequenceKeypoint.new(0.45, 0.72),
-			NumberSequenceKeypoint.new(1, 0.92),
+			NumberSequenceKeypoint.new(0, 0.2),
+			NumberSequenceKeypoint.new(0.22, 0.45),
+			NumberSequenceKeypoint.new(0.42, 1),
+			NumberSequenceKeypoint.new(1, 1),
 		}),
-		color = ColorSequence.new(Color3.fromRGB(14, 60, 150)),
 		rotation = 0,
 	},
-	Full = { transparency = NumberSequence.new(0.14, 0.04), color = SKY, rotation = 90 },
-	Light = { transparency = NumberSequence.new(0.45), color = ColorSequence.new(Theme.Color.Edge), rotation = 90 },
-	None = { transparency = NumberSequence.new(1), color = SKY, rotation = 0 },
+	Full = { transparency = NumberSequence.new(0.2, 0.08), rotation = 90 },
+	Light = { transparency = NumberSequence.new(0.45), rotation = 90 },
+	None = { transparency = NumberSequence.new(1), rotation = 0 },
 }
 
 local function close()
@@ -112,9 +115,7 @@ local function build(slide: boolean)
 	local look = SHADES[screen.shade]
 	shade.Visible = screen.shade ~= "None"
 	shadeGradient.Transparency = look.transparency
-	shadeGradient.Color = look.color
 	shadeGradient.Rotation = look.rotation
-	print_.Visible = screen.shade == "Full"
 	local first = screen.build(frame, canvas, maid)
 	focus(first)
 	if slide and not Theme.calm() then
@@ -183,10 +184,9 @@ function Router.init()
 	local under = Root.layer("Shade", Theme.Order.Screens - 5, true)
 	shade = Kit.frame(
 		under,
-		{ Name = "Shade", BackgroundColor3 = Theme.Color.White, Size = UDim2.fromScale(1, 1), Visible = false, Active = true }
+		{ Name = "Shade", BackgroundColor3 = Theme.Color.Ink, Size = UDim2.fromScale(1, 1), Visible = false, Active = true }
 	)
 	shadeGradient = Kit.new("UIGradient", {}, shade)
-	print_ = Kit.dots(shade, 2600, 260, Theme.Color.White)
 	stage = Root.layer("Screens", Theme.Order.Screens)
 	Root.Changed:Connect(function()
 		if shown then

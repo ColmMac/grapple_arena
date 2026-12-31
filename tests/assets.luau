@@ -519,9 +519,49 @@ Instances.method("AssetService", "CreateDataModelContentAsync", function(_, cont
 	return Enum.CreateContentResult.Success, content
 end)
 
-H.boot({ fast = false })
+H.boot({ fast = false, map = "Islands" }) -- naming the map keeps the city, which waits for the menu
+local rack = Engine.service("ReplicatedStorage").Assets.Weapons
+check(
+	Engine.untilTrue(60, function()
+		return rack:GetAttribute("Ready") == true
+	end),
+	"the weapons are ready"
+)
+check(rack.Parent:GetAttribute("MeshesReady") == false, "long before the maps")
+for _, part in rack:GetDescendants() do
+	check(not part:GetAttribute("Mesh") or part:IsA("MeshPart"), `{part.Name} has its shape`)
+end
 local World = Engine.service("Workspace")
 local Assets = Engine.service("ReplicatedStorage").Assets
+-- the home screen: nothing in its picture may still be missing when the server says so, and that must be well before the end
+check(
+	Engine.untilTrue(60, function()
+		return World:GetAttribute("ViewSeconds") ~= nil
+	end),
+	"the view of the home screen is ready"
+)
+do
+	local Config = Engine.require(H.Shared.MapConfig)
+	local camera = Engine.CFrame.lookAt(Config.Stage.eye, Config.Stage.look)
+	local missing, later = 0, 0
+	local maps = Engine.service("ReplicatedStorage"):FindFirstChild("Maps")
+	local city = if World.Arena:GetAttribute("MapId") == Config.Menu then World.Arena else maps:FindFirstChild(Config.Menu)
+	check(city ~= nil, "the city is there")
+	for _, part in city:GetDescendants() do
+		if part:IsA("BasePart") and part:GetAttribute("Mesh") and not part:IsA("MeshPart") then
+			local at = camera:PointToObjectSpace(part.Position)
+			local up = -at.Z * math.tan(math.rad(25))
+			if at.Z < 0 and math.abs(at.Y) < up and math.abs(at.X) < up * 16 / 9 then
+				missing += 1
+			else
+				later += 1
+			end
+		end
+	end
+	check(missing == 0, `{missing} parts in the picture of the home screen are still plain`)
+	check(later > 0, "what is not in the picture comes later")
+	check(Assets:GetAttribute("MeshesReady") == false, "the view is there before the other maps")
+end
 check(
 	Engine.untilTrue(120, function()
 		return Assets:GetAttribute("MeshesReady") == true
@@ -539,6 +579,14 @@ for _, root in { World.Arena, Assets.Weapons, Engine.service("ServerStorage").Fl
 			meshParts += 1
 			hidden += if part.Transparency == 1 then 1 else 0
 		end
+	end
+end
+local city = Engine.service("ReplicatedStorage").Maps:FindFirstChild("City")
+for _, part in city:GetDescendants() do
+	local key = part:GetAttribute("Mesh")
+	if key then
+		here[key] = true -- it waits there for the menu, and needs shapes of its own
+		waiting += if part:IsA("MeshPart") then 0 else 1
 	end
 end
 local needed = 0

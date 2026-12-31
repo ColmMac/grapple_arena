@@ -145,7 +145,8 @@ for _, name in { "CreateHumanoidModelFromDescription", "CreateHumanoidModelFromD
 		end
 		assert(rigType and rigType.Name == "R15", "the engine only builds R15")
 		rigYield()
-		return Rig.build("Model")
+		local rig = Rig.build("Model")
+		return if Services.dress then Services.dress(rig) else rig
 	end)
 end
 for _, name in { "GetHumanoidDescriptionFromUserId", "GetHumanoidDescriptionFromUserIdAsync" } do

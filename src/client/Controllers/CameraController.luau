@@ -43,6 +43,7 @@ local STICK_DEAD = 0.14
 local ORBIT_SPEED = 0.05
 local ELIMINATED_LOOK = 2.3 -- seconds
 local BASE_FOV = 74
+local STAGE_FOV = 50 -- whatever the setting says: the menu is laid out around this picture
 
 local yaw, pitch = 0, math.rad(-14)
 local position: Vector3? = nil -- smoothed root position
@@ -64,6 +65,7 @@ local orbitBlend = 0 -- 0 to 1: how far the picture has moved from where it was 
 local orbitFrom = CFrame.new()
 local mode = ""
 local scene: SceneController.Scene? = nil -- what the camera circles in; another one is cut to, never flown to
+local staged = false -- it stands still in front of the own fighter (MenuAvatar) and does not circle
 local calm = false -- Roblox's "reduce motion" setting: no shake, no change of the field of view
 
 local rays = RaycastParams.new()
@@ -265,8 +267,14 @@ local function circle(camera: Camera, dt: number)
 	if not now then
 		return
 	end
+	local stage = if State.get("Stage") then now.stage else nil
+	if staged ~= (stage ~= nil) then
+		staged = stage ~= nil
+		orbitBlend, orbitFrom = 0, camera.CFrame
+	end
 	if now ~= scene then
 		scene, orbitBlend = now, 1
+		fov = if stage then STAGE_FOV else State.setting("FieldOfView")
 	end
 	orbit += dt * ORBIT_SPEED
 	orbitBlend = math.min(orbitBlend + dt / 1.6, 1)
@@ -279,10 +287,16 @@ local function circle(camera: Camera, dt: number)
 		middle.Z + math.sin(angle) * out.Magnitude
 	)
 	local view = CFrame.lookAt(at, middle)
+	if stage then
+		-- hardly moving, like somebody holding it
+		local sway = if calm then 0 else 0.12
+		local drift = Vector3.new(math.sin(orbit * 9), math.sin(orbit * 13) * 0.6, 0) * sway
+		view = CFrame.lookAt(stage.eye, stage.look) * CFrame.new(drift)
+	end
 	if orbitBlend < 1 then
 		view = orbitFrom:Lerp(view, Swing.ease(orbitBlend))
 	end
-	finish(camera, view, dt, 0)
+	finish(camera, view, dt, if stage then STAGE_FOV - State.setting("FieldOfView") else 0)
 end
 
 local function readDevices(dt: number)

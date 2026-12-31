@@ -11,11 +11,11 @@ local Maid = require(Shared.Util.Maid)
 local Place = require(Shared.Place)
 local Quality = require(script.Parent.Parent.Quality)
 local State = require(script.Parent.Parent.State)
-local Kit = require(script.Parent.Kit)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
 local Router = require(script.Parent.Router)
 local Settings = require(script.Parent.Settings)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 
 local FirstQuality = {}
 
@@ -45,7 +45,7 @@ function FirstQuality.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Mai
 		Name = "FirstQuality",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-	}, { title = "GRAPHICS", icon = "Settings", pad = if compact then 12 else 22 })
+	}, { title = "Graphics", icon = "Settings", pad = if compact then 12 else 22 })
 	window.root.Size = UDim2.fromOffset(width, window.extra + 2 * line + #CHOICES * (height + gap))
 	local panel = window.body
 	Kit.text(panel, "How should the game look on this device?", if compact then 13 else 19, {
@@ -56,7 +56,7 @@ function FirstQuality.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Mai
 	for i, choice in CHOICES do
 		local y = line + (i - 1) * (height + gap)
 		local button = Kit.button(panel, {
-			text = choice.id:upper(),
+			text = choice.id,
 			style = choice.style :: any,
 			textSize = if compact then 17 else 24,
 			onActivate = function()

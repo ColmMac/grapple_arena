@@ -62,24 +62,46 @@ local function upgrade(model: Model, template: Model)
 	end
 end
 
+local function rackOf(): Instance?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	return assets and assets:FindFirstChild("Weapons")
+end
+
+-- Do the weapons have their real shapes yet (or as good as they will get)?
+function WeaponModels.ready(): boolean
+	local rack = rackOf()
+	return rack == nil or rack:GetAttribute("Ready") ~= false
+end
+
+-- Calls back once they do; at once if that is now
+function WeaponModels.whenReady(callback: () -> ())
+	local rack = rackOf()
+	if not rack or WeaponModels.ready() then
+		callback()
+		return
+	end
+	local connection: RBXScriptConnection
+	connection = rack:GetAttributeChangedSignal("Ready"):Connect(function()
+		if WeaponModels.ready() then
+			connection:Disconnect()
+			callback()
+		end
+	end)
+end
+
 local function upgradeLater(model: Model, template: Model)
-	local assets = ReplicatedStorage:FindFirstChild("Assets") :: Instance
-	if assets:GetAttribute("MeshesReady") ~= false then
+	if WeaponModels.ready() then
 		return
 	end
 	early[model] = template
 	if not listening then
 		listening = true
-		local connection: RBXScriptConnection
-		connection = assets:GetAttributeChangedSignal("MeshesReady"):Connect(function()
-			if assets:GetAttribute("MeshesReady") then
-				connection:Disconnect()
-				listening = false
-				local models = early
-				early = {}
-				for copy, from in models do
-					upgrade(copy, from)
-				end
+		WeaponModels.whenReady(function()
+			listening = false
+			local models = early
+			early = {}
+			for copy, from in models do
+				upgrade(copy, from)
 			end
 		end)
 	end
@@ -128,6 +150,69 @@ function WeaponModels.create(weapon: Types.WeaponId, skin: string?): Model?
 	local model = template:Clone()
 	WeaponModels.applySkin(model, skin)
 	upgradeLater(model, template)
+	return model
+end
+
+local REST = CFrame.new(0, -0.158, 0) * CFrame.Angles(-math.pi / 2, 0, 0) -- where Roblox's own hands hold things
+
+-- Joins the parts of one model to its Handle, and the Handle to a hand
+local function hold(model: Model, hand: BasePart, gripName: string, jointName: string, weapon: Types.WeaponId)
+	local handle = model.PrimaryPart :: BasePart
+	local grip = hand:FindFirstChild(gripName)
+	local offset = WeaponModels.gripOffset(weapon, if grip and grip:IsA("Attachment") then grip.CFrame else REST)
+	model:PivotTo(hand.CFrame * offset)
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			if part ~= handle then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0, weld.Part1 = handle, part
+				weld.Parent = part
+			end
+			part.Massless = true
+			part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+		end
+	end
+	local joint = Instance.new("Motor6D")
+	joint.Name = jointName
+	joint.Part0, joint.Part1 = hand, handle
+	joint.C0 = offset
+	joint.Parent = hand
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			part.Anchored = false
+		end
+	end
+end
+
+--[[
+	Puts a weapon in the hands of a character, instead of the one it holds. Joints are named WeaponGrip (right hand) and
+	OffhandGrip (left hand). Nil if there is no such model or no hand.
+]]
+function WeaponModels.arm(character: Model, weapon: Types.WeaponId, skin: string?): Model?
+	local right, left = character:FindFirstChild("RightHand"), character:FindFirstChild("LeftHand")
+	for _, old in
+		{ character:FindFirstChild("Weapon"), right and right:FindFirstChild("WeaponGrip"), left and left:FindFirstChild("OffhandGrip") }
+	do
+		old:Destroy()
+	end
+	if not (right and right:IsA("BasePart")) then
+		return nil
+	end
+	local model = WeaponModels.create(weapon, skin)
+	if not model then
+		return nil
+	end
+	model.Name = "Weapon"
+	local offhand = model:FindFirstChild("Offhand")
+	model.Parent = character
+	hold(model, right, "RightGripAttachment", "WeaponGrip", weapon)
+	if offhand and offhand:IsA("Model") then
+		if left and left:IsA("BasePart") then
+			hold(offhand, left, "LeftGripAttachment", "OffhandGrip", weapon)
+		else
+			offhand:Destroy()
+		end
+	end
 	return model
 end
 

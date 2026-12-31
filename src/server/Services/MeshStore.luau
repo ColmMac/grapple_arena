@@ -18,7 +18,10 @@
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
+
+local MapConfig = require(ReplicatedStorage.Shared.MapConfig)
 
 local MeshStore = {}
 
@@ -26,6 +29,8 @@ local MeshStore = {}
 MeshStore.MeshIds = {} :: { [string]: number }
 
 local AT_ONCE = 4 -- meshes in the making at the same time; a flood of them is hard on the engine
+local AT_ONCE_FIRST = 8 -- until the weapons and the view of the home screen are there: people are waiting for those
+local VIEW = { up = math.tan(math.rad(25)), across = math.tan(math.rad(25)) * 21 / 9 } -- the home camera on a wide screen
 local FRAME_BUDGET = 0.012 -- seconds of unpacking before letting the server do something else
 local GIVE_UP_AFTER = 4 -- failures without a single success: this place may not make meshes at all
 local COPIED = {
@@ -154,20 +159,66 @@ local function replace(old: BasePart, new: BasePart)
 	old:Destroy()
 end
 
+-- How large a part is in the picture of the home screen; 0 if it is not in it
+local function inView(part: BasePart, camera: CFrame): number
+	local at, radius = camera:PointToObjectSpace(part.Position), part.Size.Magnitude / 2
+	local depth = math.max(-at.Z, 0)
+	if -at.Z < -radius or math.abs(at.X) > depth * VIEW.across + radius * 1.3 or math.abs(at.Y) > depth * VIEW.up + radius * 1.3 then
+		return 0
+	end
+	return radius / math.max(depth, 1)
+end
+
+-- Sorts the meshes from `first` to the end: what the home screen shows comes before the rest, the largest at the front.
+-- Gives back how many meshes the home screen needs altogether, counted from the start of the order.
+local function viewFirst(order: { string }, first: number, waiting: { [string]: { BasePart } }): number
+	local camera = CFrame.lookAt(MapConfig.Stage.eye, MapConfig.Stage.look)
+	local seen: { [string]: number }, place: { [string]: number } = {}, {}
+	local count = first - 1
+	local keys = {}
+	for index = first, #order do
+		local key = order[index]
+		local best = 0
+		for _, part in waiting[key] do
+			best = math.max(best, inView(part, camera))
+		end
+		seen[key], place[key] = best, index
+		count += if best > 0 then 1 else 0
+		table.insert(keys, key)
+	end
+	table.sort(keys, function(a, b)
+		return if seen[a] == seen[b] then place[a] < place[b] else seen[a] > seen[b]
+	end)
+	table.move(keys, 1, #keys, first, order)
+	return count
+end
+
 local function run()
+	local began = os.clock()
 	-- everything that waits for a mesh, by mesh
 	local waiting: { [string]: { BasePart } } = {}
 	local order: { string } = {}
 	local covered: { [string]: { BasePart } } = {} -- collision parts, by the mesh that covers them
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	for _, root in
-		{
-			assets and assets:FindFirstChild("Weapons") or false,
-			workspace:FindFirstChild("Arena") or false,
-			ServerStorage:FindFirstChild("FlagIslands") or false,
-			ReplicatedStorage:FindFirstChild("Maps") or false, -- last: nobody is there yet
-		}
-	do
+	local rack = assets and assets:FindFirstChild("Weapons")
+	local weaponsLeft = 0 -- meshes of weapons that are still to come; they are the first in the order
+	local viewLast = 0 -- the last mesh in the order that the home screen shows
+	local roots: { Instance | false } = {
+		rack or false,
+		workspace:FindFirstChild("Arena") or false,
+		ServerStorage:FindFirstChild("FlagIslands") or false,
+	}
+	-- the maps that wait come last: nobody is there yet. Only the one behind the menu is seen before that.
+	local maps = ReplicatedStorage:FindFirstChild("Maps")
+	for _, map in if maps then maps:GetChildren() else {} do
+		if map:GetAttribute("MapId") == MapConfig.Menu then
+			table.insert(roots, 3, map)
+		else
+			table.insert(roots, map)
+		end
+	end
+	for _, root in roots do
+		local before = #order
 		for _, part in if root then root:GetDescendants() else {} do
 			if part:IsA("BasePart") then
 				local key, stand = part:GetAttribute("Mesh"), part:GetAttribute("StandIn")
@@ -184,12 +235,24 @@ local function run()
 				end
 			end
 		end
+		if root and root == rack then
+			weaponsLeft = #order
+			viewLast = #order
+		elseif root and root:GetAttribute("MapId") == MapConfig.Menu then
+			viewLast = viewFirst(order, before + 1, waiting)
+		end
 	end
 
-	local nextOne, made, failed, running = 1, 0, 0, AT_ONCE
-	local function worker()
-		while nextOne <= #order and not (made == 0 and failed >= GIVE_UP_AFTER) do
-			local key = order[nextOne]
+	local lastWeapon, viewLeft = weaponsLeft, viewLast
+	local nextOne, made, failed, running = 1, 0, 0, AT_ONCE_FIRST
+	local function worker(number: number)
+		while
+			nextOne <= #order
+			and (number <= AT_ONCE or nextOne <= viewLast) -- the extra ones stop after the view
+			and not (made == 0 and failed >= GIVE_UP_AFTER)
+		do
+			local index = nextOne
+			local key = order[index]
 			nextOne += 1
 			local ok, part = pcall(make, key)
 			if not ok and made > 0 then -- one bad moment should not cost a shape
@@ -210,11 +273,26 @@ local function run()
 				failed += 1
 				problem = `{key}: {part}`
 			end
+			if index <= viewLast then
+				viewLeft -= 1
+				if viewLeft == 0 then
+					workspace:SetAttribute("ViewSeconds", os.clock() - began)
+					if RunService:IsStudio() then
+						print(string.format("[MeshStore] the view of the home screen after %.1f seconds", os.clock() - began))
+					end
+				end
+			end
+			if index <= lastWeapon then
+				weaponsLeft -= 1
+				if weaponsLeft == 0 and rack then
+					rack:SetAttribute("Ready", true) -- a weapon in a hand need not wait for the maps
+				end
+			end
 		end
 		running -= 1
 	end
-	for _ = 1, AT_ONCE do
-		task.spawn(worker)
+	for number = 1, AT_ONCE_FIRST do
+		task.spawn(worker, number)
 	end
 	while running > 0 do
 		task.wait()
@@ -237,6 +315,10 @@ function MeshStore.init()
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	if assets then
 		assets:SetAttribute("MeshesReady", false)
+		local rack = assets:FindFirstChild("Weapons")
+		if rack then
+			rack:SetAttribute("Ready", false)
+		end
 	end
 end
 
@@ -250,9 +332,16 @@ function MeshStore.start()
 		end
 		done = true
 		workspace:SetAttribute("MeshSeconds", os.clock() - began)
-		-- WeaponModels waits for this on both sides, to improve models that were copied too early
+		if RunService:IsStudio() then
+			print(string.format("[MeshStore] everything after %.1f seconds", os.clock() - began))
+		end
+		-- WeaponModels waits for Ready on both sides, to improve models that were copied too early
 		local assets = ReplicatedStorage:FindFirstChild("Assets")
 		if assets then
+			local rack = assets:FindFirstChild("Weapons")
+			if rack then
+				rack:SetAttribute("Ready", true) -- also when some could not be made: then the plain shapes are all there is
+			end
 			assets:SetAttribute("MeshesReady", true)
 		end
 	end)

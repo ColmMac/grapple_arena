@@ -1,5 +1,6 @@
 --!strict
 -- The only LocalScript. Starts everything in two steps: init() prepares, start() begins. A part that fails does not stop the others.
+task.spawn(require(script:WaitForChild("OwnAvatar")).load) -- first in the queue: it is what the menu shows
 local Place = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Place"))
 while workspace:GetAttribute("Kind") == "Pending" or workspace:GetAttribute("Map") == "Vote" do
 	task.wait() -- the server is not sure yet what it is for, or where
@@ -25,6 +26,7 @@ local ORDER = {
 	"HealthPadController",
 	"MapController",
 	"DetailController",
+	"MenuAvatar",
 }
 
 local parts: { { name: string, module: any } } = {}

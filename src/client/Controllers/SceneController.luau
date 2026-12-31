@@ -21,9 +21,12 @@ export type Scene = {
 	map: MapConfig.Map?, -- nil: the small arena of duels
 	eye: Vector3, -- where the camera circles
 	look: Vector3, -- and what it looks at
+	stage: Stage?, -- where the player's own fighter stands behind the home screen
 }
+export type Stage = { eye: Vector3, look: Vector3 }
 
 local AWAY = Vector3.new(20000, 0, 0) -- too far to be seen from the arena, near enough for exact positions
+local STAGE: Stage = MapConfig.Stage
 local EFFECTS = { "Atmosphere", "Sky", "Bloom", "Grade", "SunRays" }
 
 local SceneController = {}
@@ -154,6 +157,7 @@ local function choose()
 		map = MapConfig.Maps[id],
 		eye = vector(view.position) + offset,
 		look = vector(view.lookAt) + offset,
+		stage = if id == MapConfig.Menu then { eye = STAGE.eye + offset, look = STAGE.look + offset } else nil,
 	}
 	current = scene
 	light(if scene.map then scene.map.look else nil)

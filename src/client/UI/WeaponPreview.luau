@@ -12,9 +12,9 @@ local WeaponConfig = require(Shared.WeaponConfig)
 local WeaponModels = require(Shared.WeaponModels)
 local CosmeticShow = require(script.Parent.CosmeticShow)
 local Icons = require(script.Parent.Icons)
-local Kit = require(script.Parent.Kit)
+local Kit = require(script.Parent.SoftKit)
 local Layout = require(script.Parent.Layout)
-local Theme = require(script.Parent.Theme)
+local Theme = require(script.Parent.SoftTheme)
 
 local FIELD_OF_VIEW = 24 -- narrow, so that long weapons are not distorted
 local TURN = math.rad(32) -- a second
@@ -202,18 +202,16 @@ function WeaponPreview.new(
 		end
 	end
 	if want.pedestal then
-		-- two steps of white stone under it
+		-- two steps of dark stone under it
 		for i = 1, 2 do
 			local slab = Kit.frame(root, {
 				Name = "Pedestal",
-				BackgroundColor3 = Theme.Color.White,
+				BackgroundColor3 = if i == 1 then Theme.Color.Raised else Theme.Color.Bright,
 				AnchorPoint = Vector2.new(0.5, 1),
 				Position = UDim2.new(0.5, 0, 1, if i == 1 then -3 else -3 - want.pedestal * 0.45),
 				Size = UDim2.new(if i == 1 then 0.78 else 0.6, 0, 0, want.pedestal * 0.62),
 			})
 			Kit.round(slab)
-			Kit.gradient(slab, Color3.fromRGB(236, 242, 255), Color3.fromRGB(118, 134, 172))
-			Kit.stroke(slab)
 		end
 	end
 

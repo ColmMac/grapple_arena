@@ -6,10 +6,11 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
 local Intents = require(script.Parent.Parent.Intents)
 local State = require(script.Parent.Parent.State)
+local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Own = require(script.Parent.Own)
-local Results = require(script.Parent.Results)
 local Root = require(script.Parent.Root)
+local ScoreTable = require(script.Parent.ScoreTable)
 local Theme = require(script.Parent.Theme)
 
 local Scoreboard = {}
@@ -44,7 +45,7 @@ local function show()
 	}, { title = "SCOREBOARD", icon = "Trophy" })
 	local panel = window.root
 	current = { frame = panel, maid = maid }
-	local fill = Results.table(window.body, compact)
+	local fill = ScoreTable.new({ Kit = Kit, Theme = Theme, Icons = Icons }, window.body, compact)
 	maid:give(State.on("Scoreboard", function(scores)
 		fill(scores, Own.id)
 	end))

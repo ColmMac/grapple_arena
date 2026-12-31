@@ -42,6 +42,11 @@ local BEHIND = [[<div style="inset:0;background:linear-gradient(180deg,#6f78c9 0
 <div style="left:47%;top:42%;width:3.2%;height:24%;background:linear-gradient(#e9c9a0,#59436e);border-radius:30% 30% 10% 10%"></div>
 <div style="left:63%;top:44%;width:2.2%;height:15%;background:linear-gradient(#cfa,#4a5a4e);border-radius:30%"></div>]]
 
+-- behind the menus lies the city, and on the home screen somebody stands in front of it (Controllers/MenuAvatar)
+local CITY = [[<div style="inset:0;background:#1d2733 url(../../assets/cards/City.jpg) center 30%/cover;filter:brightness(.75)"></div>]]
+local SOMEBODY = [[<div style="left:0;right:0;top:66%;bottom:0;background:linear-gradient(#5a6472 0 34%,#363d48 34%)"></div>
+<div style="left:50%;top:9%;height:68%;aspect-ratio:.42;transform:translateX(-50%)"><div style="left:33%;top:0;width:34%;height:19%;background:#d9a57c;border-radius:30%"></div><div style="left:22%;top:20%;width:56%;height:37%;background:#39506b;border-radius:8%"></div><div style="left:0;top:20%;width:20%;height:38%;background:#d9a57c;border-radius:20%"></div><div style="right:0;top:20%;width:20%;height:38%;background:#d9a57c;border-radius:20%"></div><div style="left:23%;top:58%;width:26%;height:42%;background:#232c3a"></div><div style="right:23%;top:58%;width:26%;height:42%;background:#232c3a"></div></div>]]
+
 local SIZES = {
 	pc = { 1280, 720 },
 	hd = { 1920, 1080 },
@@ -62,7 +67,8 @@ local function shot(name)
 		end
 	end
 	local path = `build/ui/{name}`
-	fs.writeFile(path .. ".html", E.html(BEHIND))
+	local home = State.get("Stage") == "Avatar"
+	fs.writeFile(path .. ".html", E.html(if home then CITY .. SOMEBODY elseif Router.showsGame() then BEHIND else CITY))
 	count += 1
 end
 

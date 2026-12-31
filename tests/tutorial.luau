@@ -191,7 +191,7 @@ elseif part == "client" then
 				tap("M", 0.1)
 				Engine.run(0.3)
 				for _, d in ann.player.PlayerGui:GetDescendants() do
-					if d.ClassName == "TextLabel" and d.Text == "SKIP TUTORIAL" then
+					if d.ClassName == "TextLabel" and d.Text == "Skip tutorial" then
 						return true
 					end
 				end

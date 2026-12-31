@@ -244,8 +244,8 @@ elseif part == "screen" then
 			end
 		end
 		Engine.run(0.5)
-		check("victory", texts(ann):find("VICTORY 1%-0") ~= nil, texts(ann))
-		check("defeat", texts(bob):find("DEFEAT 0%-1") ~= nil, texts(bob))
+		check("victory", texts(ann):find("Victory 1%-0") ~= nil, texts(ann))
+		check("defeat", texts(bob):find("Defeat 0%-1") ~= nil, texts(bob))
 	end)
 elseif part == "duel" then
 	H.boot({ duel = 1, patch = { ModeConfig = "ModeConfig.Duel.Round = 20" } })
