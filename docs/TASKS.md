@@ -1,6 +1,6 @@
 # Task tracker
 
-Last change: 30 December 2026. Start here to carry on.
+Last change: 31 December 2026. Start here to carry on.
 
 ## Done
 
@@ -22,6 +22,8 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 | Tutorial on its own server: the way there and back | Published place, a new account |
 | Blackwater, the city: is it bright enough to see people, is there too much or too little rain, do the routes feel good | `lune run tools/map_place City`, open `build/GrappleCity.rbxl`; routes in [CITY_ROUTES.md](CITY_ROUTES.md) |
 | Blackwater on a phone: frame rate, and how long the shapes take to appear | Private publish; `MeshSeconds` on workspace |
+| Hollowmere, the park: is the fog right, are people easy to see, does the climb up the wheel feel good, does the coaster work as a slide, are there too many lamps in the air | `lune run tools/map_place Park`, open `build/GrapplePark.rbxl`; routes in [PARK_ROUTES.md](PARK_ROUTES.md) |
+| Hollowmere on a phone, and how much longer a server takes to start with its 197 shapes | Private publish; `MeshSeconds` on workspace |
 | Vote for the map: long enough, clear enough? Does the city behind the menu look the same after a match on the islands? | Play in `build/GrappleArena.rbxl`; `skip` to get there faster |
 | All five arena events | `event CentralCollapse` and so on |
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
@@ -35,9 +37,9 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 - Duels (1v1, 2v2, 3v3): a small symmetrical arena, rounds without respawn, first to 3; queue across servers with teleport, parties, rematch, rating
 - Uploading the sounds (by hand, `tools/audio/upload.md`)
 - Emotes, victory poses
-- A third map for the free slot of the vote ([ADDING_CONTENT.md](ADDING_CONTENT.md#change-the-city-or-add-another-map))
+- A sound of wind and old bulbs for the park
 - A sound of rain for the city
 
 ## Known bugs
 
-None confirmed. Suspected: a fighter thrown onto a launch pad while stunned may slide off the platform it lands on.
+The steps drawn on the ramp up to the station of Blackwater (`p.prop("stair", ...)` in `city_plan.py`) seem to run the wrong way: yaw 0 instead of 180. The ramp itself is right. Found by reading, not yet looked at in Studio. Suspected: a fighter thrown onto a launch pad while stunned may slide off the platform it lands on.
