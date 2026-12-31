@@ -637,6 +637,9 @@ local function interval(puppet: Puppet, camera: Camera?): number
 			return 4
 		end
 	end
+	if State.setting("FarAnimation") == false then -- whoever a blade can reach still moves in every frame
+		return if distance < 45 then 1 elseif distance < 80 then 2 elseif distance < 150 then 4 else 6
+	end
 	return if distance < 80 then 1 elseif distance < 150 then 2 else 3
 end
 

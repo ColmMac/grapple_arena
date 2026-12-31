@@ -84,7 +84,7 @@ Works in Studio only in a published place with Experience Settings > Security > 
 1. `phase Active` with a full arena, then Ctrl+F6 for the MicroProfiler. Look at a frame in the middle of a fight, first on the computer, then on a real phone.
 2. The first suspect is `AnimationController`: it calculates about 620 CFrames for each fighter in each frame. Ten fighters close to the camera are the worst case.
 3. Shift+F5 shows frames per second, F9 > Memory shows whether it grows. Play three matches; after the second one it should stay level.
-4. The same with Settings > Reduced effects.
+4. The same with Settings > Performance > Low, and with single switches of that page to see which one matters.
 
 ### Driven by a script
 

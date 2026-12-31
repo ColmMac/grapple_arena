@@ -215,7 +215,7 @@ The pictures on the cards are taken of the maps themselves: `assets/cards/<id>.j
 | `streets` | a map of the ground in squares | `Util/StreetMap`: how bots walk round houses |
 | `flags` | where the flags stand | `ModeService` |
 
-Walls and floors are plain parts with Roblox's materials, seen and solid at once. The meshes on them have no body. `MapController` makes rain, steam, mist, flicker, beacons and what turns or sways on each client, for every map with a `rain` (0 is a dry night), and keeps only the nearest 40 lights on. The model marks the places with the attribute `Life`. Districts and routes: [CITY_ROUTES.md](CITY_ROUTES.md), [PARK_ROUTES.md](PARK_ROUTES.md).
+Walls and floors are plain parts with Roblox's materials, seen and solid at once. The meshes on them have no body. `MapController` makes rain, steam, mist, flicker, beacons and what turns or sways on each client, for every map with a `rain` (0 is a dry night). `DetailController` draws as much of all this as the Performance settings allow: shadows, glow, the nearest 8 to 40 lamps, and small scenery up to a distance. The presets are in `client/Quality.luau`. The model marks the places with the attribute `Life`. Districts and routes: [CITY_ROUTES.md](CITY_ROUTES.md), [PARK_ROUTES.md](PARK_ROUTES.md).
 
 A visual that is a mesh is a Part with the attribute `Mesh = "Group/Name"`; `MeshStore` swaps in the real MeshPart. If a mesh cannot be made the Part stays: the game must be playable without any mesh.
 

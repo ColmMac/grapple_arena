@@ -19,6 +19,8 @@ H.group("cards show the real thing", { "Cosmetics", "WeaponPreview", "CosmeticSh
 		end
 		ann:press(button)
 	end
+	press("High") -- a new player is asked for their graphics first
+	Engine.run(0.4)
 	press("Cosmetics")
 	Engine.run(0.3)
 	local grid = gui:FindFirstChild("Grid", true)

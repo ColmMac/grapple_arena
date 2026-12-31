@@ -371,6 +371,66 @@ elseif part == "scene" then
 		check("a fight in the city", H.waitPhase("Active", 20), H.phase())
 		Engine.run(1)
 		check("seen from there", current().root == Workspace.Arena and eye().Magnitude < 400, eye())
+
+		local State = ann:module("State")
+		local Quality = ann:module("Quality")
+		-- what is lit, hidden, raining and shaded on Ann's screen with a preset
+		local function drawn(preset)
+			ann:with(function()
+				local settings = table.clone(State.get("Settings"))
+				for name, value in Quality.Presets[preset] do
+					settings[name] = value
+				end
+				State.set("Settings", settings)
+			end)
+			Engine.run(1)
+			return ann:with(function()
+				local lit, hidden, wrong = 0, 0, 0
+				local at = ann.camera.CFrame.Position
+				for _, thing in Workspace.Arena:GetDescendants() do
+					if thing:IsA("PointLight") then
+						lit += if thing.Enabled then 1 else 0
+					elseif thing:IsA("BasePart") and thing.LocalTransparencyModifier > 0 then
+						hidden += 1
+						wrong += if thing.CanCollide
+								or thing.Parent.Name == "Lanterns"
+								or (thing.Position - at).Magnitude < 100
+							then 1
+							else 0
+					end
+				end
+				return {
+					lit = lit,
+					hidden = hidden,
+					wrong = wrong,
+					rain = Workspace.MapEffects.Rain:FindFirstChildOfClass("ParticleEmitter").Rate,
+					shadows = Lighting.GlobalShadows,
+					bloom = Lighting.Bloom.Enabled,
+				}
+			end)
+		end
+		-- the imitated engine leaves the placeholders in place; do what MeshStore does to them
+		for _, folder in Workspace.Arena.Static:GetChildren() do
+			for _, old in folder:GetChildren() do
+				if old:GetAttribute("MeshOnly") then
+					local new = old:Clone()
+					new:SetAttribute("MeshOnly", nil)
+					new.Transparency = 0
+					old:Destroy()
+					new.Parent = folder
+				end
+			end
+		end
+		local high, low = drawn("High"), drawn("Low")
+		check("high: everything", high.lit == 40 and high.hidden == 0 and high.rain > 0 and high.shadows and high.bloom, high.lit)
+		check("low: few lamps", low.lit == 8, low.lit)
+		check("low: far clutter is not drawn", low.hidden > 50, low.hidden)
+		check("but nothing solid, near or for the hook", low.wrong == 0, low.wrong)
+		check("low: no rain, shadows or glow", low.rain == 0 and not low.shadows and not low.bloom)
+		check("others keep their own", Lighting.GlobalShadows == true)
+		local again = drawn("High")
+		check("and back", again.lit == 40 and again.hidden == 0 and again.rain > 0 and again.shadows and again.bloom, again.hidden)
+		H.clean("the presets")
 	end)
 else
 	group("bots play one map after the other", {}, function()

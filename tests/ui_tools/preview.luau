@@ -89,6 +89,11 @@ local function screens(size, tag)
 	match("Intermission", 11, false, 6)
 	E.run(0.4)
 	shot(`{tag}_home`)
+	Router.push("FirstQuality")
+	E.run(0.6)
+	shot(`{tag}_first_quality`)
+	Router.back()
+	E.run(0.6)
 	E.service("Workspace"):SetAttribute("Kind", "Duel")
 	match("Waiting", nil, false, 6)
 	Router.push("Settings")
@@ -127,7 +132,7 @@ local function screens(size, tag)
 			shot(`{tag}_cosmetics_badge`)
 			E.press(E.player.PlayerGui:FindFirstChild("TabAll", true))
 		elseif page == "Settings" then
-			for _, tab in { "Sound", "Touch" } do
+			for _, tab in { "Sound", "Performance", "Touch" } do
 				local button = E.player.PlayerGui:FindFirstChild("Tab" .. tab, true)
 				if button then
 					E.press(button)

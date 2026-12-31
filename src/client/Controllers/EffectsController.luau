@@ -15,6 +15,7 @@ local Blades = require(script.Parent.Effects.Blades)
 local Eliminations = require(script.Parent.Effects.Eliminations)
 local Flight = require(script.Parent.Effects.Flight)
 local Pieces = require(script.Parent.Effects.Pieces)
+local Quality = require(script.Parent.Parent.Quality)
 local Ropes = require(script.Parent.Effects.Ropes)
 local Roster = require(script.Parent.Effects.Roster)
 local State = require(script.Parent.Parent.State)
@@ -582,7 +583,7 @@ function EffectsController.init()
 		AudioController.playAt(what, feet, if entry.id == me then 1 elseif what == "HardLand" then 0.8 else 0.45)
 	end
 	State.on("Settings", function(settings)
-		reduced = settings.ReducedEffects == true
+		reduced = Quality.lean(settings)
 		Pieces.amount = if reduced then 0.35 else 1
 	end)
 	State.CombatFx:Connect(function(fx)

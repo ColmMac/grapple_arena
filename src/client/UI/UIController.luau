@@ -14,6 +14,7 @@ local State = require(script.Parent.Parent.State)
 local Collection = require(script.Parent.Collection)
 local Cosmetics = require(script.Parent.Cosmetics)
 local DamageNumbers = require(script.Parent.DamageNumbers)
+local FirstQuality = require(script.Parent.FirstQuality)
 local Flow = require(script.Parent.Flow)
 local Hud = require(script.Parent.Hud)
 local KillFeed = require(script.Parent.KillFeed)
@@ -131,6 +132,7 @@ function UIController.init()
 	Router.add("Duels", { build = Duels.build, shade = "Full" })
 	Router.add("Statistics", { build = Stats.build, shade = "Full" })
 	Router.add("Settings", { build = Settings.build, shade = "Full" })
+	Router.add("FirstQuality", { build = FirstQuality.build, shade = "Light" })
 	Router.add("Controls", { build = PauseMenu.buildControls, shade = "Full" })
 	Router.add("Pause", { build = PauseMenu.build, shade = "Light", overGame = true })
 	Router.Changed:Connect(applyVisibility)
@@ -176,6 +178,7 @@ function UIController.start()
 		end
 	end)
 	decide()
+	FirstQuality.start()
 
 	-- Match and results may have been sent before this script was listening
 	if not State.get("Match") then

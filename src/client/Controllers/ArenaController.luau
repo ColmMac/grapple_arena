@@ -16,6 +16,7 @@ local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local Layout = require(Shared.ArenaLayout)
 local Types = require(Shared.Types)
 
+local Quality = require(script.Parent.Parent.Quality)
 local State = require(script.Parent.Parent.State)
 
 local ArenaController = {}
@@ -321,7 +322,7 @@ local function stepStreaks(dt: number)
 	end
 	local blowing = workspace:GetAttribute("Wind") ~= nil
 	local centre = camera.CFrame.Position + camera.CFrame.LookVector * 30
-	local shown = if State.setting("ReducedEffects") then FEW_STREAKS else STREAKS
+	local shown = if Quality.lean(State.get("Settings")) then FEW_STREAKS else STREAKS
 	for i, streak in streaks do
 		local at = streak.Position + direction * STREAK_SPEED * dt * (0.7 + 0.06 * (i % 10))
 		-- whatever blows out of the box comes in again on the other side, somewhere else
