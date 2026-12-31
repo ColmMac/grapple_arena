@@ -2,9 +2,10 @@
 --[[
 	What the scene on this screen (SceneController) does by itself: rain round the camera, steam, smoke, mist on the water, lamps that flicker, warning lights, the turning
 	beams, rides that still turn, balloons in the wind, and once in a while a far-off flash. Nothing here matters to the game, and all of it gets less with Reduced effects.
+	The setting MapMotion switches it off: no weather, no smoke, and every lamp burns steadily.
 
 	The model says where: a part with the attribute Life = "Flicker", "Pulse", "Sweep", "Steam", "Smoke", "Mist", "Spin" or "Sway" (tools/blender/city_plan.py, park_plan.py).
-	Lamps also cost: of all the lights in the arena only the nearest ones are on.
+	How many lamps are lit at all: DetailController.
 ]]
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,7 +20,6 @@ local DOT = "rbxasset://textures/particles/explosion01_implosion_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local RING = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
 
-local LIGHTS, FEW_LIGHTS = 40, 20 -- lit at the same time
 local SEEN = { Steam = 190, Smoke = 900, Mist = 240 } -- studs from which on an emitter rests
 local SLOW, QUICK = 0.4, 0.05 -- seconds between looks at what is near, and between steps of the lamps
 local RAIN_OVER = 34 -- studs above the camera where the drops begin
@@ -35,7 +35,6 @@ type Cloud = { part: BasePart, emitter: ParticleEmitter, seen: number, rate: num
 type Loose = { part: BasePart, home: CFrame, foot: CFrame, spins: boolean, phase: number, near: boolean }
 type Turning = { a: Attachment, b: Attachment, at: Vector3, beam: Beam }
 
-local lights: { [PointLight]: BasePart } = {}
 local lamps: { [BasePart]: Lamp } = {}
 local pulses: { [BasePart]: Lamp } = {}
 local clouds: { [BasePart]: Cloud } = {}
@@ -143,10 +142,7 @@ local function sweep(part: BasePart)
 end
 
 local function add(thing: Instance)
-	if thing:IsA("PointLight") and thing.Parent and thing.Parent:IsA("BasePart") then
-		lights[thing] = thing.Parent :: BasePart
-		return
-	elseif not thing:IsA("BasePart") then
+	if not thing:IsA("BasePart") then
 		return
 	end
 	local life = thing:GetAttribute("Life")
@@ -169,33 +165,15 @@ local function add(thing: Instance)
 end
 
 local function remove(thing: Instance)
-	if thing:IsA("PointLight") then
-		lights[thing] = nil
-	elseif thing:IsA("BasePart") then
+	if thing:IsA("BasePart") then
 		lamps[thing], pulses[thing], clouds[thing], loose[thing] = nil, nil, nil, nil
 	end
 end
 
 -- What is near enough to be worth its cost
-local function choose(eye: Vector3, reduced: boolean)
-	local near: { { light: PointLight, away: number } } = {}
-	for light, part in lights do
-		if part.Parent then
-			table.insert(near, { light = light, away = (part.Position - eye).Magnitude })
-		end
-	end
-	table.sort(near, function(a, b)
-		return a.away < b.away
-	end)
-	local most = if reduced then FEW_LIGHTS else LIGHTS
-	for i, each in near do
-		local on = i <= most
-		if each.light.Enabled ~= on then
-			each.light.Enabled = on
-		end
-	end
+local function choose(eye: Vector3, reduced: boolean, still: boolean)
 	for _, each in clouds do
-		each.emitter.Enabled = (each.part.Position - eye).Magnitude < each.seen
+		each.emitter.Enabled = not still and (each.part.Position - eye).Magnitude < each.seen
 		each.emitter.Rate = each.rate * (if reduced then 0.4 else 1)
 	end
 	for _, each in beams do
@@ -297,7 +275,7 @@ local function leave()
 	for _, each in beams do
 		each.beam.Parent:Destroy()
 	end
-	for _, list in { lights, lamps, pulses, clouds, beams, loose } :: { any } do
+	for _, list in { lamps, pulses, clouds, beams, loose } :: { any } do
 		table.clear(list)
 	end
 	if rain and splash then
@@ -342,7 +320,8 @@ function MapController.start()
 			return
 		end
 		local eye = camera.CFrame.Position
-		local reduced = State.setting("ReducedEffects") == true
+		local still = State.setting("MapMotion") == false
+		local reduced = still or State.setting("ReducedEffects") == true
 		if rainPart then
 			-- a little ahead, where they look and where they fly
 			local look = camera.CFrame.LookVector
@@ -352,8 +331,8 @@ function MapController.start()
 		slow -= dt
 		if slow <= 0 then
 			slow = SLOW
-			choose(eye, reduced)
-			weather(eye, (map.rain :: number) * (if reduced then 0.3 else 1))
+			choose(eye, reduced, still)
+			weather(eye, (map.rain :: number) * (if still then 0 elseif reduced then 0.3 else 1))
 		end
 		quick -= dt
 		if quick > 0 then

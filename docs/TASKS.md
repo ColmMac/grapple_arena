@@ -31,6 +31,7 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 | Phone, tablet, gamepad | Device emulation, then a private publish |
 | Saving | Published place |
 | Frame rate on a phone with ten fighters | MicroProfiler |
+| Performance settings: how much faster are Low and Medium on a weak phone, does scenery pop in too visibly on Low | Settings > Performance, on Blackwater and Hollowmere |
 
 ## Not started
 

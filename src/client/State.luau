@@ -31,6 +31,15 @@ State.DefaultSettings = {
 	InterfaceVolume = 0.8,
 	DamageNumbers = true,
 	ReducedEffects = false,
+	-- looks for speed; the presets are in Quality.luau
+	Shadows = true,
+	GlowEffects = true,
+	MapLights = "All", -- "Few", "Some", "All"
+	SceneryDistance = "Far", -- "Near", "Medium", "Far"
+	MapMotion = true,
+	FullEffects = true,
+	FarAnimation = true,
+	QualityAsked = false, -- has the player been asked for a preset? UI/FirstQuality
 	AutoSprint = true,
 	SwingMode = "Mouse", -- "Mouse": the way the mouse moves; "Movement": the way you walk
 	TouchScale = 1,

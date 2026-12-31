@@ -44,7 +44,7 @@ function Samples.profile()
 			DamageDealt = 48210,
 			PlayTime = 13200,
 		},
-		settings = {},
+		settings = { QualityAsked = true },
 		challenges = {
 			{ id = "a", text = "Knock 5 fighters off the edge", progress = 3, goal = 5, reward = 60, done = false },
 			{ id = "b", text = "Win a match with the Spear", progress = 0, goal = 1, reward = 120, done = false },

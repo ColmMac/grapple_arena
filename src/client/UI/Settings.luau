@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
+local Quality = require(script.Parent.Parent.Quality)
 local State = require(script.Parent.Parent.State)
 local TouchController = require(script.Parent.Parent.Controllers.TouchController)
 local Format = require(script.Parent.Format)
@@ -39,9 +40,11 @@ local function save()
 end
 Settings.save = save
 
-function Settings.change(name: string, value: any)
+function Settings.changeAll(values: { [string]: any })
 	local new = table.clone(State.get("Settings"))
-	new[name] = value
+	for name, value in values do
+		new[name] = value
+	end
 	unsaved = new
 	State.set("Settings", new)
 	if saveThread then
@@ -51,6 +54,10 @@ function Settings.change(name: string, value: any)
 		saveThread = nil
 		save()
 	end)
+end
+
+function Settings.change(name: string, value: any)
+	Settings.changeAll({ [name] = value })
 end
 
 type Row = {
@@ -64,6 +71,8 @@ type Row = {
 	format: ((number) -> string)?,
 	items: { { id: string, text: string } }?,
 	press: (() -> ())?,
+	read: ((settings: { [string]: any }) -> any)?, -- for a row that stands for several settings
+	write: ((value: any) -> ())?,
 	touch: boolean?, -- only where there is a touch screen
 }
 
@@ -122,6 +131,42 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 		rows = {
 			{ name = "DamageNumbers", text = "Damage numbers", kind = "Toggle" },
 			{ name = "ReducedEffects", text = "Reduced effects", note = "Less movement and fewer particles", kind = "Toggle" },
+		},
+	},
+	{
+		id = "Performance",
+		text = "Performance",
+		rows = {
+			{
+				name = "Quality",
+				text = "Quality",
+				note = "Sets everything below. Low is the fastest",
+				kind = "Choice",
+				items = { { id = "Low", text = "Low" }, { id = "Medium", text = "Medium" }, { id = "High", text = "High" } },
+				read = Quality.of,
+				write = function(id)
+					Settings.changeAll(Quality.Presets[id])
+				end,
+			},
+			{ name = "Shadows", text = "Shadows", kind = "Toggle" },
+			{ name = "GlowEffects", text = "Glow and clouds", note = "Bloom, sun rays and clouds", kind = "Toggle" },
+			{
+				name = "MapLights",
+				text = "Lamps",
+				note = "How many are lit at once",
+				kind = "Choice",
+				items = { { id = "Few", text = "Few" }, { id = "Some", text = "Some" }, { id = "All", text = "All" } },
+			},
+			{
+				name = "SceneryDistance",
+				text = "Small scenery",
+				note = "Up to where it is drawn",
+				kind = "Choice",
+				items = { { id = "Near", text = "Near" }, { id = "Medium", text = "Medium" }, { id = "Far", text = "Far" } },
+			},
+			{ name = "MapMotion", text = "Living maps", note = "Rain, smoke, mist and moving scenery", kind = "Toggle" },
+			{ name = "FullEffects", text = "Full fight effects", note = "All particles, trails and flashes", kind = "Toggle" },
+			{ name = "FarAnimation", text = "Smooth far fighters", note = "Off: they move in fewer steps", kind = "Toggle" },
 		},
 	},
 	{
@@ -267,7 +312,11 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 					Position = UDim2.fromScale(1, 0.5),
 					Size = UDim2.fromOffset(controlWidth, math.max(canvas.target, 44)),
 				}
-				local value = State.setting(row.name)
+				local read = row.read
+				local value = if read then read(State.get("Settings")) else State.setting(row.name)
+				local write = row.write or function(new: any)
+					Settings.change(row.name, new)
+				end
 				if row.kind == "Slider" then
 					local _, set = Kit.slider(line, {
 						min = row.min or 0,
@@ -288,10 +337,12 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 					end, place)
 					setters[row.name] = set
 				elseif row.kind == "Choice" then
-					local _, set = Kit.choice(line, row.items or {}, value, function(new)
-						Settings.change(row.name, new)
-					end, place)
-					setters[row.name] = set
+					local _, set = Kit.choice(line, row.items or {}, value, write, place)
+					setters[row.name] = if read
+						then function()
+							set(read(State.get("Settings")))
+						end
+						else set
 				else
 					Kit.button(line, {
 						text = "EDIT LAYOUT",
@@ -317,6 +368,7 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		textSize = if compact then 12 else 16,
 		onActivate = function()
 			local new = table.clone(State.DefaultSettings)
+			new.QualityAsked = State.setting("QualityAsked") -- not a preference: nobody is asked twice
 			Settings.change("MasterVolume", new.MasterVolume) -- marks everything as unsaved
 			unsaved = new
 			State.set("Settings", new)
