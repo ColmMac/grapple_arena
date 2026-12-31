@@ -77,7 +77,31 @@ if part == "rules" then
 		check("even: half of what is possible", Rules.change(1000, 1000, 1, 50) == 16 and Rules.change(1000, 1000, 0, 50) == -16)
 		check("beating a better one is worth more", Rules.change(1000, 1300, 1, 50) > 25)
 		check("never below the floor", 110 + Rules.change(110, 100, 0, 0) >= 100)
-		check("tiers", Rules.tier(1000).name == "Silver" and Rules.tier(3000).name == "Legend" and Rules.tier(0).name == "Bronze")
+		check("a win always pays", Rules.change(3000, 100, 1, 50) >= 1 and Rules.change(2000, 100, 1, 0, -1) >= 1)
+		check("a loss never does", Rules.change(100, 3000, 0, 50) <= 0 and Rules.change(200, 3000, 0, 0, 1) <= -1)
+		check("placements move further", Rules.change(1000, 1000, 1, 4) == 60 and Rules.change(1000, 1000, 1, 5) == 16)
+		check("and count how well you fought", Rules.change(1000, 1000, 1, 0, 1) == 80 and Rules.change(1000, 1000, 0, 0, 0.5) == -50)
+		check("later only the result counts", Rules.change(1000, 1000, 1, 5, 1) == 16)
+		local scores = { [1] = 300, [2] = 100 }
+		check("performance", Rules.performance(scores, { 1, 2 }, 1) == 0.5 and Rules.performance(scores, { 1, 2 }, 2) == -0.5)
+		check("nobody scored", Rules.performance({ [1] = 0, [2] = 0 }, { 1, 2 }, 1) == 0)
+		check("somebody left", Rules.performance({ [1] = 300 }, { 1, 2 }, 1) == 0)
+	end)
+	group("ranks", { "DuelRules" }, function()
+		local Ranks = Engine.require(H.Shared.Util.Ranks)
+		check("six tiers of three and one on top", #Ranks.List == 19)
+		check("unranked until placed", Ranks.shown(1500, 4).name == "Unranked" and Ranks.shown(1500, 5).name ~= "Unranked")
+		check("the ends", Ranks.of(0).name == "Bronze I" and Ranks.of(9999).name == "Legend")
+		check("each begins where it says", Ranks.of(1000).name == "Gold I" and Ranks.of(999).name == "Silver III")
+		local fine = true
+		for i, rank in Ranks.List do
+			fine = fine and rank.index == i and Ranks.of(rank.from) == rank and (i == 1 or rank.from > Ranks.List[i - 1].from)
+		end
+		check("in order, without gaps", fine)
+		local share, above, missing = Ranks.progress(1025)
+		check("half way", share == 0.5 and above.name == "Gold II" and missing == 25)
+		share, above = Ranks.progress(5000)
+		check("nothing above the top", share == 1 and above == nil)
 	end)
 elseif part == "queue" then
 	lobby()
@@ -246,7 +270,7 @@ else
 			bob:leave()
 			check("the one who stayed has won", H.waitPhase("Results", 10), H.phase())
 			Engine.run(0.3)
-			check("and gains", duels(ann).rating == 1024 and duels(ann).wins == 1, duels(ann).rating)
+			check("and gains", duels(ann).rating == 1060 and duels(ann).wins == 1, duels(ann).rating)
 			local saved = nil
 			for _, store in Services.stores.stores do
 				for key, entry in store do
@@ -256,7 +280,7 @@ else
 				end
 			end
 			Engine.run(3)
-			check("the one who ran has lost", saved and saved.rating == 976 and saved.losses == 1, saved and saved.rating)
+			check("the one who ran has lost", saved and saved.rating == 920 and saved.losses == 1, saved and saved.rating)
 			check("home afterwards", Engine.untilTrue(12, function()
 				return #Cloud.travels == 1 and Cloud.travels[1].code == nil
 			end) or (Cloud.travels[1] and Cloud.travels[1].code == ""), #Cloud.travels)
@@ -271,8 +295,8 @@ else
 			Engine.run(0.4)
 		end
 		beat()
-		check("ratings move against each other", duels(ann).rating == 1024 and duels(bob).rating == 976, duels(ann).rating)
-		check("and are shown", ann:last("Results").duel.change == 24 and bob:last("Results").duel.change == -24)
+		check("ratings move against each other", duels(ann).rating == 1080 and duels(bob).rating == 920, duels(ann).rating)
+		check("and are shown", ann:last("Results").duel.change == 80 and bob:last("Results").duel.change == -80)
 		local function says(client: any, text: string): boolean
 			for _, d in client.player.PlayerGui:GetDescendants() do
 				if d.ClassName == "TextLabel" and d.Text:find(text, 1, true) then
@@ -281,7 +305,7 @@ else
 			end
 			return false
 		end
-		check("rank on the results", says(ann, "Silver 1024 (+24)"))
+		check("rank on the results", says(ann, "Placement duels 1/5"))
 		check("rematch is offered", says(ann, "REMATCH"))
 		ann:press(ann.player.PlayerGui:FindFirstChild("Continue", true))
 		Engine.run(0.4)

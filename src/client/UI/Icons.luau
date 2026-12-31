@@ -6,6 +6,7 @@
 	  rot    turned by this many degrees          r     corner radius (99 = round)
 	  line   only an outline, this thick          cut   only half of it: the half facing this many degrees (0 = right, 90 = down)
 	  dark   0 to 1, darker than the icon's colour
+	  flat   not lit from above, for faces put together from several shapes
 	  c      a colour of its own, whatever the icon is tinted
 	  parts  a group: shapes that turn together around the middle of the grid
 ]]
@@ -13,7 +14,7 @@ local Theme = require(script.Parent.Theme)
 
 local Icons = {}
 
-type Shape = {
+export type Shape = {
 	x: number?,
 	y: number?,
 	w: number?,
@@ -23,6 +24,7 @@ type Shape = {
 	line: number?,
 	cut: number?,
 	dark: number?,
+	flat: boolean?,
 	c: Color3?,
 	parts: { Shape }?,
 }
@@ -335,7 +337,7 @@ local function build(parent: Instance, shapes: { Shape }, k: number, color: Colo
 			local long = (w + 2 * more) * (if shape.cut % 90 == 0 then 1 else math.sqrt(2))
 			gradient.Transparency = if grow then half(0.5 - more / long) else HALF
 			gradient.Parent = part
-		elseif not grow and not shape.line then
+		elseif not grow and not shape.line and not shape.flat then
 			local gradient = Instance.new("UIGradient")
 			gradient.Color = LIGHT
 			gradient.Rotation = 90 - turn
@@ -345,8 +347,8 @@ local function build(parent: Instance, shapes: { Shape }, k: number, color: Colo
 	end
 end
 
--- An icon of `size` units, square. props: any Frame property (Position, AnchorPoint, LayoutOrder...). plain: without the outline
-function Icons.make(parent: Instance?, name: string, size: number, color: Color3, props: { [string]: any }?, plain: boolean?): Frame
+-- Draws any shapes; `make` does it for those in the list above
+function Icons.draw(parent: Instance?, shapes: { Shape }, size: number, color: Color3, props: { [string]: any }?, plain: boolean?): Frame
 	local icon = Instance.new("Frame")
 	icon.Name = "Icon"
 	icon.BackgroundTransparency = 1
@@ -356,13 +358,18 @@ function Icons.make(parent: Instance?, name: string, size: number, color: Color3
 	for key, value in props or {} do
 		(icon :: any)[key] = value
 	end
-	local shapes, k = SHAPES[name] or SHAPES.Diamond, size / 24
+	local k = size / 24
 	if not plain then
 		build(icon, shapes, k, color, 0, math.max(1.5, 1.3 / k)) -- small icons need a relatively thicker one to show at all
 	end
 	build(icon, shapes, k, color, 0)
 	icon.Parent = parent
 	return icon
+end
+
+-- An icon of `size` units, square. props: any Frame property (Position, AnchorPoint, LayoutOrder...). plain: without the outline
+function Icons.make(parent: Instance?, name: string, size: number, color: Color3, props: { [string]: any }?, plain: boolean?): Frame
+	return Icons.draw(parent, SHAPES[name] or SHAPES.Diamond, size, color, props, plain)
 end
 
 function Icons.has(name: string): boolean

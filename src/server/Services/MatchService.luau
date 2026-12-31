@@ -891,7 +891,7 @@ local function finish(): Types.Results
 	local _, rows = safely("adding up the score", ScoreService.finish)
 	rows = rows or {}
 	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares, mode.teams, winnerTeam)
-	local _, ratings = safely("rating a duel", DuelService.finish, winnerTeam)
+	local _, ratings = safely("rating a duel", DuelService.finish, winnerTeam, rows)
 	for _, left in gone do
 		local amount = payLeaver(left)
 		if amount > 0 then

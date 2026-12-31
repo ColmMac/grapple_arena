@@ -10,6 +10,7 @@ local Maid = require(Shared.Util.Maid)
 local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
 local ProgressionConfig = require(Shared.ProgressionConfig)
+local Ranks = require(Shared.Util.Ranks)
 local Signal = require(Shared.Util.Signal)
 local State = require(script.Parent.Parent.State)
 local Board = require(script.Parent.Board)
@@ -19,9 +20,9 @@ local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Own = require(script.Parent.Own)
 local Parts = require(script.Parent.Parts)
+local RankBadge = require(script.Parent.RankBadge)
 local Theme = require(script.Parent.Theme)
 local WeaponPreview = require(script.Parent.WeaponPreview)
-local DuelRules = require(Shared.Util.DuelRules)
 
 local Color, Font = Theme.Color, Theme.Font
 
@@ -232,7 +233,8 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	if not results then
 		return nil
 	end
-	local animate = counted ~= results.matchId and not Theme.calm()
+	local fresh = counted ~= results.matchId
+	local animate = fresh and not Theme.calm()
 	counted = results.matchId
 	local margin = if compact then 12 else 48
 	local winner = nil
@@ -289,22 +291,61 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	end
 
 	if duel then
-		local tier = DuelRules.tier(duel.rating)
-		local label = Kit.heading(
-			frame,
-			`{tier.name} {duel.rating} ({if duel.change >= 0 then "+" else ""}{duel.change})`,
-			if compact then 17 else 32,
-			{
-				Name = "Rating",
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -margin, 0, if compact then 12 else 28),
-				Size = UDim2.fromOffset(if compact then 230 else 460, if compact then 30 else 46),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				TextColor3 = tier.color,
-			}
-		)
+		local rank = Ranks.shown(duel.rating, duel.games)
+		local before = Ranks.of(duel.rating - duel.change)
+		local size = if compact then 42 else 84
+		local gain = `{if duel.change >= 0 then "+" else ""}{duel.change}`
+		local textSize = if compact then 15 else 28
+		local badge = RankBadge.make(frame, rank, size, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -margin, 0, if compact then 5 else 6),
+		})
+		local label = Kit.heading(frame, if rank.index == 0 then "UNRANKED" else `{rank.name:upper()}  {gain}`, textSize, {
+			Name = "Rating",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -margin - size - (if compact then 8 else 16), 0, if compact then 5 else 10),
+			Size = UDim2.fromOffset(if compact then 230 else 460, math.ceil(textSize * 1.25)),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextColor3 = rank.color,
+		})
+		local share, above, missing = Ranks.progress(duel.rating)
+		local detail = if above then `{missing} points to {above.name}` else `{Format.number(duel.rating)} points`
+		if rank.index == 0 then
+			share, detail = duel.games / Ranks.Placements, `Placement duels {duel.games}/{Ranks.Placements}`
+		end
+		local barWidth = if compact then 150 else 280
+		local right = UDim2.new(1, -margin - size - (if compact then 8 else 16), 0, if compact then 26 else 50)
+		local bar = Kit.bar(frame, rank.color, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = right,
+			Size = UDim2.fromOffset(barWidth, if compact then 6 else 12),
+		})
+		Kit.text(frame, detail, if compact then 10 else 15, {
+			Name = "RankDetail",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = right + UDim2.fromOffset(0, if compact then 9 else 18),
+			Size = UDim2.fromOffset(if compact then 200 else 400, if compact then 13 else 20),
+			FontFace = Font.Strong,
+			TextXAlignment = Enum.TextXAlignment.Right,
+		})
+		local rose = rank.index > 0 and not duel.placed and rank.index > before.index
 		if animate then
+			-- from where it stood; after a new rank it fills from nothing, after a lost one it falls from full
+			local from = if rank.index == 0
+				then math.max(0, share - 1 / Ranks.Placements)
+				elseif duel.placed or rose then 0
+				elseif rank.index < before.index then 1
+				else (Ranks.progress(duel.rating - duel.change))
+			bar.set(from, true)
+			maid:give(task.delay(0.6, bar.set, share))
 			Kit.pop(label, 1.3, 0.4)
+			Kit.pop(badge, 1.3, 0.4)
+		else
+			bar.set(share, true)
+		end
+		if fresh and (duel.placed or rose) then
+			local words = if duel.placed then "YOUR FIRST RANK" elseif rank.tier ~= before.tier then "NEW RANK" else "RANK UP"
+			RankBadge.reveal(frame, canvas, words, rank, not animate, maid)
 		end
 	end
 

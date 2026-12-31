@@ -46,6 +46,9 @@ group("talking to it", { "DevService" }, function()
 			"currency x",
 			"mastery",
 			"mastery Spear",
+			"rank",
+			"rank x",
+			"ranked off",
 			"event",
 			"strike",
 			"god",
@@ -57,6 +60,14 @@ group("talking to it", { "DevService" }, function()
 	do
 		check(`"{line}" without what it needs does not break`, say(line, 40):find("failed") == nil, Workspace:GetAttribute("DevAnswer"))
 	end
+end)
+group("ranks", { "DevService", "DuelService" }, function()
+	say("rank 1300 5 2")
+	local own = H.S.Data.get(ann.player).duels["2"]
+	check("the rating is set", own.rating == 1300 and own.wins == 5, Workspace:GetAttribute("DevAnswer"))
+	check("and named", Workspace:GetAttribute("DevAnswer"):find("Diamond I", 1, true) ~= nil, Workspace:GetAttribute("DevAnswer"))
+	check("bots can count", say("ranked on"):find("do not") == nil and H.S.Duel.botsCount == true)
+	say("ranked off")
 end)
 group("dummies", FIGHT, function()
 	H.S.Combat.setEnabled(true)

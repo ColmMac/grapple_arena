@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local DuelRules = require(Shared.Util.DuelRules)
+local Ranks = require(Shared.Util.Ranks)
 local Net = require(Shared.Net)
 local Place = require(Shared.Place)
 local Types = require(Shared.Types)
@@ -17,8 +18,9 @@ local DuelServers = require(script.Parent.Parent.DuelServers)
 local TravelService = require(script.Parent.TravelService)
 
 local DuelService = {}
+DuelService.botsCount = false -- only DevService changes this, to try the ranks alone in Studio
 
-type Rated = { [number]: { player: Player, team: number, rating: number } }
+type Rated = { [number]: { player: Player?, team: number, rating: number } }
 local rated: Rated? = nil -- the running duel, if it counts
 local size = "1"
 local voters: { [Player]: boolean } = {} -- true: wants another
@@ -62,8 +64,8 @@ function DuelService.begin(participants: { Types.Participant })
 	size = tostring(Place.teamSize())
 	local list: Rated, count = {}, 0
 	for _, who in participants do
-		if who.player and who.team then
-			local own = record(who.player)
+		if who.team and (who.player or DuelService.botsCount) then
+			local own = if who.player then record(who.player) else nil
 			list[who.id] = { player = who.player, team = who.team, rating = if own then own.rating else DuelRules.Start }
 			count += 1
 		end
@@ -73,10 +75,12 @@ function DuelService.begin(participants: { Types.Participant })
 	end
 end
 
-local function settle(id: number, score: number): { rating: number, change: number }?
+-- performance: see DuelRules.performance
+local function settle(id: number, score: number, performance: number): Types.DuelResult?
 	local list = rated
 	local own = if list then list[id] else nil
-	if not list or not own then
+	local player = if own then own.player else nil
+	if not list or not own or not player then
 		return nil
 	end
 	local sum, count = 0, 0
@@ -87,13 +91,20 @@ local function settle(id: number, score: number): { rating: number, change: numb
 		end
 	end
 	local result
-	DataService.update(own.player, function(profile)
+	DataService.update(player, function(profile)
 		local mine = profile.duels[size]
-		local change = DuelRules.change(mine.rating, sum / math.max(count, 1), score, mine.wins + mine.losses)
+		local before = mine.wins + mine.losses
+		local change = DuelRules.change(mine.rating, sum / math.max(count, 1), score, before, performance)
 		mine.rating += change
 		mine.wins += if score == 1 then 1 else 0
 		mine.losses += if score == 0 then 1 else 0
-		result = { rating = mine.rating, change = change }
+		local games = mine.wins + mine.losses
+		result = {
+			rating = mine.rating,
+			change = change,
+			games = games,
+			placed = before < Ranks.Placements and games >= Ranks.Placements,
+		}
 	end)
 	return result
 end
@@ -104,16 +115,24 @@ local settled: { [number]: boolean } = {}
 function DuelService.left(id: number)
 	if rated and rated[id] and not settled[id] then
 		settled[id] = true
-		settle(id, 0)
+		settle(id, 0, -1)
 	end
 end
 
 -- The duel is over. Returns what it did to everybody's rating; empty if it did not count.
-function DuelService.finish(winner: number?): { [number]: { rating: number, change: number } }
+function DuelService.finish(winner: number?, rows: { Types.ScoreRow }): { [number]: Types.DuelResult }
 	local out = {}
+	local scores: { [number]: number }, everybody = {}, {}
+	for _, row in rows do
+		scores[row.id] = row.score
+	end
+	for id in rated or {} :: Rated do
+		table.insert(everybody, id)
+	end
 	for id, own in rated or {} :: Rated do
 		if not settled[id] then
-			local result = settle(id, if not winner then 0.5 elseif own.team == winner then 1 else 0)
+			local score = if not winner then 0.5 elseif own.team == winner then 1 else 0
+			local result = settle(id, score, DuelRules.performance(scores, everybody, id))
 			if result then
 				out[id] = result
 			end

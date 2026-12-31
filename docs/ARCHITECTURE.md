@@ -144,6 +144,8 @@ In the live game Play sends a new player to a reserved server (`Kind` = `Tutoria
 
 Duels run on reserved servers of the same place. `DuelQueue` (parties, tickets in a MemoryStore sorted map, matchmaking) works on the servers of the big arena, `DuelService` (sides, rating, rematch, the way home) on the server of a duel, `TravelService` teleports and tries again. `DuelServers.luau` holds what the new server must know before anything else loads; it travels through a MemoryStore, never through a client. Who meets whom and what a duel does to a rating is pure code in `Util/DuelRules.luau`. A rating only changes if every place was taken by a person; leaving early is a loss.
 
+The ranks are in `Util/Ranks.luau`: Bronze, Silver, Gold, Platinum, Diamond and Master with I, II and III (III is the best), then Legend. Each size of duel has its own. A rank is read off the rating and never saved. Nobody has one before 5 decided duels (`Ranks.Placements`); in those the rating moves up to 120 points, plus or minus 20 for fighting better or worse than the others (`DuelRules.performance`: the own share of the score). Afterwards only the result counts, up to 32 points. A division is 50 points; an average player (1000) is Gold I. `UI/RankBadge.luau` draws the badges from frames, so nothing is uploaded; `lune run tests/ui_tools/preview ranks` draws them all.
+
 On the server of a duel the menu has MAIN ARENA in place of DUELS; it asks for the way home again if the first journey failed. Studio can neither reserve servers nor teleport, so there it only says so. There `tools/duel_place` stands in for the duel server, and `tests/queue` plays the whole way with an imitated MemoryStore.
 
 ## Arena
