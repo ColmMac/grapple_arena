@@ -1,5 +1,7 @@
 --!strict
 -- Pure: who meets whom in the duel queue, and what a duel does to a rating. No services, so the tests can run it alone.
+local Ranks = require(script.Parent.Ranks)
+
 local DuelRules = {}
 
 DuelRules.Start = 1000 -- rating before the first duel
@@ -7,32 +9,41 @@ DuelRules.Least = 100
 
 local BOTS_AFTER = 20 -- seconds of waiting; then bots take the places nobody took
 local WINDOW, WIDER = 100, 25 -- how far ratings may be apart: at first, and how much more with every second
-local STEP, NEW_STEP, NEW_FOR = 32, 48, 10 -- the most a duel can change; more in somebody's first few
+local STEP = 32 -- the most a duel can change
+local PLACING_STEP, PLACING_SKILL = 120, 20 -- during the placements: the same, and what fighting well or badly adds
 
 export type Ticket = { key: string, ids: { number }, rating: number, since: number }
 export type Pairing = { teams: { { Ticket } }, people: number }
 
-local TIERS = {
-	{ from = 1600, name = "Legend", color = Color3.fromRGB(255, 96, 96) },
-	{ from = 1400, name = "Diamond", color = Color3.fromRGB(120, 214, 255) },
-	{ from = 1250, name = "Platinum", color = Color3.fromRGB(120, 240, 200) },
-	{ from = 1100, name = "Gold", color = Color3.fromRGB(255, 206, 74) },
-	{ from = 950, name = "Silver", color = Color3.fromRGB(206, 218, 234) },
-	{ from = 0, name = "Bronze", color = Color3.fromRGB(226, 150, 92) },
-}
-function DuelRules.tier(rating: number): { name: string, color: Color3 }
-	for _, tier in TIERS do
-		if rating >= tier.from then
-			return tier
+-- How well somebody fought compared with everybody else in the duel: -1 did nothing, 0 their fair share, 1 twice that or more.
+-- 0 as well if somebody has left, because then there is nothing fair to compare with.
+function DuelRules.performance(scores: { [number]: number }, everybody: { number }, id: number): number
+	local sum = 0
+	for _, each in everybody do
+		local score = scores[each]
+		if not score then
+			return 0
 		end
+		sum += score
 	end
-	return TIERS[#TIERS]
+	return if sum > 0 then math.clamp(scores[id] * #everybody / sum - 1, -1, 1) else 0
 end
 
--- score: 1 won, 0.5 drawn, 0 lost. games: how many rated duels came before.
-function DuelRules.change(own: number, other: number, score: number, games: number): number
+-- score: 1 won, 0.5 drawn, 0 lost. games: how many decided duels came before. performance only counts during the placements.
+-- A win never costs anything and a loss never pays.
+function DuelRules.change(own: number, other: number, score: number, games: number, performance: number?): number
 	local expected = 1 / (1 + 10 ^ ((other - own) / 400))
-	local change = math.round((if games < NEW_FOR then NEW_STEP else STEP) * (score - expected))
+	local change
+	if games < Ranks.Placements then
+		change = math.round(PLACING_STEP * (score - expected) + PLACING_SKILL * (performance or 0))
+	else
+		change = math.round(STEP * (score - expected))
+	end
+	if score == 1 then
+		change = math.max(change, 1)
+	elseif score == 0 then
+		change = math.min(change, -1)
+	end
 	return math.max(change, DuelRules.Least - own)
 end
 

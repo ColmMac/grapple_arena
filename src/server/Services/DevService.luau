@@ -18,6 +18,8 @@ local BotService = require(script.Parent.BotService)
 local CombatService = require(script.Parent.CombatService)
 local DamageService = require(script.Parent.DamageService)
 local DataService = require(script.Parent.DataService)
+local DuelRules = require(ReplicatedStorage.Shared.Util.DuelRules)
+local DuelService = require(script.Parent.DuelService)
 local FighterService = require(script.Parent.FighterService)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local GrappleService = require(script.Parent.GrappleService)
@@ -27,6 +29,7 @@ local ModeService = require(script.Parent.ModeService)
 local Place = require(ReplicatedStorage.Shared.Place)
 local MovementService = require(script.Parent.MovementService)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Ranks = require(ReplicatedStorage.Shared.Util.Ranks)
 local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
 local ProgressionRules = require(ReplicatedStorage.Shared.Util.ProgressionRules)
 local SpawnService = require(script.Parent.SpawnService)
@@ -456,6 +459,31 @@ Commands.mastery = {
 			profile.mastery[weapon] = { xp = ProgressionRules.xpAt(level) }
 		end)
 		return if ok then `{weapon} at level {level}` else "your data is not loaded"
+	end,
+}
+
+Commands.rank = {
+	usage = "rank <rating> [duels] [1|2|3]   your rating and how many duels you have won, in 1v1 unless you say so. rank 1000 0   unranked again",
+	run = function(player, words)
+		local rating = tonumber(words[2])
+		if not player or not rating then
+			return "rank needs a rating"
+		end
+		rating = math.clamp(math.floor(rating), DuelRules.Least, 1e5)
+		local games = math.clamp(math.floor(tonumber(words[3]) or Ranks.Placements), 0, 1e6)
+		local size = tostring(math.clamp(math.floor(tonumber(words[4]) or 1), 1, 3))
+		local ok = DataService.update(player, function(profile)
+			profile.duels[size] = { rating = rating, wins = games, losses = 0 }
+		end)
+		return if ok then `{size}v{size}: {Ranks.shown(rating, games).name}, {rating}` else "your data is not loaded"
+	end,
+}
+
+Commands.ranked = {
+	usage = "ranked [on|off]   duels with bots count for your rank too, from the next duel on",
+	run = function(_, words)
+		DuelService.botsCount = onOff(words[2], DuelService.botsCount)
+		return `duels with bots {if DuelService.botsCount then "count" else "do not count"}`
 	end,
 }
 

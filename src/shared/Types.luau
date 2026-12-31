@@ -152,6 +152,9 @@ export type KillEntry = {
 	streak: number, -- the killer's streak after this one
 }
 
+-- games: decided duels so far, this one included. placed: it was the last placement, so this is the first rank.
+export type DuelResult = { rating: number, change: number, games: number, placed: boolean }
+
 export type Results = {
 	matchId: number,
 	rows: { ScoreRow }, -- best first
@@ -159,7 +162,7 @@ export type Results = {
 	mode: string?,
 	scores: { number }?, -- of the teams, in a team mode
 	winnerTeam: number?, -- nil for a draw
-	duel: { rating: number, change: number }?, -- what a rated duel did to the receiving player
+	duel: DuelResult?, -- what a rated duel did to the receiving player
 	mine: {
 		placement: number,
 		currency: number,

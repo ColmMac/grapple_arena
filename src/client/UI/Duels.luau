@@ -1,6 +1,7 @@
 --!strict
 --[[
-	The page for duels: one card for each size with the own rank, the button that searches, and the party beside them.
+	The page for duels: one card for each size with the own rank, all the ranks below them where there is room, the button that
+	searches, and the party beside it all.
 	The server decides everything; the buttons only ask.
 ]]
 local Players = game:GetService("Players")
@@ -8,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DuelRules = require(Shared.Util.DuelRules)
+local Ranks = require(Shared.Util.Ranks)
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
 local State = require(script.Parent.Parent.State)
@@ -15,6 +17,7 @@ local Format = require(script.Parent.Format)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Parts = require(script.Parent.Parts)
+local RankBadge = require(script.Parent.RankBadge)
 local Theme = require(script.Parent.Theme)
 
 local Color, Font = Theme.Color, Theme.Font
@@ -57,13 +60,17 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 	-- sizes
 	local cardWidth = (left - 2 * gap) / 3
 	local marks: { (boolean) -> () } = {}
-	local labels: { { tier: TextLabel, rating: TextLabel, record: TextLabel } } = {}
+	local ladderHeight = if compact or Parts.pageHeight(canvas) < 400 then 0 else 104
+	local cardHeight = Parts.pageHeight(canvas) - findHeight - gap - (if ladderHeight > 0 then ladderHeight + gap else 0)
+	local badgeSize = math.floor(math.min(cardWidth * 0.62, cardHeight * 0.38))
+	type Labels = { badge: Frame?, shown: number?, holder: Frame, tier: TextLabel, bar: Kit.Bar, detail: TextLabel, record: TextLabel }
+	local labels: { Labels } = {}
 	local show: () -> ()
 	for size = 1, 3 do
 		local card, mark = Kit.card(body, {
 			Name = "Size" .. size,
 			Position = UDim2.fromOffset((size - 1) * (cardWidth + gap), 0),
-			Size = UDim2.new(0, cardWidth, 1, -findHeight - gap),
+			Size = UDim2.new(0, cardWidth, 1, cardHeight - Parts.pageHeight(canvas)),
 		}, {
 			color = ({ Color3.fromRGB(48, 132, 255), Color3.fromRGB(172, 66, 255), Color3.fromRGB(255, 130, 24) })[size],
 			onActivate = function()
@@ -81,12 +88,57 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 				TextColor3 = color,
 			})
 		end
-		line(`{size}V{size}`, if compact then 26 else 56, 0.2, Color.Text)
+		line(`{size}V{size}`, if compact then 20 else 36, 0.1, Color.Text)
 		labels[size] = {
-			tier = line("", if compact then 14 else 24, 0.5, Color.Text),
-			rating = line("", if compact then 18 else 36, 0.68, Color.Gold),
-			record = line("", if compact then 11 else 16, 0.87, Color.Text),
+			holder = Kit.frame(card, {
+				Name = "Rank",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.41),
+				Size = UDim2.fromOffset(badgeSize, badgeSize),
+			}),
+			tier = line("", if compact then 14 else 24, 0.67, Color.Text),
+			bar = Kit.bar(card, Color.Gold, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.765),
+				Size = UDim2.new(0.8, 0, 0, if compact then 7 else 12),
+			}),
+			detail = line("", if compact then 10 else 14, 0.845, Color.Text),
+			record = line("", if compact then 10 else 14, 0.93, Color.Muted),
 		}
+	end
+	-- every rank there is, the lowest first
+	local steps: { { tier: string, name: TextLabel, back: Frame } } = {}
+	if ladderHeight > 0 then
+		local ladder = Kit.panel(body, {
+			Name = "Ladder",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, -findHeight - gap),
+			Size = UDim2.fromOffset(left, ladderHeight),
+		}, { well = true })
+		for i, tier in Ranks.Tiers do
+			local share = 1 / #Ranks.Tiers
+			local back = Kit.frame(ladder, {
+				Name = tier.name,
+				BackgroundColor3 = tier.color,
+				BackgroundTransparency = 1,
+				Position = UDim2.new((i - 1) * share, 4, 0, 5),
+				Size = UDim2.new(share, -8, 1, -10),
+			})
+			Kit.round(back, 7)
+			local best = Ranks.List[1]
+			for _, rank in Ranks.List do
+				best = if rank.tier == tier.name then rank else best
+			end
+			RankBadge.make(back, best, 54, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6) })
+			local name = Kit.text(back, tier.name, Kit.fit(tier.name, 14, left * share - 12), {
+				AnchorPoint = Vector2.new(0, 1),
+				Position = UDim2.new(0, 0, 1, -5),
+				Size = UDim2.new(1, 0, 0, 18),
+				FontFace = Font.Strong,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			})
+			steps[i] = { tier = tier.name, name = name, back = back }
+		end
 	end
 	local find = Kit.button(body, {
 		text = "FIND A DUEL",
@@ -245,12 +297,38 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 			mark(i == size)
 			local own = profile and profile.duels and profile.duels[tostring(i)]
 			local rating = if own then own.rating else DuelRules.Start
-			local tier = DuelRules.tier(rating)
-			local fresh = not own or own.wins + own.losses == 0
-			labels[i].tier.Text = if fresh then "Unranked" else tier.name
-			labels[i].tier.TextColor3 = if fresh then Color.Text else tier.color
-			labels[i].rating.Text = Format.number(rating)
-			labels[i].record.Text = if own then `{own.wins} won, {own.losses} lost` else ""
+			local games = if own then own.wins + own.losses else 0
+			local rank = Ranks.shown(rating, games)
+			local label = labels[i]
+			if label.shown ~= rank.index then -- this runs twice a second, and a badge is many frames
+				label.shown = rank.index
+				if label.badge then
+					label.badge:Destroy()
+				end
+				label.badge = RankBadge.make(label.holder, rank, badgeSize)
+				label.tier.Text = rank.name:upper()
+				label.tier.TextColor3 = rank.color
+				label.bar.setColor(rank.color)
+			end
+			if rank.index == 0 then
+				label.bar.set(games / Ranks.Placements)
+				label.detail.Text = `{if compact then "Placed" else "Placement duels"} {games}/{Ranks.Placements}`
+			else
+				local share, above, missing = Ranks.progress(rating)
+				label.bar.set(share)
+				label.detail.Text = if not above
+					then `{Format.number(rating)} points`
+					elseif compact then `{missing} to go`
+					else `{missing} points to {above.name}`
+			end
+			label.record.Text = if own then `{own.wins} won, {own.losses} lost` else ""
+			if i == size then
+				for _, step in steps do
+					local mine = step.tier == rank.tier
+					step.back.BackgroundTransparency = if mine then 0.7 else 1
+					step.name.TextColor3 = if mine then Color.Text else Color.Muted
+				end
+			end
 		end
 		if not info or not info.available then
 			find.setText(if compact then "LIVE GAME ONLY" else "ONLY IN THE LIVE GAME")

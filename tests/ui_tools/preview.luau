@@ -335,7 +335,7 @@ local function screens(size, tag)
 	shot(`{tag}_toast`)
 	do
 		local duel = Samples.results(2)
-		duel.mode, duel.scores, duel.winnerTeam, duel.duel = "DUEL", { 3, 1 }, 1, { rating = 1124, change = 21 }
+		duel.mode, duel.scores, duel.winnerTeam, duel.duel = "DUEL", { 3, 1 }, 1, { rating = 1124, change = 16, games = 14, placed = false }
 		for i, row in duel.rows do
 			row.team = i
 		end
@@ -344,8 +344,36 @@ local function screens(size, tag)
 		E.receive("RematchVotes", { open = true, yes = 1, all = 2, mine = false })
 		E.run(2.5)
 		shot(`{tag}_duel_results`)
+		duel = table.clone(duel)
+		duel.matchId += 1
+		duel.duel = { rating = 1210, change = 74, games = 5, placed = true }
+		E.press(E.player.PlayerGui:FindFirstChild("Leave", true))
+		E.receive("Results", duel)
+		match("Results", 14, true, duel.matchId)
+		E.run(1)
+		shot(`{tag}_duel_placed`)
+		E.run(4)
 		E.press(E.player.PlayerGui:FindFirstChild("Leave", true)) -- or the next size begins on this screen
 	end
+end
+
+-- Every badge, large and as small as it gets
+if #wanted == 0 or table.find(wanted, "ranks") then
+	E.setView(1280, 720, {})
+	local Ranks = E.require(E.service("ReplicatedStorage").Shared.Util.Ranks)
+	local RankBadge = E.require(client.UI.RankBadge)
+	local sheet = E.make("ScreenGui", "Ranks")
+	sheet.DisplayOrder = 100
+	sheet.Parent = E.player.PlayerGui
+	local all = { Ranks.Unranked, table.unpack(Ranks.List) }
+	for i, rank in all do
+		local x, y = (i - 1) % 7 * 180 + 10, (i - 1) // 7 * 225 + 10
+		RankBadge.make(sheet, rank, 130, { Position = E.roblox.UDim2.fromOffset(x, y + 10) })
+		RankBadge.make(sheet, rank, 34, { Position = E.roblox.UDim2.fromOffset(x + 136, y + 100) })
+	end
+	E.run(0.2)
+	shot("ranks")
+	sheet:Destroy()
 end
 
 for tag, size in SIZES do
