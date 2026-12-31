@@ -1,6 +1,6 @@
-"""blender -b --factory-startup -P tools/blender/build_all.py -- [--only weapons,arena,city] [--renders] [--blend]
+"""blender -b --factory-startup -P tools/blender/build_all.py -- [--only weapons,arena,city,park] [--renders] [--blend]
 
-Builds every model and writes build/assets (<name>.bin and <name>.json for weapons, arena and city) for tools/bake.luau.
+Builds every model and writes build/assets (<name>.bin and <name>.json for weapons, arena, city and park) for tools/bake.luau.
 --blend also saves assets/blender/*.blend, --renders makes assets/previews. In an open Blender, run it with
 exec(compile(open(path).read(), path, "exec"), {"__file__": path, "ARGS": ["--blend"]}).
 """
@@ -9,12 +9,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import importlib
-import kit, scene, weapons, pieces, arena, city_plan, city_pieces, city, previews
-for module in (kit, scene, weapons, pieces, arena, city_plan, city_pieces, city, previews):
+import kit, scene, weapons, pieces, arena, city_plan, city_pieces, park_plan, park_pieces, city, previews
+for module in (kit, scene, weapons, pieces, arena, city_plan, city_pieces, park_plan, park_pieces, city, previews):
     importlib.reload(module)  # an open Blender remembers the last version
 
 args = globals().get("ARGS", sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-only = args[args.index("--only") + 1].split(",") if "--only" in args else ["weapons", "arena", "city"]
+only = args[args.index("--only") + 1].split(",") if "--only" in args else ["weapons", "arena", "city", "park"]
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "build", "assets")
 
@@ -73,4 +73,17 @@ if "city" in only:
         scene.save(os.path.join(ROOT, "assets/blender/city.blend"))
     if "--renders" in args:
         previews.arena_pictures(os.path.join(ROOT, "assets/previews"), previews.CITY_VIEWS)
+if "park" in only:
+    plan, layout = park_plan.lay_out()
+    park_plan.write(layout)
+    park_pieces.LEGS[:] = plan.legs
+    P = city.build(plan, layout, {}, "Park")
+    write("park", P.meshes, dict(arenas={"ParkArena": dict(parts=P.parts, groups=P.groups)}))
+    print("park (arena)", arena.count(P), "lights", sum(1 for q in P.parts if q.get("light")))
+    if "--blend" in args or "--renders" in args:
+        previews.city_scene(P)
+    if "--blend" in args:
+        scene.save(os.path.join(ROOT, "assets/blender/park.blend"))
+    if "--renders" in args:
+        previews.arena_pictures(os.path.join(ROOT, "assets/previews"), previews.PARK_VIEWS)
 print(f"done in {time.time() - t0:.0f} s")
