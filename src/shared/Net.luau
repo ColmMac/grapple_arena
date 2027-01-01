@@ -13,9 +13,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Guard = require(script.Parent.Util.Guard)
+local Swing = require(script.Parent.Util.Swing)
 
 local TAU = math.pi * 2
 local ANGLE, YAW, PITCH = Guard.number(-TAU, TAU), Guard.number(-TAU, TAU), Guard.number(-math.pi / 2, math.pi / 2)
+local BLOW = Guard.number(-Swing.PITCH_MOST, Swing.PITCH_MOST) -- a blow from the rope may be aimed straight down, see Util/Assist
 local SEQ, ID = Guard.integer(0, 2 ^ 31), Guard.string(40)
 
 type Request = { rate: number, burst: number, checks: { Guard.Check }, unreliable: boolean?, reply: boolean? }
@@ -26,10 +28,10 @@ local Requests: { [string]: Request } = {
 	Attack = {
 		rate = 12,
 		burst = 8,
-		checks = { Guard.oneOf({ "Light", "ChargeStart", "ChargeRelease", "StrikeRelease" }), ANGLE, YAW, PITCH, SEQ },
+		checks = { Guard.oneOf({ "Light", "ChargeStart", "ChargeRelease", "StrikeRelease" }), ANGLE, YAW, BLOW, SEQ },
 	},
 	Special = { rate = 4, burst = 3, checks = { ANGLE, YAW, PITCH, SEQ } },
-	RopeMove = { rate = 4, burst = 3, checks = { ANGLE, YAW, PITCH, SEQ } }, -- the special on the rope
+	RopeMove = { rate = 4, burst = 3, checks = { ANGLE, YAW, BLOW, SEQ } }, -- the special on the rope
 	Block = { rate = 10, burst = 8, checks = { Guard.boolean, YAW } },
 	Dash = { rate = 4, burst = 3, checks = { Guard.vector3(1.05), SEQ } },
 	Grapple = { rate = 6, burst = 6, checks = { Guard.part, Guard.vector3(1000) } }, -- the part the hook is in, where on it (its own space)

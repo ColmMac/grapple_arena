@@ -29,7 +29,8 @@ local AnimationController = {}
 
 local player = Players.LocalPlayer
 
-type Strike = { attack: Poses.Attack, t0: number, yaw: number, pitch: number, length: number }
+-- assisted: the own blow goes to somebody, not to where the camera looks
+type Strike = { attack: Poses.Attack, t0: number, yaw: number, pitch: number, length: number, assisted: boolean }
 type Hold = { attack: Poses.Attack, t0: number }
 type Prediction = { at: number, kind: string, strike: Strike? }
 type Fall = { at: number, dir: Vector3, over: boolean }
@@ -146,6 +147,7 @@ local function begin(puppet: Puppet, info: any)
 		yaw = info.yaw or puppet.yaw,
 		pitch = info.pitch or 0,
 		length = Poses.duration(def),
+		assisted = info.assisted == true,
 	}
 	puppet.hold, puppet.inspectAt = nil, nil
 	puppet.flipAt = -1e9
@@ -596,8 +598,9 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 		if t >= strike.length then
 			puppet.strike = nil
 		else
-			local pitch = if puppet.own then motion.aimPitch else strike.pitch
-			local weight, legs = Poses.attack(strike.attack, t, motion.time, aimFrame(puppet, puppet.yaw, pitch), motion.speed, layer)
+			local pitch = if puppet.own and not strike.assisted then motion.aimPitch else strike.pitch
+			local yaw = if strike.assisted then strike.yaw else puppet.yaw
+			local weight, legs = Poses.attack(strike.attack, t, motion.time, aimFrame(puppet, yaw, pitch), motion.speed, layer)
 			Skeleton.mix(body, layer, weight, legs * (1 - 0.7 * math.max(motion.air, puppet.slide)))
 		end
 	end

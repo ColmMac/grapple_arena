@@ -203,6 +203,18 @@ GameConfig.Rush = {
 	ParriedLift = 0.15,
 }
 
+-- Who a swing strike or a rope move is aimed at, since the camera has to steer the rope: Util/Assist. In degrees.
+GameConfig.Assist = {
+	Angle = 100, -- at most this far from where the player looks
+	FlightExtra = 20, -- or flies; looking at somebody counts this much more
+	Keep = 8, -- somebody else has to be this much closer to take over the mark
+	Reach = 0.95, -- share of a blade it counts on: the flight is never quite what was expected
+	Near = 5, -- studs out of reach at which a blow is still aimed at somebody, though without a mark
+	DragAngle = 50, -- Reel In, from where the player looks
+	BurstAngle = 22, -- Slipstream, the same
+	BurstTurn = 12, -- and how far it bends the flight
+}
+
 GameConfig.Net = {
 	MaxRewind = 0.22, -- seconds a hit may look into the past to match what the attacker saw
 	MaxWindupCredit = 0.1, -- wind-up already served on the attacker's screen

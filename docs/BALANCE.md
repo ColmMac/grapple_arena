@@ -107,6 +107,11 @@ Speed is what makes a blow from the rope strong. The low hook points (18 and 24 
 | `ParriedPush` | 0.7 of the attacker's speed | parrying a fast attacker is worth too little or too much |
 | `Grapple.FighterRange`, `FighterTime` | 50 studs, 2 s | fighters are hooked from too far away |
 | `Grapple.PullStun` | 0.3 s | a pull is a sure hit (lower it) |
+| `Assist.Angle`, `FlightExtra` | 100°, 20° | blows from the rope pick people the player did not mean (lower the first, raise the second) |
+| `Assist.Reach`, `Near` | 95%, 5 studs | the mark promises blows that miss (lower `Reach`), or blows a little out of reach go to people too eagerly (lower `Near`) |
+| `Assist.DragAngle`, `BurstAngle`, `BurstTurn` | 50°, 22°, 12° | Reel In takes the wrong one, or Slipstream is bent too much (lower them) |
+
+The swing strike and the rope moves aim at somebody in reach by themselves, because the camera has to steer the rope. That changes only the aim: range, walls, guards and dodges count as ever. In simulated fly-bys at somebody in reach it lifts the share of blows that land from 12 to 56% (looking along the flight) to nearly all, so if the rope gets too strong, look here first.
 
 Running, dashes and lunges never count: ground combat is what it was.
 

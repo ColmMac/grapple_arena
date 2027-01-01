@@ -548,6 +548,12 @@ local function playThrough(size, touch)
 		State.set("HookFoe", nil)
 		State.set("Hook", true)
 		check(not brackets.Enabled and diamond.Visible, `{where}: a thing gets the frame and no brackets`)
+		local mark = gui:FindFirstChild("StrikeMark")
+		State.set("StrikeFoe", foe)
+		check(mark ~= nil and mark.Enabled and mark.Adornee == foe.HumanoidRootPart, `{where}: the mark is on who the blow goes to`)
+		inspect(`{where} strike mark`, touch)
+		State.set("StrikeFoe", nil)
+		check(mark ~= nil and not mark.Enabled, `{where}: and goes away again`)
 	end
 	local function storm()
 		for i = 1, 40 do

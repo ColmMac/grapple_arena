@@ -15,6 +15,7 @@ local Swing = {}
 
 Swing.CHEST_HEIGHT = 0.6 -- above the root part's centre
 Swing.PITCH_SHARE = 0.65 -- how much of the camera's tilt the swing follows
+Swing.PITCH_MOST = math.pi / 2 / Swing.PITCH_SHARE -- the tilt that makes it go straight up or down
 Swing.BODY_RADIUS = 1.35 -- a fighter's body for hits: an upright capsule
 Swing.BODY_HALF = 1.6
 
