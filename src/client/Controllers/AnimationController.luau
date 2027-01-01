@@ -14,6 +14,9 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Maid = require(Shared.Util.Maid)
+local ModeConfig = require(Shared.ModeConfig)
+local Net = require(Shared.Net)
+local ProgressionConfig = require(Shared.ProgressionConfig)
 local Swing = require(Shared.Util.Swing)
 local WeaponConfig = require(Shared.WeaponConfig)
 local State = require(script.Parent.Parent.State)
@@ -84,6 +87,7 @@ type Puppet = {
 	hitDir: Vector3,
 	fall: Fall?,
 	inspectAt: number?,
+	inspectStyle: string?, -- of the cosmetic they wear
 	winner: boolean,
 }
 
@@ -242,7 +246,25 @@ local function alreadyPlayed(puppet: Puppet, fx: any): boolean
 	return false
 end
 
+-- Returns whether they have their hands free for it
+local function showOff(puppet: Puppet): boolean
+	if puppet.strike or puppet.hold or puppet.fall then
+		return false
+	end
+	local worn = puppet.model:GetAttribute("Inspect")
+	local item = if typeof(worn) == "string" then ProgressionConfig.Cosmetics[worn] else nil
+	freeze(puppet, 0.15)
+	puppet.inspectAt, puppet.inspectStyle = os.clock(), if item then item.style else nil
+	return true
+end
+
 local HANDLERS: { [string]: (fx: any) -> () } = {
+	Inspect = function(fx)
+		local puppet = find(fx.id)
+		if puppet and not puppet.own then
+			showOff(puppet)
+		end
+	end,
 	Swing = function(fx)
 		local puppet = find(fx.id)
 		if puppet and not (puppet.own and alreadyPlayed(puppet, fx)) then
@@ -514,7 +536,7 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 			puppet.inspectAt = nil
 			freeze(puppet, 0.2)
 		else
-			local weight = Poses.inspect(weapon, t, layer)
+			local weight = Poses.inspect(weapon, t, layer, puppet.inspectStyle)
 			Skeleton.mix(body, layer, weight, weight * (1 - math.clamp(motion.speed / 6, 0, 1)))
 		end
 	elseif puppet.winner and not strike and motion.speed < 6 then
@@ -777,6 +799,7 @@ local function add(model: Instance)
 		hitDir = Vector3.zAxis,
 		fall = nil,
 		inspectAt = nil,
+		inspectStyle = nil,
 		winner = false,
 	}
 	puppets[model] = puppet
@@ -789,11 +812,21 @@ local function add(model: Instance)
 	puppet.humanoid.BreakJointsOnDeath = false
 end
 
+-- Whoever has won celebrates: the best one, or the whole team that is ahead
 local function crown(phase: string?)
+	local over = phase == "Ending" or phase == "Results"
 	local first = (State.get("Scoreboard") or {})[1]
-	local id = if (phase == "Ending" or phase == "Results") and first then first.id else nil
+	local objective = State.get("Objective")
+	local mode = if objective then ModeConfig.Modes[objective.mode] else nil
 	for _, puppet in puppets do
-		puppet.winner = id ~= nil and puppet.id == id
+		if not over then
+			puppet.winner = false
+		elseif objective and mode and mode.teams then
+			local team = ModeConfig.leader(objective.scores)
+			puppet.winner = team ~= nil and puppet.model:GetAttribute("Team") == team
+		else
+			puppet.winner = first ~= nil and puppet.id == first.id
+		end
 	end
 end
 
@@ -815,9 +848,9 @@ function AnimationController.init()
 	end)
 	Intents.Inspect:Connect(function()
 		local puppet = find(player.UserId)
-		if puppet and not puppet.strike and not puppet.hold and not puppet.fall then
-			freeze(puppet, 0.15)
-			puppet.inspectAt = os.clock()
+		local running = puppet ~= nil and puppet.inspectAt ~= nil
+		if puppet and showOff(puppet) and not running then
+			Net.send("Inspect") -- so that everybody else sees it too
 		end
 	end)
 end

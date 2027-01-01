@@ -915,10 +915,105 @@ end
 
 Poses.INSPECT_TIME = 2.6
 
--- Holds the weapon up, turns it in the light and gives it one twirl
-function Poses.inspect(weapon: string, t: number, body: Body): number
+-- Both hands for an inspect: `position` and the way of the blade for the right one, the left one is its mirror image
+local function show(body: Body, position: Vector3, dir: Vector3, edge: Vector3, turn: CFrame, mirror: CFrame)
+	body.main = attach(body, handle(position, dir, edge) * turn)
+	body.off = attach(body, mirrored(position, dir, edge) * mirror)
+end
+
+-- The inspects that can be bought, by the `style` of the cosmetic. k: 0 to 1 through it. The torso has to be set before the hands.
+local INSPECTS: { [string]: (k: number, body: Body) -> () } = {
+	-- Twice round the wrist beside the shoulder, quicker and quicker, then held still
+	Spin = function(k, body)
+		local round = 4 * math.pi * ramp(k, 0.14, 0.72)
+		local brace = ramp(k, 0.08, 0.2) * (1 - ramp(k, 0.72, 0.86))
+		body.rootPos = Vector3.new(0, -0.12 - 0.08 * brace, 0)
+		body.waistYaw, body.waistRoll = -0.2 - 0.12 * brace, -0.05 * brace
+		body.neckYaw = -0.25
+		show(
+			body,
+			Vector3.new(1.05, 0.1, -1),
+			Vector3.new(0.12, 1, -0.15),
+			Vector3.new(0, 0, -1),
+			CFrame.Angles(round, 0, 0),
+			CFrame.Angles(round, 0, 0)
+		)
+	end,
+	-- Upright in front of the face, a nod, then swept down and out to the side
+	Salute = function(k, body)
+		local sweep = ramp(k, 0.56, 0.74)
+		local nod = ramp(k, 0.3, 0.42) * (1 - ramp(k, 0.5, 0.6))
+		body.rootPos = Vector3.new(0, 0.02, 0)
+		body.waistPitch, body.waistYaw = 0.05 - 0.22 * nod, -0.3 * sweep
+		body.neckPitch, body.neckYaw = 0.08 - 0.35 * nod, 0.2 * sweep
+		body.rightFoot, body.leftFoot = Vector3.new(0.06, 0, 0.05), Vector3.new(-0.06, 0, 0.05) -- heels together
+		show(
+			body,
+			Vector3.new(0.3, 0.05, -1.15):Lerp(Vector3.new(1.55, -0.45, -0.65), sweep),
+			Vector3.new(-0.04, 1, 0.02):Lerp(Vector3.new(0.75, -0.35, -0.6), sweep),
+			Vector3.new(1, 0, 0),
+			CFrame.identity,
+			CFrame.identity
+		)
+	end,
+	-- Down with the knees, up over the head with two turns, and caught low again
+	Toss = function(k, body)
+		local dip = ramp(k, 0.06, 0.2) * (1 - ramp(k, 0.2, 0.32)) + ramp(k, 0.62, 0.72) * (1 - ramp(k, 0.76, 0.9))
+		local up = ramp(k, 0.2, 0.4) * (1 - ramp(k, 0.5, 0.7))
+		local round = 4 * math.pi * ramp(k, 0.22, 0.68)
+		body.rootPos = Vector3.new(0, -0.1 - 0.42 * dip + 0.1 * up, 0)
+		body.waistPitch = -0.12 * dip + 0.14 * up
+		body.neckPitch = 0.45 * up -- eyes on it
+		show(
+			body,
+			Vector3.new(0.75, -0.55 - 0.3 * dip, -1.05):Lerp(Vector3.new(0.55, 1.55, -0.55), up),
+			Vector3.new(0.2, 1, -0.25),
+			Vector3.new(0, 0, -1),
+			CFrame.Angles(round, 0, 0),
+			CFrame.Angles(round, 0, 0)
+		)
+	end,
+	-- A figure of eight across the body, three turns, ending with arms wide open
+	Flourish = function(k, body)
+		local through = ramp(k, 0.1, 0.72)
+		local wide = ramp(k, 0.68, 0.82)
+		local side = math.sin(through * 4 * math.pi) * (1 - wide)
+		local round = 6 * math.pi * through
+		body.rootPos = Vector3.new(0.1 * side, -0.2 + 0.1 * wide, 0)
+		body.rootYaw = -0.1 - 0.25 * side
+		body.waistYaw, body.waistRoll = -0.12 - 0.4 * side, -0.1 * side
+		body.waistPitch = 0.12 * wide
+		body.neckYaw, body.neckPitch = 0.45 * side, 0.15 * wide
+		body.leftHand = attach(body, CFrame.new(-0.95 - 0.7 * wide, -0.8 + 0.85 * wide, -0.45)).Position
+		show(
+			body,
+			Vector3.new(0.75 + 0.5 * side, 0, -1.15):Lerp(Vector3.new(1.6, 0.35, -0.5), wide),
+			Vector3.new(0.35 * side, 1, -0.2):Lerp(Vector3.new(0.7, 0.7, -0.1), wide),
+			Vector3.new(0.4 * side, 0, -1),
+			CFrame.Angles(round, 0, 0) * CFrame.Angles(0, 0.5 * side, 0),
+			CFrame.Angles(round, 0, 0) * CFrame.Angles(0, -0.5 * side, 0)
+		)
+	end,
+}
+
+-- Holds the weapon up, turns it in the light and gives it one twirl; or the one that was bought
+function Poses.inspect(weapon: string, t: number, body: Body, bought: string?): number
 	local style = Poses.style(weapon)
 	local k = math.clamp(t / Poses.INSPECT_TIME, 0, 1)
+	local other = if bought then INSPECTS[bought] else nil
+	if other then
+		body.spin = 0
+		body.rootPitch, body.rootYaw, body.rootRoll = 0, -0.1, 0
+		body.waistPitch, body.waistYaw, body.waistRoll = 0.02, -0.12, 0
+		body.neckPitch, body.neckYaw, body.neckRoll = 0.02, 0, 0
+		body.left = 0
+		body.rightFoot, body.leftFoot = Vector3.new(0.25, 0, 0.2), Vector3.new(-0.2, 0, -0.25)
+		body.rightToe, body.leftToe, body.knees = 0, 0, if style.dual then 0 else -0.1
+		body.leftHand = attach(body, CFrame.new(-0.9, -0.95, -0.5)).Position
+		other(k, body)
+		free(body)
+		return ramp(k, 0, 0.1) * (1 - ramp(k, 0.9, 1))
+	end
 	local roll = math.rad(200) * ramp(k, 0.15, 0.55)
 	local twirl = 2 * math.pi * ramp(k, 0.62, 0.9)
 	body.spin = 0

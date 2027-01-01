@@ -277,6 +277,10 @@ do
 			sound("victory", weapon)
 			Poses.inspect(weapon, i * 0.05, body)
 			sound("inspect", weapon)
+			for _, style in { "Spin", "Salute", "Toss", "Flourish" } do
+				Poses.inspect(weapon, i * 0.05, body, style)
+				sound(`inspect {style}`, weapon)
+			end
 			local attack = Poses.newAttack(weapon, "Charged", WeaponConfig.attack(weapon, "Charged", 1), way, 1)
 			Poses.hold(attack, i * 0.04, i * 0.1, CFrame.new(), 0, body)
 			sound("hold", weapon)

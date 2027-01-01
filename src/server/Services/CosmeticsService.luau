@@ -1,5 +1,6 @@
 --!strict
 -- Buying and wearing cosmetics. The client only names an item; price, ownership and mastery are looked up here.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.ProgressionConfig)
@@ -93,6 +94,18 @@ end
 function CosmeticsService.init()
 	Net.handle("BuyCosmetic", CosmeticsService.buy)
 	Net.handle("EquipCosmetic", CosmeticsService.equip)
+	-- Nothing but looks, so it is passed on as it is. Their own device has already shown it to them.
+	Net.on("Inspect", function(player: Player)
+		local fighter = FighterService.ofPlayer(player)
+		if not fighter or not fighter.alive or fighter.state ~= "Idle" then
+			return
+		end
+		for _, other in Players:GetPlayers() do
+			if other ~= player then
+				Net.fire(other, "CombatFx", { k = "Inspect", id = fighter.id } :: Types.CombatFx)
+			end
+		end
+	end)
 	-- a save that arrives after its owner has spawned
 	DataService.Loaded:Connect(refresh)
 end

@@ -38,6 +38,7 @@ local Requests: { [string]: Request } = {
 	HookFighter = { rate = 6, burst = 6, checks = { Guard.integer(-2 ^ 53, 2 ^ 53) } }, -- fighter id
 	Slide = { rate = 8, burst = 12, checks = { Guard.boolean } }, -- begins, ends
 	AirJump = { rate = 4, burst = 4, checks = {} },
+	Inspect = { rate = 1, burst = 3, checks = {} }, -- shows off the weapon; only for others to see
 	LetGo = { rate = 6, burst = 6, checks = {} }, -- of the rope
 	Aim = { rate = 24, burst = 16, checks = { YAW, PITCH }, unreliable = true },
 	-- match

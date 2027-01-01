@@ -234,6 +234,7 @@ export type CombatFx =
 	| { k: "Dash", id: number, dir: Vector3, t0: number }
 	| { k: "Slide", id: number, on: boolean }
 	| { k: "AirJump", id: number }
+	| { k: "Inspect", id: number } -- shows off the weapon, in the way they wear
 	| { k: "Grapple", id: number, part: BasePart, at: Vector3, t0: number, seconds: number? } -- at: in the part's own space. seconds: gone by itself after that
 	| { k: "GrappleEnd", id: number, refused: boolean?, cut: boolean? } -- refused: there never was a rope as far as the server is concerned. cut: by a blow
 	| { k: "GrappleReady", id: number, roped: boolean } -- a fast hit or an elimination: no cooldown. roped: for the rope still in use

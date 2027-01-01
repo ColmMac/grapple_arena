@@ -104,6 +104,9 @@ local GOOD: { [string]: () -> { any } } = {
 	HookFighter = function()
 		return { -1 }
 	end,
+	Inspect = function()
+		return {}
+	end,
 	LetGo = function()
 		return {}
 	end,
@@ -253,6 +256,30 @@ if part == "requests" then
 			Engine.run(0.3)
 		end
 		check("no invented weapon", H.Weapons.Weapons[H.fighter(eve).weapon] ~= nil)
+	end)
+	group("showing off", FIGHT, function()
+		local eve, bob = Engine.clients[1], Engine.clients[2]
+		local mine = H.fighter(eve)
+		if not mine then
+			return
+		end
+		H.fresh(mine, H.fighter(bob))
+		Engine.run(1.2)
+		eve:forget()
+		bob:forget()
+		eve:send("Inspect")
+		Engine.run(0.3)
+		check("everybody else is told", #H.fx(bob, "Inspect", function(fx)
+			return fx.id == mine.id
+		end) == 1)
+		check("and they themselves are not", #H.fx(eve, "Inspect") == 0)
+		bob:forget()
+		for _ = 1, 40 do
+			eve:send("Inspect")
+		end
+		Engine.run(0.3)
+		local relayed = #H.fx(bob, "Inspect")
+		check("a flood of it is not passed on", relayed >= 1 and relayed <= 3, relayed)
 	end)
 	group("floods", FIGHT, function()
 		local eve = Engine.clients[1]
