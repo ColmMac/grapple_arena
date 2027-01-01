@@ -18,6 +18,7 @@ local ArenaPlaces = require(Shared.Util.ArenaPlaces)
 local GameConfig = require(Shared.GameConfig)
 local Swing = require(Shared.Util.Swing)
 local SceneController = require(script.Parent.SceneController)
+local Intents = require(script.Parent.Parent.Intents)
 local State = require(script.Parent.Parent.State)
 
 local CameraController = {}
@@ -235,7 +236,10 @@ local function lookAtKiller(camera: Camera, eliminated: Look, dt: number)
 	finish(camera, turned + camera.CFrame.Position:Lerp(away, 1 - math.exp(-4 * dt)), dt, -6)
 end
 
--- Out until the next round of a duel: over the shoulder of somebody who still fights, a teammate if there is one
+-- Out until the next round of a duel: over the shoulder of somebody who still fights, a teammate as long as there is one.
+-- It stays with the same one until they are out as well or the player asks for the next.
+local watchedId: number? = nil
+local watchNext = false
 local function watched(): Model?
 	local match = State.get("Match")
 	local fighters = workspace:FindFirstChild("Fighters")
@@ -243,16 +247,29 @@ local function watched(): Model?
 		return nil
 	end
 	local own = if character then character:GetAttribute("Team") else nil
-	local other: Model? = nil
+	local friends: { Model }, others: { Model } = {}, {}
 	for _, model in fighters:GetChildren() do
 		if model:IsA("Model") and model ~= character and model:GetAttribute("State") ~= "Dead" and rootOf(model) then
-			if own and model:GetAttribute("Team") == own then
-				return model
-			end
-			other = other or model
+			table.insert(if own and model:GetAttribute("Team") == own then friends else others, model)
 		end
 	end
-	return other
+	local list = if #friends > 0 then friends else others
+	local function idOf(model: Model): number
+		return model:GetAttribute("FighterId") or 0
+	end
+	table.sort(list, function(a, b)
+		return idOf(a) < idOf(b)
+	end)
+	local at = 1
+	for i, model in list do
+		if idOf(model) == watchedId then
+			at = if watchNext then i % #list + 1 else i
+		end
+	end
+	watchNext = false
+	local found = list[at]
+	watchedId = if found then idOf(found) else nil
+	return found
 end
 
 local function watch(camera: Camera, model: Model, root: BasePart, dt: number)
@@ -340,6 +357,7 @@ local function update(dt: number)
 	local other = if fighting or eliminated then nil else watched()
 	local otherRoot = rootOf(other)
 	local now = if fighting then "Follow" elseif eliminated then "Look" elseif otherRoot then "Watch" else "Orbit"
+	State.set("Watching", if now == "Watch" then other else nil)
 	if now ~= mode then
 		if now == "Follow" and root then
 			scene = SceneController.current() -- once out, the camera flies from here into its circle
@@ -386,6 +404,9 @@ function CameraController.init()
 		stick = Vector2.zero
 	end)
 
+	Intents.WatchNext:Connect(function()
+		watchNext = true
+	end)
 	State.CombatFx:Connect(function(fx: any)
 		if fx.k ~= "Elim" or fx.victim ~= player.UserId then
 			return

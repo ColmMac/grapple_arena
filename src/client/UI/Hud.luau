@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Maid = require(Shared.Util.Maid)
 local ModeConfig = require(Shared.ModeConfig)
+local Intents = require(script.Parent.Parent.Intents)
 local State = require(script.Parent.Parent.State)
 local Board = require(script.Parent.Board)
 local Format = require(script.Parent.Format)
@@ -622,6 +623,62 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 	end
 end
 
+-- Out of a round and looking over somebody's shoulder: a strip at the bottom in place of the large panel, which would hide the fight
+local function buildWatching(frame: Frame, zones: Layout.Hud, canvas: Layout.Canvas, maid: Maid.Maid, respawn: GuiObject)
+	local compact = canvas.compact
+	local width, height = if compact then 250 else 460, math.max(if compact then 38 else 58, if canvas.touch then canvas.target else 0)
+	local under = if zones.dials then zones.dials.y else canvas.height
+	if not compact then
+		under = math.min(under, zones.health.y)
+	end
+	local strip = Kit.new("TextButton", {
+		Name = "Watching",
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		Selectable = false, -- a gamepad has a button for it
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromOffset(canvas.width / 2, under - (if compact then 10 else 18)),
+		Size = UDim2.fromOffset(width, height),
+		Visible = false,
+	}, frame) :: TextButton
+	Kit.panel(strip, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.1 }, { radius = 8 })
+	local name = Kit.heading(strip, "", if compact then 15 else 24, {
+		Name = "Who",
+		Size = UDim2.fromScale(1, 0.56),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 2,
+	})
+	local hint = Kit.text(strip, "", if compact then 11 else 15, {
+		Name = "Hint",
+		Position = UDim2.fromScale(0, 0.52),
+		Size = UDim2.fromScale(1, 0.4),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Color.Muted,
+		ZIndex = 2,
+	})
+	strip.Activated:Connect(function()
+		Kit.sound("UIClick")
+		Intents.WatchNext:Fire()
+	end)
+	local function show()
+		local model = State.get("Watching")
+		strip.Visible = model ~= nil
+		if not model then
+			return
+		end
+		respawn.Visible = false
+		local team = ModeConfig.Teams[model:GetAttribute("Team") or 0]
+		name.Text = `Watching {Format.clip(tostring(model:GetAttribute("DisplayName") or model.Name), 18)}`
+		name.TextColor3 = if team then team.color else Color.Text
+		local device = State.get("Device")
+		local key = if device == "Touch" then "Tap" elseif device == "Gamepad" then "A" else "Space"
+		hint.Text = `Back in the next round. {key}: somebody else`
+	end
+	maid:give(State.on("Watching", show))
+	show()
+end
+
 local function clear()
 	if current then
 		current.maid:clean()
@@ -646,6 +703,7 @@ local function build()
 	buildHealth(frame, zones, compact, maid)
 	local tickDials = if zones.dials then buildDials(frame, zones.dials, compact, maid) else nil
 	local tickRespawn = buildRespawn(frame, canvas, maid)
+	buildWatching(frame, zones, canvas, maid, frame:FindFirstChild("Respawn") :: GuiObject)
 	Kit.button(frame, {
 		icon = "Menu",
 		style = "Secondary",

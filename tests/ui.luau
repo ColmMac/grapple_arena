@@ -684,6 +684,13 @@ local function playThrough(size, touch)
 	end
 	check(close, `{where}: and how close it was`)
 	inspect(`{where} eliminated`, touch)
+	State.set("Watching", E.env.workspace.Fighters:FindFirstChildWhichIsA("Model"))
+	E.run(0.2)
+	check(E.shown(find("Watching")) and not find("Respawn").Visible, `{where}: looking on from a round`)
+	inspect(`{where} watching`, touch)
+	State.set("Watching", nil)
+	E.run(0.2)
+	check(not find("Watching").Visible, `{where}: and no longer`)
 	for i, want in { "REVENGE", "STREAK ENDED", "ELIMINATED" } do
 		E.receive("KillFeed", {
 			killerId = 1,

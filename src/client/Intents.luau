@@ -17,6 +17,7 @@ return {
 	Slide = Signal.new(), -- (down: boolean)
 	Jump = Signal.new(), -- ()
 	Inspect = Signal.new(), -- ()
+	WatchNext = Signal.new(), -- (): out of a round, and now somebody else please
 	Scoreboard = Signal.new(), -- (show: boolean)
 	Aiming = Signal.new(), -- (angle, holding: boolean) while a direction is being chosen, for the on-screen indicator
 }

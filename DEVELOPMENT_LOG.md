@@ -65,3 +65,11 @@ What was changed in the long session on the branch `claude/compassionate-dirac-i
 Under the table of the results: most damage, most ring-outs, longest streak, most assists (at most three of them, and only from a worthwhile amount upwards). So somebody in sixth place can still have been the best at something. On a phone they follow the rewards in the same list. Not in matches with fewer than three fighters.
 
 **Where.** `ScoreRules.honours` and `hurt`, `ScoreService`, `Types.Honour`, `Results`. Tests: `systems`, `ui`.
+
+## 9. Looking on in duels
+
+**Before.** Somebody who was out in a 2v2 or 3v3 duel saw the fight over a teammate's shoulder, but with the large "Knocked out" panel in the middle of the picture until the round was over.
+
+**Now.** After the first moment the panel gives way to a strip at the bottom: who is being watched, in the colour of their team. Space, A on a gamepad or a tap on the strip goes to the next teammate (opponents only once no teammate is left). The camera stays with the same one until then.
+
+**Where.** `watched` in `CameraController`, `buildWatching` in `Hud`, `Intents.WatchNext`, state key `Watching`. Tests: `modes duel-watch`, `ui`.

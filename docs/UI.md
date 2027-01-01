@@ -24,6 +24,8 @@ Built in code under `src/client/UI`. No uploaded images: icons are drawn from fr
 - **Menus have one warm colour.** Amber goes on (Play, Confirm, Buy) and marks what is chosen, with a line below or beside it or a thin rim.
   One solid amber thing per screen. Red only ends something (leaving a match, stopping a search). Everything else is grey. Each weapon has
   its own colour from `WeaponConfig`.
+- **Nothing large stays over the fight.** The panel after an elimination goes as soon as the camera looks over somebody's shoulder (`Watching` in `State`),
+  a strip at the bottom takes its place.
 - **Text on a roomy canvas is at least 15 units**, or nobody can read it in the small window of Studio.
 - **The home screen is a stage.** The player's own avatar stands in the middle (`OwnAvatar` fetches it, it holds the weapon clicked last on the weapons page, `Controllers/MenuAvatar` shows it, `SceneController` STAGE), so
   everything else keeps to the edges. The state key `Stage` says whether it is shown.

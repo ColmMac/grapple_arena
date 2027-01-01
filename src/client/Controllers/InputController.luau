@@ -243,6 +243,7 @@ local MOUSE: { [Enum.UserInputType]: Binding } = {
 	[Kind.MouseButton1] = LIGHT,
 	[Kind.MouseButton2] = BLOCK,
 }
+local NEXT_KEYS: { [Enum.KeyCode]: boolean } = { [Key.Space] = true, [Key.ButtonA] = true }
 local SCOREBOARD_KEYS: { [Enum.KeyCode]: boolean } = { [Key.Tab] = true, [Key.DPadDown] = true }
 
 local function bindingOf(input: InputObject): Binding?
@@ -262,6 +263,14 @@ local function began(input: InputObject, processed: boolean)
 		return
 	end
 	if not active() then
+		if
+			NEXT_KEYS[input.KeyCode]
+			and State.get("Watching")
+			and not State.get("MenuOpen")
+			and not UserInputService:GetFocusedTextBox()
+		then
+			Intents.WatchNext:Fire()
+		end
 		return
 	end
 	-- Walking controls bind some gamepad buttons too; a press only belongs to the interface while something is selected

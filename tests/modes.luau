@@ -20,6 +20,7 @@ local PARTS = {
 	"park-ctf",
 	"duel",
 	"duel-end",
+	"duel-watch",
 	"bot-opening",
 	"bots-duel",
 }
@@ -445,6 +446,58 @@ elseif part == "duel-end" then
 		check("and is told", got ~= nil and got.winnerTeam == first)
 		local outcome = ann:last("Match").outcome
 		check("and why", outcome ~= nil and outcome.why == "Left" and outcome.team == first)
+	end)
+elseif part == "duel-watch" then
+	H.boot({ duel = 3 })
+	group("out of a round, looking on", { "ModeService", "Hud", "CameraController" }, function()
+		local people = { H.join("Ann", { scripts = true }) }
+		for i = 2, 6 do
+			people[i] = H.join("P" .. i)
+		end
+		H.start(people)
+		local ann = people[1]
+		local me = H.fighter(ann)
+		local friends, foe = {}, nil
+		for _, fighter in H.S.Fighter.all() do
+			if fighter.team ~= me.team then
+				foe = fighter
+			elseif fighter ~= me then
+				friends[fighter.name] = fighter
+			end
+		end
+		local function out(fighter: any)
+			Engine.call(function()
+				H.S.Damage.apply(fighter, { from = foe, amount = 500, cause = "Health", hitstun = 0 })
+			end)
+		end
+		local function strip(): any
+			return ann.player.PlayerGui:FindFirstChild("Watching", true)
+		end
+		local function who(): string
+			return strip().Who.Text:sub(#"Watching " + 1)
+		end
+		Engine.run(0.5)
+		check("nothing while fighting", not strip().Visible)
+		out(me)
+		Engine.run(1)
+		check("first what happened", ann.player.PlayerGui:FindFirstChild("Respawn", true).Visible)
+		Engine.run(2)
+		check("then a friend", strip().Visible and friends[who()] ~= nil, who())
+		check("with nothing in the way", not ann.player.PlayerGui:FindFirstChild("Respawn", true).Visible)
+		local first = who()
+		Engine.run(2)
+		check("the same one all the time", who() == first, who())
+		ann:press(strip())
+		Engine.run(0.3)
+		local second = who()
+		check("the other one when asked", friends[second] ~= nil and second ~= first, second)
+		out(friends[second])
+		Engine.run(0.5)
+		check("somebody else once they are out", who() == first, who())
+		out(friends[first])
+		H.waitPhase("Countdown", 8)
+		Engine.run(1)
+		check("gone in the next round", not strip().Visible)
 	end)
 elseif part == "bot-opening" then
 	H.boot({ duel = 1, patch = { GameConfig = "GameConfig.Bots.Enabled = true GameConfig.Bots.WaitBeforeFill = 1" } })
