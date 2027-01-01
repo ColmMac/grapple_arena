@@ -449,6 +449,22 @@ local function buildHealth(frame: Frame, zones: Layout.Hud, compact: boolean, ma
 		ZIndex = 2,
 	})
 
+	if Root.canvas().touch then -- there is no key for it on a phone: a tap on the plate shows off the weapon
+		local target = math.max(rect.h, Root.canvas().target)
+		local show = Kit.new("TextButton", {
+			Name = "ShowWeapon",
+			Text = "",
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Position = UDim2.fromOffset(rect.x, rect.y + (rect.h - target) / 2),
+			Size = UDim2.fromOffset(rect.w, target),
+			ZIndex = 4,
+		}, frame) :: TextButton
+		show.Activated:Connect(function()
+			Intents.Inspect:Fire()
+		end)
+	end
+
 	showHealth(true)
 	showGuard()
 	showWeapon()

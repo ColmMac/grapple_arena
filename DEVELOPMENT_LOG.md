@@ -73,3 +73,12 @@ Under the table of the results: most damage, most ring-outs, longest streak, mos
 **Now.** After the first moment the panel gives way to a strip at the bottom: who is being watched, in the colour of their team. Space, A on a gamepad or a tap on the strip goes to the next teammate (opponents only once no teammate is left). The camera stays with the same one until then.
 
 **Where.** `watched` in `CameraController`, `buildWatching` in `Hud`, `Intents.WatchNext`, state key `Watching`. Tests: `modes duel-watch`, `ui`.
+
+## 10. Inspect on a phone, and a warning at low health
+
+- On a touch screen there was no way to show off the weapon, although the animations for it are sold there too. Now a tap on the health plate does it, and "How to play" says so.
+- Below 35% health the edges of the screen turn red and beat, faster the less is left. With "Reduced effects" they stand still.
+
+**Where.** `Hud` (`ShowWeapon`), `Controls`, new `UI/Danger.luau`. Tests: `ui`.
+
+**To judge on a device.** Whether the red is too strong: `STRONG` and `FROM` in `Danger`.

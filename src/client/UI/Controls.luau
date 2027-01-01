@@ -44,6 +44,7 @@ local DEFAULT: { [string]: { { string } } } = {
 		{ "Block, tap to parry", "Shield button" },
 		{ "Grapple", "Hold the hook button" },
 		{ "Slide", "Hold the slide button" },
+		{ "Look at your weapon", "Tap your health" },
 		{ "Scoreboard", "Tap the standings" },
 	},
 }
