@@ -94,6 +94,8 @@ elseif part == "tdm" then
 		check("enemies are hurt", hit(a, foe, 20).dealt > 0)
 		hit(a, foe, 500)
 		check("a point for the team", info().scores[a.team] == 1 and info().scores[foe.team] == 0)
+		H.Game.Match.Duration = 40 -- so that the few seconds of this match are more than nothing, and less than half
+		Engine.run(5)
 		hit(a, two[2], 500)
 		check("the limit ends the match", H.waitPhase("Ending", 3), H.phase())
 		H.waitPhase("Results", 10)
@@ -101,6 +103,15 @@ elseif part == "tdm" then
 		for _, client in people do
 			local got = client:last("Results")
 			check("results name the winners", got ~= nil and got.winnerTeam == a.team and got.mode == "TDM")
+			if client.player == a.player then
+				local stats = H.S.Data.get(client.player).stats
+				check("a match that was won early counts", stats.matches == 1 and stats.wins == 1, `{stats.matches} {stats.wins}`)
+				local paid = false
+				for _, line in got.mine.breakdown do
+					paid = paid or line.label == "Team victory"
+				end
+				check("and pays for the victory", paid)
+			end
 		end
 	end)
 elseif part == "koth" then

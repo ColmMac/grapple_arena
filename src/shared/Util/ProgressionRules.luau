@@ -44,6 +44,11 @@ end
 
 -- Rewards for a match ------------------------------------------------------------------------------
 
+-- Were they there for enough of it that the result is theirs? A team that wins early has not played less of its match.
+function ProgressionRules.tookPart(share: number, attended: number?): boolean
+	return (attended or share) >= Config.Rewards.PlacementShare and share >= Config.Rewards.LeastShare
+end
+
 export type Line = { label: string, amount: number }
 export type Played = {
 	eliminations: number,
@@ -52,7 +57,8 @@ export type Played = {
 	score: number,
 	placement: number, -- 1 is best
 	fighters: number,
-	share: number, -- of the match, 0 to 1
+	share: number, -- of a match of full length, 0 to 1
+	attended: number?, -- of this match, which may have been decided early; nil: the same
 	fought: boolean, -- did any damage at all; standing around is not taking part
 	finished: boolean, -- false: walked out
 	teamWon: boolean?, -- nil when everybody fought for themselves
@@ -83,7 +89,7 @@ function ProgressionRules.payout(played: Played): (number, { Line }, number)
 
 	-- Placing needs points, a fair part of the match, and somebody below you. Together with `share` this makes it useless to
 	-- drop in for the last minute.
-	local earned = played.finished and played.score > 0 and share >= rewards.PlacementShare
+	local earned = played.finished and played.score > 0 and ProgressionRules.tookPart(share, played.attended)
 	local placed = earned and played.placement < played.fighters
 	if played.teamWon ~= nil then
 		if played.teamWon and earned then

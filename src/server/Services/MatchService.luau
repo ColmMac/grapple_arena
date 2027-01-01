@@ -66,6 +66,7 @@ local phase: Types.MatchPhase = "Waiting"
 local endsAt: number? = nil
 local matchId = 0
 local skipping = false
+local fought = 0 -- seconds this match has been active, all rounds of a duel together
 local filling = false -- bots may take empty places
 local entries: { [number]: Entry } = {}
 local order: { Entry } = {} -- in the order they joined
@@ -756,6 +757,7 @@ local function countdown()
 	table.clear(gone)
 	makeTeams()
 	safely("setting up the mode", ModeService.begin)
+	fought = 0
 	local participants = {}
 	for _, entry in order do
 		settleWeapon(entry.who)
@@ -828,6 +830,7 @@ local function active()
 		end
 		return inField(true) == 0 or inField(false) < 2 or ModeService.decided() or TutorialService.complete()
 	end)
+	fought += now() - time
 end
 
 -- After the first round of a duel has been fought: counts it, and goes on until somebody has won
@@ -897,6 +900,7 @@ local function finish(): Types.Results
 	safely("switching combat off", CombatService.setEnabled, false)
 	safely("stopping the arena", ArenaService.setRunning, false)
 	local shares: { [number]: number } = {}
+	local length = math.clamp(fought / Match.Duration, 0, 1)
 	for _, entry in order do
 		if entry.fielded then
 			shares[entry.who.id] = playedShare(entry)
@@ -905,7 +909,7 @@ local function finish(): Types.Results
 	end
 	local _, rows = safely("adding up the score", ScoreService.finish)
 	rows = rows or {}
-	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares, mode.teams, winnerTeam)
+	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares, length, mode.teams, winnerTeam)
 	local _, ratings = safely("rating a duel", DuelService.finish, winnerTeam, rows)
 	for _, left in gone do
 		local amount = payLeaver(left)

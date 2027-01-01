@@ -245,6 +245,19 @@ do
 		"standing around pays nothing",
 		match({ eliminations = 0, botEliminations = 0, assists = 0, score = 0, fought = false, placement = 3 }) == 0
 	)
+	local quick = match({ share = 0.3, attended = 1, teamWon = true })
+	check(
+		"a team that wins early is paid for it",
+		quick - match({ share = 0.3, attended = 1, teamWon = false }) == math.floor(R.TeamWin * 0.3 + 0.5)
+	)
+	check(
+		"coming late to a short match is no win",
+		match({ share = 0.12, attended = 0.4, teamWon = true }) == match({ share = 0.12, attended = 0.4, teamWon = false })
+	)
+	check(
+		"nor is one that broke up at once",
+		match({ share = 0.05, attended = 1, teamWon = true }) == match({ share = 0.05, attended = 1, teamWon = false })
+	)
 	check("last place is not a placing", match({ placement = 2, fighters = 2 }) == full - R.Placement[2])
 	check("walking out costs", match({ finished = false }) < full / 2 and match({ finished = false }) > 0)
 	local _, xp = match({ finished = false, eliminations = 0, botEliminations = 0, assists = 0 })

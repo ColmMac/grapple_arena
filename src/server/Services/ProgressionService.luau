@@ -3,7 +3,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
-local Config = require(Shared.ProgressionConfig)
 local ProgressionRules = require(Shared.Util.ProgressionRules)
 local Types = require(Shared.Types)
 local WeaponConfig = require(Shared.WeaponConfig)
@@ -55,6 +54,7 @@ local function pay(
 	placement: number,
 	fighters: number,
 	share: number,
+	attended: number,
 	finished: boolean,
 	teamWon: boolean?
 ): Mine?
@@ -74,6 +74,7 @@ local function pay(
 			placement = placement,
 			fighters = fighters,
 			share = share,
+			attended = attended,
 			fought = (tally.damage or 0) > 0 or row.eliminations > 0,
 			finished = finished,
 			teamWon = teamWon,
@@ -83,7 +84,7 @@ local function pay(
 			profile.mastery[row.weapon].xp += xp
 		end
 
-		local whole = finished and (tally.damage or 0) > 0 and share >= Config.Rewards.PlacementShare
+		local whole = finished and (tally.damage or 0) > 0 and ProgressionRules.tookPart(share, attended)
 		local placed = whole and row.score > 0 and placement < fighters
 		tally.eliminations, tally.ringOuts, tally.assists = row.eliminations, row.ringOuts, row.assists
 		tally.streaks, tally.multiKills = if kept then kept.streaks else 0, if kept then kept.multiKills else 0
@@ -113,22 +114,26 @@ local function pay(
 	return mine
 end
 
--- Pays everyone after a match. share: part of the match each id played, 0 to 1. Returns Types.Results.mine by id.
+-- Pays everyone after a match. Returns Types.Results.mine by id.
+-- share: how much of a match of full length each id played, 0 to 1. length: how much of one this match was.
 function ProgressionService.award(
 	rows: { Types.ScoreRow },
 	share: { [number]: number },
+	length: number,
 	teams: boolean?,
 	winnerTeam: number?
 ): { [number]: any }
 	local results: { [number]: any } = {}
 	for placement, row in rows do
 		local player = if row.isBot then nil else Players:GetPlayerByUserId(row.id)
+		local played = share[row.id] or 0
 		results[row.id] = pay(
 			player,
 			row,
 			placement,
 			#rows,
-			share[row.id] or 0,
+			played,
+			if length > 0 then math.min(played / length, 1) else 0,
 			true,
 			if teams then winnerTeam ~= nil and row.team == winnerTeam else nil
 		)
@@ -138,7 +143,7 @@ end
 
 -- Somebody who walked out: part of what the fighting earned, nothing for taking part or placing. Returns the Shards paid.
 function ProgressionService.leave(player: Player, row: Types.ScoreRow, share: number): number
-	local mine = pay(player, row, math.huge, 0, share, false)
+	local mine = pay(player, row, math.huge, 0, share, 0, false)
 	return if mine then mine.currency else 0
 end
 
