@@ -115,6 +115,17 @@ export type MatchInfo = {
 	matchId: number,
 	mode: string?, -- ModeConfig.ModeId of this match, or of the next one while none runs; nil if not known yet
 	vote: { counts: { [string]: number }, mine: string?, winner: string? }?, -- by map (MapConfig), only during the vote
+	outcome: Outcome?, -- once it is over
+}
+-- How a match ended, as one player sees it. The whole table follows with the results.
+export type Outcome = {
+	why: "Time" | "Limit" | "Left", -- Limit: a team has all the points it needs. Left: the other side has gone
+	winnerId: number?, -- the best one, in a team mode of the team that won
+	winner: string?, -- their name
+	winnerTeam: number?, -- nil for a draw
+	scores: { number }?, -- of the teams
+	team: number?, -- of the receiving player
+	place: number?, -- and where they came
 }
 -- How the running mode stands. By team: 1 and 2
 export type ObjectiveInfo = {

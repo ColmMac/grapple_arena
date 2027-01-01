@@ -67,12 +67,14 @@ local endsAt: number? = nil
 local matchId = 0
 local skipping = false
 local fought = 0 -- seconds this match has been active, all rounds of a duel together
+local outcome: Types.Outcome? = nil -- of the match that is over, until the next one
 local filling = false -- bots may take empty places
 local entries: { [number]: Entry } = {}
 local order: { Entry } = {} -- in the order they joined
 local gone: { [number]: Gone } = {}
 local preferred: { [number]: Types.WeaponId } = {} -- last weapon looked at, for people who have not signed up yet
 local ballots: { [number]: string } = {} -- who wants which map
+local places: { [number]: number } = {} -- where everybody came, by id
 local elected: string? = nil -- by the vote, once it is over
 local random = Random.new()
 
@@ -179,6 +181,12 @@ function MatchService.info(player: Player): Types.MatchInfo
 			counts[map] = (counts[map] or 0) + 1
 		end
 		info.vote = { counts = counts, mine = ballots[player.UserId], winner = elected }
+	end
+	if entry and entry.fielded and outcome then
+		local mine = table.clone(outcome)
+		mine.team = if outcome.scores then entry.who.team else nil
+		mine.place = places[entry.who.id]
+		info.outcome = mine
 	end
 	if entry and not entry.fielded and underWay() then
 		if entry.pickBy then
@@ -757,7 +765,7 @@ local function countdown()
 	table.clear(gone)
 	makeTeams()
 	safely("setting up the mode", ModeService.begin)
-	fought = 0
+	fought, outcome = 0, nil
 	local participants = {}
 	for _, entry in order do
 		settleWeapon(entry.who)
@@ -918,7 +926,6 @@ local function finish(): Types.Results
 		end
 	end
 	table.clear(gone)
-	setPhase("Ending", Match.Ending)
 	local best = rows[1]
 	if mode.teams then
 		best = nil
@@ -929,10 +936,25 @@ local function finish(): Types.Results
 			end
 		end
 	end
+	if best and best.score <= 0 then
+		best = nil
+	end
+	table.clear(places)
+	for place, row in rows do
+		places[row.id] = place
+	end
+	outcome = {
+		why = ModeService.why(),
+		winnerId = if best then best.id else nil,
+		winner = if best then best.name else nil,
+		winnerTeam = winnerTeam,
+		scores = if mode.teams then scores else nil,
+	}
+	setPhase("Ending", Match.Ending)
 	return {
 		matchId = matchId,
 		rows = rows,
-		winnerId = if best and best.score > 0 then best.id else nil,
+		winnerId = if best then best.id else nil,
 		mine = rewards or {},
 		mode = mode.id,
 		scores = if mode.teams then scores else nil,
@@ -1054,6 +1076,7 @@ end
 
 -- Leaves nothing behind, whatever happened to the round
 local function cleanUp()
+	outcome = nil
 	safely("switching combat off", CombatService.setEnabled, false)
 	safely("stopping the arena", ArenaService.setRunning, false)
 	safely("clearing the mode", ModeService.clear)

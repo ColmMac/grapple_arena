@@ -375,7 +375,7 @@ local function inspect(where, touch)
 	table.clear(E.errors)
 end
 
-local function match(phase, seconds, inMatch, id, vote)
+local function match(phase, seconds, inMatch, id, vote, outcome)
 	E.receive("Match", {
 		phase = phase,
 		endsAt = if seconds then E.serverTime() + seconds else nil,
@@ -385,6 +385,7 @@ local function match(phase, seconds, inMatch, id, vote)
 		matchId = id,
 		mode = if vote then "KOTH" else nil,
 		vote = vote,
+		outcome = outcome,
 	})
 	E.run(0.4)
 end
@@ -693,7 +694,9 @@ local function playThrough(size, touch)
 	E.run(0.2)
 	check(find("Nameplate") == nil, `{where}: nameplates go with their fighters`)
 
-	match("Ending", 4, true, round)
+	match("Ending", 4, true, round, nil, { why = "Time", winnerId = 102, winner = "Somebody_With_20_Abc", place = 10 })
+	local words = find("Banner")
+	check(words ~= nil and words.Detail.Text:find("you came 10th", 1, true) ~= nil, `{where}: the end says who won`)
 	inspect(`{where} ending`, touch)
 	local results = Samples.results(8)
 	results.matchId = round

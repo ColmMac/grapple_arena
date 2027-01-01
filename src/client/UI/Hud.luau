@@ -226,8 +226,8 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 		endsAt = if match.phase == "Active" then match.endsAt else nil
 		if match.phase == "Countdown" then
 			clock.Text = Format.clock(GameConfig.Match.Duration)
-		elseif match.phase == "Ending" then
-			clock.Text = "0:00"
+		elseif match.phase == "Ending" and (not match.outcome or match.outcome.why == "Time") then
+			clock.Text = "0:00" -- otherwise it stands where it was when somebody won
 		end
 	end))
 	maid:give(State.on("ArenaEvent", function(event)

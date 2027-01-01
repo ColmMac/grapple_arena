@@ -14,6 +14,7 @@ local GameConfig = require(Shared.GameConfig)
 local Roster = require(script.Parent.Effects.Roster)
 local SoundConfig = require(Shared.SoundConfig)
 local State = require(script.Parent.Parent.State)
+local Verdict = require(Shared.Util.Verdict)
 local WeaponConfig = require(Shared.WeaponConfig)
 
 local VOICES = 24 -- sounds in the world at once
@@ -496,7 +497,9 @@ end
 local function onResults(results: any)
 	local mine = results.mine
 	if mine then
-		AudioController.play(if mine.placement == 1 then "Victory" elseif mine.placement <= 3 then "Reward" else "Defeat")
+		local side = Verdict.ofResults(results, Players.LocalPlayer.UserId)
+		local well = side == "Drawn" or side == "Placed" and mine.placement <= 3
+		AudioController.play(if side == "Won" then "Victory" elseif well then "Reward" else "Defeat")
 	end
 end
 

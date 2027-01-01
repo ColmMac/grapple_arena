@@ -19,3 +19,11 @@ What was changed in the long session on the branch `claude/compassionate-dirac-i
 **Where.** `Poses.inspect`, `AnimationController`, request `Inspect` in `Net`, `CosmeticsService`. Tests: `movement`, `security` (who is told, and that a flood is not passed on).
 
 **To judge in Studio.** Whether the four movements look good from in front and from behind.
+
+## 3. The end of a match says who won
+
+**Before.** "TIME, That was the match" stood on the screen after every match, also when a team had reached its points, when a duel was won, or when the other side had left. The sound at the results went by the own place in the table: somebody on the winning team in fourth place heard the sound of a defeat, the best player of the losing team that of a victory.
+
+**Now.** VICTORY, DEFEAT or DRAW with the score, "They left", or who won a free for all and where you came. The clock stands still at the moment of an early win. Sounds, results, banner and celebration use the same answer from the server.
+
+**Where.** New `Util/Verdict.luau`, `MatchInfo.outcome`, `ModeService.why`, `Notices`, `Results`, `AudioController`, `AnimationController`. Tests: `modes rules`, `modes tdm`, `modes duel-end`, `ui`.

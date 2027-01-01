@@ -47,6 +47,7 @@ local forced: ModeConfig.ModeId? = nil
 local running = false
 local scores = { 0, 0 }
 local round = 0 -- of a duel
+local walkover = false -- it was won because the other side left
 local flags: { Flag } = {}
 local folder: Folder? = nil
 local random = Random.new()
@@ -442,6 +443,7 @@ function ModeService.begin()
 	ModeService.clear()
 	scores = { 0, 0 }
 	held, hillOwner, contested, hillAt, round = 0, nil, false, 1, 1
+	walkover = false
 	ArenaService.extend(mode.id == "CTF")
 	if mode.id == "KOTH" or mode.id == "CTF" then
 		local made = Instance.new("Folder")
@@ -506,6 +508,7 @@ end
 -- The other side has gone home: the duel is won, whatever the score
 function ModeService.forfeit(winner: number)
 	scores[winner] = mode.limit
+	walkover = true
 	publish()
 	announce(winner, { text = "They left", style = "Big", detail = "The duel is yours" }, { text = "Duel over", style = "Info" })
 end
@@ -513,6 +516,11 @@ end
 -- Has a team reached the limit?
 function ModeService.decided(): boolean
 	return mode.limit > 0 and (scores[1] >= mode.limit or scores[2] >= mode.limit)
+end
+
+-- Why the match is over. Duels have rounds, not a clock.
+function ModeService.why(): "Time" | "Limit" | "Left"
+	return if walkover then "Left" elseif mode.rounds or ModeService.decided() then "Limit" else "Time"
 end
 
 function ModeService.scores(): { number }

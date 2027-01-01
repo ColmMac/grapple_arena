@@ -11,6 +11,7 @@ local Net = require(Shared.Net)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local Ranks = require(Shared.Util.Ranks)
 local Signal = require(Shared.Util.Signal)
+local Verdict = require(Shared.Util.Verdict)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
 local Icons = require(script.Parent.SoftIcons)
@@ -121,7 +122,7 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 			winner = row
 		end
 	end
-	local mineWon = results.winnerId ~= nil and results.winnerId == Own.id
+	local mineWon = Verdict.ofResults(results, Own.id) == "Won"
 	local verdict = if mineWon then "Victory" else "Match over"
 	local teamScores = results.scores
 	if teamScores then
@@ -131,7 +132,6 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 				own = row.team
 			end
 		end
-		mineWon = own ~= nil and results.winnerTeam == own
 		verdict = if not results.winnerTeam then "Draw" elseif mineWon then "Victory" else "Defeat"
 		verdict ..= if own == 2 then ` {teamScores[2]}-{teamScores[1]}` else ` {teamScores[1]}-{teamScores[2]}`
 	end

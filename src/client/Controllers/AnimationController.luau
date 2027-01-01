@@ -14,7 +14,6 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Maid = require(Shared.Util.Maid)
-local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
 local ProgressionConfig = require(Shared.ProgressionConfig)
 local Swing = require(Shared.Util.Swing)
@@ -813,19 +812,14 @@ local function add(model: Instance)
 end
 
 -- Whoever has won celebrates: the best one, or the whole team that is ahead
-local function crown(phase: string?)
-	local over = phase == "Ending" or phase == "Results"
-	local first = (State.get("Scoreboard") or {})[1]
-	local objective = State.get("Objective")
-	local mode = if objective then ModeConfig.Modes[objective.mode] else nil
+local function crown(outcome: any)
 	for _, puppet in puppets do
-		if not over then
+		if not outcome then
 			puppet.winner = false
-		elseif objective and mode and mode.teams then
-			local team = ModeConfig.leader(objective.scores)
-			puppet.winner = team ~= nil and puppet.model:GetAttribute("Team") == team
+		elseif outcome.scores then
+			puppet.winner = outcome.winnerTeam ~= nil and puppet.model:GetAttribute("Team") == outcome.winnerTeam
 		else
-			puppet.winner = first ~= nil and puppet.id == first.id
+			puppet.winner = puppet.id == outcome.winnerId
 		end
 	end
 end
@@ -838,7 +832,7 @@ function AnimationController.init()
 		end
 	end)
 	State.on("Match", function(match: any)
-		crown(match and match.phase)
+		crown(match and match.outcome)
 	end)
 	Intents.Aiming:Connect(function(angle: number)
 		ownAngle = angle

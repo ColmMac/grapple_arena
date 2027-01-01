@@ -9,8 +9,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
+local Verdict = require(Shared.Util.Verdict)
 local State = require(script.Parent.Parent.State)
 local Flow = require(script.Parent.Flow)
+local Format = require(script.Parent.Format)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Own = require(script.Parent.Own)
@@ -31,6 +33,7 @@ local STYLE = {
 	Bad = { color = Color.Bad, seconds = 3 },
 	Big = { color = Color.Gold, seconds = 2.4 },
 	Event = { color = Color.Gold, seconds = 3.2 },
+	Lost = { color = Color.Bad, seconds = 3 }, -- as large as Big
 } :: { [string]: { color: Color3, seconds: number } }
 
 local stage: Frame
@@ -42,7 +45,7 @@ local phase: string? = nil
 
 -- Banners -------------------------------------------------------------------------------------------
 local function isBig(item: Item): boolean
-	return item.style == "Big" or item.style == "Event"
+	return item.style == "Big" or item.style == "Event" or item.style == "Lost"
 end
 
 local function draw(item: Item): Frame
@@ -93,7 +96,7 @@ local function draw(item: Item): Frame
 		Kit.outline(title, if compact then 2.5 else 5)
 		Kit.gradient(title, Color.White, Color3.fromRGB(214, 214, 224))
 		if item.detail then
-			local detail = Kit.text(frame, item.detail, if compact then 12 else 20, {
+			local detail = Kit.text(frame, item.detail, Kit.fit(item.detail, if compact then 12 else 20, zone.w), {
 				Name = "Detail",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromScale(0, 0.8),
@@ -367,7 +370,10 @@ local function onMatch(match: any)
 		if match.mode == "TUTORIAL" then
 			Notices.show({ text = "WELL DONE", style = "Big", detail = "You are ready for the arena", seconds = 3 })
 		else
-			Notices.show({ text = "TIME", style = "Big", detail = "That was the match", seconds = 3 })
+			local outcome = match.outcome or { why = "Time" }
+			local place = outcome.place
+			local words = Verdict.words(outcome, Own.id, if place and place > 0 then Format.ordinal(place) else nil)
+			Notices.show({ text = words.text, style = words.style, detail = words.detail, seconds = 3.5 })
 		end
 	elseif match.phase == "Results" then
 		-- the screen itself says that it is over

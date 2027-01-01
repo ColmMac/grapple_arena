@@ -74,6 +74,37 @@ if part == "rules" then
 		check("draw", Modes.leader({ 2, 2 }) == nil)
 		check("lead", Modes.leader({ 1, 2 }) == 2)
 	end)
+	group("what stands on the screen when it is over", {}, function()
+		local Modes = Engine.require(H.Shared.ModeConfig)
+		local Verdict = Engine.require(H.Shared.Util.Verdict)
+		local function words(outcome: any, place: string?): string
+			local got = Verdict.words(outcome, 1, place)
+			return `{got.text}|{got.detail}|{got.style}`
+		end
+		local function team(mine: number, why: string, one: number, two: number): string
+			return words({ why = why, team = mine, scores = { one, two }, winnerTeam = Modes.leader({ one, two }), winnerId = 5 })
+		end
+		for _, case in
+			{
+				{ team(1, "Limit", 30, 12), "VICTORY|30 - 12|Big" },
+				{ team(2, "Limit", 30, 12), "DEFEAT|12 - 30|Lost" },
+				{ team(2, "Time", 1, 2), "VICTORY|Time is up, 2 - 1|Big" },
+				{ team(1, "Time", 2, 2), "DRAW|Time is up, 2 - 2|Big" },
+				{ team(1, "Left", 3, 0), "VICTORY|They left|Big" },
+				{ words({ why = "Time", winnerId = 1, winner = "Me" }, "1st"), "VICTORY|Nobody did better|Big" },
+				{ words({ why = "Time", winnerId = 2, winner = "Bob" }, "3rd"), "TIME|Bob wins, you came 3rd|Big" },
+				{ words({ why = "Time" }, "1st"), "TIME|That was the match|Big" },
+			}
+		do
+			check(case[2], case[1] == case[2], case[1])
+		end
+		local rows = { { id = 7, team = 2 }, { id = 1, team = 1 } }
+		check(
+			"the best one can still lose",
+			Verdict.ofResults({ rows = rows, scores = { 3, 1 }, winnerTeam = 1, winnerId = 1 }, 7) == "Lost"
+		)
+		check("somebody who is not in the table", Verdict.ofResults({ rows = rows }, 99) == nil)
+	end)
 elseif part == "tdm" then
 	H.boot({ mode = "TDM", patch = { GameConfig = LONG, ModeConfig = "ModeConfig.Modes.TDM.limit = 2" } })
 	group("team deathmatch", { "ModeService" }, function()
@@ -98,6 +129,15 @@ elseif part == "tdm" then
 		Engine.run(5)
 		hit(a, two[2], 500)
 		check("the limit ends the match", H.waitPhase("Ending", 3), H.phase())
+		Engine.run(0.2)
+		for _, client in people do
+			local outcome = client:last("Match").outcome
+			local own = client.player == a.player or client.player == friend.player
+			check(
+				"everybody learns at once who won, and why",
+				outcome ~= nil and outcome.why == "Limit" and (outcome.winnerTeam == outcome.team) == own and outcome.place ~= nil
+			)
+		end
 		H.waitPhase("Results", 10)
 		Engine.run(0.3)
 		for _, client in people do
@@ -339,6 +379,8 @@ elseif part == "duel-end" then
 		Engine.run(0.3)
 		local got = ann:last("Results")
 		check("and is told", got ~= nil and got.winnerTeam == first)
+		local outcome = ann:last("Match").outcome
+		check("and why", outcome ~= nil and outcome.why == "Left" and outcome.team == first)
 	end)
 elseif part == "bot-opening" then
 	H.boot({ duel = 1, patch = { GameConfig = "GameConfig.Bots.Enabled = true GameConfig.Bots.WaitBeforeFill = 1" } })

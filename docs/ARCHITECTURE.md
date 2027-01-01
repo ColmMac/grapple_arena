@@ -133,6 +133,8 @@ The floating hook points come from `ArenaLayout.hooks` and are made by `HookPoin
 
 Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s after each spawn. `DataService.Loaded` can fire twice for one player: first with a stand-in, then with the real save once it could be loaded. Purchases use `DataService.flush`, which says whether the save is really stored.
 
+How a match ended is in `MatchInfo.outcome` from `Ending` to the end of the results, for each player as they see it: why it ended, who won, their own team and place. `Util/Verdict.luau` turns that into words; the banner, the results, the sounds and the celebration all follow it, so they cannot disagree.
+
 Rewards: Shards for taking part and mastery grow with the time played, measured against a match of full length. Placing, winning, statistics and challenges ask something else: was the player there for at least `Rewards.PlacementShare` of *this* match, however early it was decided (`ProgressionRules.tookPart`)? A match shorter than `Rewards.LeastShare` of the full length counts for nobody.
 
 ## Modes

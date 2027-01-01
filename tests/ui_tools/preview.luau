@@ -73,7 +73,7 @@ local function shot(name)
 	count += 1
 end
 
-local function match(phase, seconds, inMatch, id, vote)
+local function match(phase, seconds, inMatch, id, vote, outcome)
 	E.receive("Match", {
 		phase = phase,
 		endsAt = if seconds then E.serverTime() + seconds else nil,
@@ -83,6 +83,7 @@ local function match(phase, seconds, inMatch, id, vote)
 		matchId = id or 7,
 		mode = if vote then "KOTH" else nil,
 		vote = vote,
+		outcome = outcome,
 	})
 	E.run(0.4)
 end
@@ -335,9 +336,20 @@ local function screens(size, tag)
 	for _, model in E.service("Workspace").Fighters:GetChildren() do
 		model:Destroy()
 	end
-	match("Ending", 4, true)
+	match("Ending", 4, true, nil, nil, { why = "Time", winnerId = 102, winner = "Mirabel_77", place = 3 })
 	shot(`{tag}_ending`)
-	E.run(3)
+	E.run(4)
+	match("Active", 60, true)
+	match(
+		"Ending",
+		4,
+		true,
+		nil,
+		nil,
+		{ why = "Limit", winnerId = 102, winner = "Mirabel_77", place = 3, team = 1, scores = { 1, 3 }, winnerTeam = 2 }
+	)
+	shot(`{tag}_defeat`)
+	E.run(4)
 	E.receive("Results", Samples.results(8))
 	match("Results", 14, true)
 	E.run(3)
