@@ -46,4 +46,4 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 
 ## Known bugs
 
-The steps drawn on the ramp up to the station of Blackwater (`p.prop("stair", ...)` in `city_plan.py`) seem to run the wrong way: yaw 0 instead of 180. The ramp itself is right. Found by reading, not yet looked at in Studio. Suspected: a fighter thrown onto a launch pad while stunned may slide off the platform it lands on.
+The steps drawn on the ramp up to the station of Blackwater (`p.prop("stair", ...)` in `city_plan.py`) were said to run the wrong way, yaw 0 instead of 180. The source has 180, so this may be settled. Not yet looked at in Studio. Suspected: a fighter thrown onto a launch pad while stunned may slide off the platform it lands on.
