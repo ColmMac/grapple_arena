@@ -156,6 +156,11 @@ function ScoreService.finish(): { Types.ScoreRow }
 	return publicRows()
 end
 
+-- Who did most of what in this match
+function ScoreService.honours(): { Types.Honour }
+	return ScoreRules.honours(board)
+end
+
 function ScoreService.rows(): { Types.ScoreRow }
 	return publicRows()
 end
@@ -167,6 +172,11 @@ end
 
 function ScoreService.init()
 	DamageService.Eliminated:Connect(onEliminated)
+	DamageService.Damaged:Connect(function(victim: Types.Fighter, from: Types.Fighter?, dealt: number)
+		if counting and from and from ~= victim then
+			ScoreRules.hurt(board, from.id, dealt)
+		end
+	end)
 	FighterService.Added:Connect(function(fighter: Types.Fighter)
 		ScoreRules.back(board, fighter.id)
 	end)

@@ -64,6 +64,11 @@ function Samples.results(count)
 		matchId = 7,
 		rows = Samples.rows(count or 8),
 		winnerId = 102,
+		honours = {
+			{ kind = "Damage", id = 102, name = "Mirabel_77", value = 1284 },
+			{ kind = "RingOuts", id = 1, name = "Rowan", value = 4 },
+			{ kind = "Streak", id = 105, name = "TheVeryLongNamedKnight", value = 7 },
+		},
 		mine = {
 			placement = 5,
 			currency = 145,

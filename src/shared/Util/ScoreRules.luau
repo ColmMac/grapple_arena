@@ -25,6 +25,7 @@ export type Row = Types.ScoreRow & {
 	multiKills: number, -- times a chain reached two
 	streaks: number, -- streak bonuses earned
 	bestStreak: number,
+	damage: number, -- dealt to others
 	outAt: number?, -- when the fighter was eliminated, nil while it is fighting
 	streakAtOut: number,
 }
@@ -71,6 +72,7 @@ function ScoreRules.join(
 			multiKills = 0,
 			streaks = 0,
 			bestStreak = 0,
+			damage = 0,
 			outAt = nil,
 			streakAtOut = 0,
 		}
@@ -187,6 +189,49 @@ function ScoreRules.ranked(board: Board): { Row }
 	end
 	table.sort(rows, ScoreRules.order)
 	return rows
+end
+
+-- Damage dealt. It gives no points, it is only remembered.
+function ScoreRules.hurt(board: Board, id: number, amount: number)
+	local row = board.rows[id]
+	if row then
+		row.damage += math.max(amount, 0)
+	end
+end
+
+-- Who did most of what: at most MOST of them, and none for something everybody does. The better place wins a tie.
+local MOST = 3
+local LEAST = { Damage = 100, RingOuts = 2, Streak = 3, Assists = 2 }
+function ScoreRules.honours(board: Board): { Types.Honour }
+	local out: { Types.Honour } = {}
+	local rows = ScoreRules.ranked(board)
+	if #rows < 3 then
+		return out -- of two people one is always the best
+	end
+	local function best(kind: any, value: (Row) -> number)
+		local top: Row? = nil
+		for _, row in rows do
+			if value(row) >= LEAST[kind] and (not top or value(row) > value(top)) then
+				top = row
+			end
+		end
+		if top and #out < MOST then
+			table.insert(out, { kind = kind, id = top.id, name = top.name, value = math.floor(value(top) + 0.5) })
+		end
+	end
+	best("Damage", function(row)
+		return row.damage
+	end)
+	best("RingOuts", function(row)
+		return row.ringOuts
+	end)
+	best("Streak", function(row)
+		return row.bestStreak
+	end)
+	best("Assists", function(row)
+		return row.assists
+	end)
+	return out
 end
 
 -- Only what clients need to see

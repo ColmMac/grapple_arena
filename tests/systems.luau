@@ -188,6 +188,23 @@ do
 	check("points for a leaver are not lost to an error", out(board, A, C, 20).points == 0)
 	ScoreRules.join(board, { id = A, name = "F1", isBot = false, weapon = "BattleAxe" }, 30)
 	check("whoever comes back keeps the score", board.rows[A].score == Score.Elimination and board.rows[A].weapon == "BattleAxe")
+	do
+		local few = ScoreRules.board()
+		for id = 1, 3 do
+			check(`nobody is honoured among {id - 1}`, #ScoreRules.honours(few) == 0)
+			ScoreRules.join(few, { id = id, name = `P{id}`, isBot = false, weapon = "Spear" }, 0)
+		end
+		check("nor for nothing", #ScoreRules.honours(few) == 0)
+		few.rows[1].damage, few.rows[2].ringOuts, few.rows[2].bestStreak, few.rows[3].assists = 99, 2, 3, 9
+		ScoreRules.hurt(few, 1, 50.6)
+		ScoreRules.hurt(few, 3, 120)
+		ScoreRules.hurt(few, 77, 500) -- somebody who is not here
+		local words = {}
+		for _, honour in ScoreRules.honours(few) do
+			table.insert(words, `{honour.kind} {honour.name} {honour.value}`)
+		end
+		check("who did most", table.concat(words, ", ") == "Damage P1 150, RingOuts P2 2, Streak P2 3", table.concat(words, ", "))
+	end
 	local public = ScoreRules.public(board.rows[A])
 	check("clients see no inner workings", public.reachedAt == nil and public.score == Score.Elimination)
 end

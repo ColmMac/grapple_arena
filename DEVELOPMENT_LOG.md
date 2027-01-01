@@ -59,3 +59,9 @@ What was changed in the long session on the branch `claude/compassionate-dirac-i
 "1 MINUTE LEFT" with how it stands ("You are 2nd", "Your team is behind"), and a tick for each of the last five seconds. Nothing in the tutorial; in duels and overtime only the ticks.
 
 **Where.** `watchClock` in `Notices`, `Verdict.standing`. Tests: `ui details`, `modes rules`.
+
+## 8. Honours after the match
+
+Under the table of the results: most damage, most ring-outs, longest streak, most assists (at most three of them, and only from a worthwhile amount upwards). So somebody in sixth place can still have been the best at something. On a phone they follow the rewards in the same list. Not in matches with fewer than three fighters.
+
+**Where.** `ScoreRules.honours` and `hurt`, `ScoreService`, `Types.Honour`, `Results`. Tests: `systems`, `ui`.

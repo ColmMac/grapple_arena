@@ -171,6 +171,9 @@ export type KillEntry = {
 -- games: decided duels so far, this one included. placed: it was the last placement, so this is the first rank.
 export type DuelResult = { rating: number, change: number, games: number, placed: boolean }
 
+-- Somebody who did more of one thing than anybody else
+export type Honour = { kind: "Damage" | "RingOuts" | "Streak" | "Assists", id: number, name: string, value: number }
+
 export type Results = {
 	matchId: number,
 	rows: { ScoreRow }, -- best first
@@ -178,6 +181,7 @@ export type Results = {
 	mode: string?,
 	scores: { number }?, -- of the teams, in a team mode
 	winnerTeam: number?, -- nil for a draw
+	honours: { Honour }?,
 	duel: DuelResult?, -- what a rated duel did to the receiving player
 	mine: {
 		placement: number,

@@ -927,6 +927,7 @@ local function finish(): Types.Results
 	end
 	local _, rows = safely("adding up the score", ScoreService.finish)
 	rows = rows or {}
+	local _, honours = safely("finding who did most", ScoreService.honours)
 	local _, rewards = safely("paying rewards", ProgressionService.award, rows, shares, length, mode.teams, winnerTeam)
 	local _, ratings = safely("rating a duel", DuelService.finish, winnerTeam, rows)
 	for _, left in gone do
@@ -970,6 +971,7 @@ local function finish(): Types.Results
 		scores = if mode.teams then scores else nil,
 		winnerTeam = winnerTeam,
 		ratings = ratings or {},
+		honours = honours,
 	} :: any
 end
 
@@ -997,6 +999,7 @@ local function results(all: any)
 					mode = all.mode,
 					scores = all.scores,
 					winnerTeam = all.winnerTeam,
+					honours = all.honours,
 					duel = all.ratings[entry.who.id],
 				} :: Types.Results
 			)

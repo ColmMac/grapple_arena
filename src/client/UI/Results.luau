@@ -29,6 +29,13 @@ local Color, Font = Theme.Color, Theme.Font
 local Results = {}
 Results.Closed = Signal.new() -- ()
 
+local HONOURS = {
+	Damage = { text = "Most damage" },
+	RingOuts = { text = "Most ring-outs" },
+	Streak = { text = "Longest streak" },
+	Assists = { text = "Most assists" },
+} :: { [string]: { text: string } }
+
 local counted = -1 -- the match whose rewards have already been counted up
 
 local function rewards(parent: Frame, results: any, compact: boolean, animate: boolean, maid: Maid.Maid)
@@ -103,6 +110,41 @@ local function rewards(parent: Frame, results: any, compact: boolean, animate: b
 			Position = UDim2.fromOffset(size * 2.3, 0),
 			Size = UDim2.new(1, -size * 2.3 - 6, 1, 0),
 		})
+	end
+	if compact then -- elsewhere they have a place of their own
+		for i, honour in results.honours or {} do
+			local row = Kit.frame(list, { Name = "Honour", Size = UDim2.new(1, 0, 0, size * 2.6), LayoutOrder = 90 + i })
+			Kit.line(row)
+			local words = HONOURS[honour.kind]
+			Kit.text(row, `{words.text}: {Format.number(honour.value)}`, 12, { Size = UDim2.new(1, 0, 0.5, 0), TextColor3 = Color.Muted })
+			Kit.heading(row, honour.name, size, {
+				Position = UDim2.fromScale(0, 0.45),
+				Size = UDim2.fromScale(1, 0.5),
+				TextColor3 = if honour.id == Own.id then Color.Gold else Color.Text,
+			})
+		end
+	end
+end
+
+-- Under the table: who did most of what
+local function honoured(parent: Frame, honours: { any })
+	for i, honour in honours do
+		local words = HONOURS[honour.kind]
+		local cell = Kit.frame(parent, {
+			Name = "Honour",
+			Position = UDim2.fromScale((i - 1) / #honours, 0),
+			Size = UDim2.fromScale(1 / #honours, 1),
+		})
+		Kit.text(cell, `{words.text}: {Format.number(honour.value)}`, 16, {
+			Size = UDim2.new(1, -12, 0.5, 0),
+			TextColor3 = Color.Muted,
+		})
+		local name = Kit.heading(cell, honour.name, 21, {
+			Position = UDim2.fromScale(0, 0.46),
+			Size = UDim2.new(1, -12, 0.54, 0),
+			TextColor3 = if honour.id == Own.id then Color.Gold else Color.Text,
+		})
+		name.TextTruncate = Enum.TextTruncate.AtEnd
 	end
 end
 
@@ -287,10 +329,23 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	Kit.pad(rewardsBox, if compact then 10 else 20, if compact then 8 else 16, if compact then 4 else 10)
 	rewards(rewardsBox, results, compact, animate, maid)
 
+	local honours = results.honours or {}
+	local strip = if compact or #honours == 0 then 0 else 72
+	if strip > 0 then
+		local box = Kit.panel(frame, {
+			Name = "Honours",
+			Position = UDim2.fromOffset(start + sideWidth + gap, top + height - strip),
+			Size = UDim2.fromOffset(tableWidth, strip),
+		}, { well = true })
+		Kit.pad(box, 24, 10, 10)
+		honoured(box, honours)
+	end
 	local tableBox = Kit.panel(frame, {
 		Name = "TableBox",
 		Position = if compact then UDim2.fromOffset(start, top + stripHeight + 8) else UDim2.fromOffset(start + sideWidth + gap, top),
-		Size = if compact then UDim2.fromOffset(tableWidth, height - stripHeight - 8) else UDim2.fromOffset(tableWidth, height),
+		Size = if compact
+			then UDim2.fromOffset(tableWidth, height - stripHeight - 8)
+			else UDim2.fromOffset(tableWidth, height - strip - (if strip > 0 then gap else 0)),
 	}, { well = true })
 	Kit.pad(tableBox, if compact then 8 else 24, if compact then 6 else 18, if compact then 4 else 14)
 	ScoreTable.new({ Kit = Kit, Theme = Theme, Icons = Icons, flat = true }, tableBox, compact)(results.rows, Own.id)
