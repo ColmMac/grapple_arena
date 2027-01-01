@@ -62,6 +62,7 @@ local GUARD_UP = 0.8 -- times a bot's `block`: chance per thought to raise the g
 local LURE = 0.3 -- times aggression: chance to step back from a swing that can be outrun, and to answer into its recovery
 local PATIENCE = 4 -- seconds to look for a way over a gap with the hook
 local PLAYFUL = 0.035 -- chance per thought to jump while circling, as people do
+local OPENING = 5 -- seconds at the start of a duel round in which bots come over the bridge: a swing straight across often ends in the drop
 local HOP = 0.3 -- seconds before a shock ring that a jump over it has to begin
 local MAX_HUNTERS = 2 -- bots that may be after the same fighter at a time
 local NEWCOMER = 8 -- seconds after spawning in which only one of them may be after a person
@@ -763,6 +764,17 @@ local function nearest(fighter: Fighter, position: Vector3, within: number): (Fi
 	return best, distance
 end
 
+-- Is there ground that stays all along a Flashstep, and room to stop behind it? It goes where the blade points, not to the target.
+local function flashable(position: Vector3, yaw: number): boolean
+	local way = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	for _, ahead in { 8, 16, 25, 32 } do
+		if not solid(position + way * ahead) then
+			return false
+		end
+	end
+	return true
+end
+
 -- Picks and starts an attack if there is a good one. Returns true if it did.
 local function tryAttack(brain: Brain, target: Fighter, position: Vector3, distance: number, now: number): boolean
 	local fighter, skill = brain.fighter, brain.skill
@@ -784,7 +796,7 @@ local function tryAttack(brain: Brain, target: Fighter, position: Vector3, dista
 	if CombatService.specialIn(fighter) <= 0 and rng:NextNumber() < skill.aggression * 0.5 then
 		local id = fighter.weapon
 		local good = if id == "DualDaggers"
-			then distance > 7 and distance < 24 and solid(position + unit(flat(place - position)) * 25)
+			then distance > 7 and distance < 24 and flashable(position, yaw)
 			elseif id == "BattleAxe" then distance < 10 and (open or target.state == "Blocking" or countNear(fighter, position, 10) >= 2)
 			elseif id == "Spear" then distance < 9 or countNear(fighter, position, 11) >= 2
 			else distance < 11 or countNear(fighter, position, 15) >= 2
@@ -836,6 +848,10 @@ end
 
 -- Dashes in this direction, or as near to it as the ground allows
 local function dashAway(brain: Brain, position: Vector3, way: Vector3): boolean
+	local humanoid = brain.fighter.humanoid
+	if humanoid.Jump or humanoid.FloorMaterial == Enum.Material.Air then
+		return false -- a jump would carry the speed of the dash on, past the ground that was looked at
+	end
 	for _, turn in { 0, 0.7, -0.7, 1.4, -1.4 } do
 		local try = turned(way, turn)
 		if dashable(position, try) then
@@ -943,6 +959,9 @@ local function think(brain: Brain, now: number)
 	local fighter, skill = brain.fighter, brain.skill
 	local humanoid, position = fighter.humanoid, fighter.root.Position
 	if not CombatService.isEnabled() then
+		if ModeService.current().rounds then
+			brain.mind.onFootUntil = now + OPENING -- counts from the last moment of the countdown
+		end
 		humanoid:Move(Vector3.zero)
 		return
 	end

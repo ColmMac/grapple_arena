@@ -33,6 +33,7 @@ export type Mind = {
 	fighter: Fighter,
 	skill: Skill,
 	considerAt: number, -- does not think about the hook before this
+	onFootUntil: number, -- neither hook nor slide before this, except to save itself from a fall
 	goal: Vector3, -- where the flight under way is to end
 	foe: Fighter?, -- who it is to end at
 	finish: "Strike" | "Move", -- how
@@ -93,6 +94,7 @@ function BotPilot.new(fighter: Fighter, skill: Skill): Mind
 		fighter = fighter,
 		skill = skill,
 		considerAt = Workspace:GetServerTimeNow() + rng:NextNumber(0.5, 2.5),
+		onFootUntil = 0,
 		goal = fighter.root.Position,
 		foe = nil,
 		finish = "Strike",
@@ -312,7 +314,7 @@ end
 ]]
 function BotPilot.consider(mind: Mind, target: Fighter, position: Vector3, afoot: boolean, now: number): Types.HookResult
 	local fighter, skill = mind.fighter, mind.skill
-	if now < mind.considerAt or fighter.state ~= "Idle" or GrappleService.readyIn(fighter) > 0 then
+	if now < math.max(mind.considerAt, mind.onFootUntil) or fighter.state ~= "Idle" or GrappleService.readyIn(fighter) > 0 then
 		return "Refused"
 	end
 	mind.considerAt = now + rng:NextNumber(0.3, 0.8) * (0.6 + skill.reaction)
@@ -350,7 +352,7 @@ end
 -- On the way to a place, not to a fighter
 function BotPilot.travel(mind: Mind, goal: Vector3, position: Vector3, afoot: boolean, now: number): boolean
 	local fighter = mind.fighter
-	if now < mind.considerAt or fighter.state ~= "Idle" or GrappleService.readyIn(fighter) > 0 then
+	if now < math.max(mind.considerAt, mind.onFootUntil) or fighter.state ~= "Idle" or GrappleService.readyIn(fighter) > 0 then
 		return false
 	end
 	mind.considerAt = now + rng:NextNumber(0.3, 0.8) * (0.6 + mind.skill.reaction)
@@ -659,7 +661,9 @@ end
 -- For a run over open ground: people slide and hop on their way instead of only running
 function BotPilot.hurry(mind: Mind, position: Vector3, way: Vector3, goal: Vector3): boolean
 	local fighter = mind.fighter
-	if rng:NextNumber() > mind.skill.rope * 0.07 or fighter.state ~= "Idle" or KnockbackService.moving(fighter) then
+	if Workspace:GetServerTimeNow() < mind.onFootUntil then
+		return false
+	elseif rng:NextNumber() > mind.skill.rope * 0.07 or fighter.state ~= "Idle" or KnockbackService.moving(fighter) then
 		return false
 	elseif not world.solid(position + way * 14) or not world.solid(position + way * 26) then
 		return false
