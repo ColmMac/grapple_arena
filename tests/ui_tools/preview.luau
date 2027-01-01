@@ -23,7 +23,7 @@ E.start({
 	end,
 })
 local cards = E.make("Folder", "Cards")
-for _, id in { "Islands", "City", "Park" } do
+for _, id in { "Islands", "City", "Park", "Duel", "DuelCity", "DuelPark" } do
 	local photo = E.make("ImageLabel", id)
 	photo:SetAttribute("File", `../../assets/cards/{id}.jpg`)
 	photo:SetAttribute("Round", 7)
@@ -161,6 +161,12 @@ local function screens(size, tag)
 	shot(`{tag}_vote`)
 	match("MapVote", 3, true, 6, { counts = { City = 3, Islands = 1 }, mine = "City", winner = "City" })
 	shot(`{tag}_vote_over`)
+	match("WeaponSelect", 17, true)
+	E.service("Workspace"):SetAttribute("Kind", "Duel")
+	match("MapVote", 9, true, 6, { counts = { DuelCity = 1, Duel = 1 }, mine = "DuelCity" })
+	E.run(0.6)
+	shot(`{tag}_duelvote`)
+	E.service("Workspace"):SetAttribute("Kind", nil)
 	match("WeaponSelect", 17, true)
 	E.run(0.5)
 	shot(`{tag}_select`)

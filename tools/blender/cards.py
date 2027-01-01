@@ -76,7 +76,7 @@ def pack(p):
 
 
 def render(names):
-    import arena, city, city_plan, park_pieces, park_plan, previews, scene
+    import arena, city, city_plan, duel_plan, park_pieces, park_plan, previews, scene
     for name in names:
         if name == "City":
             plan, layout = city_plan.lay_out()
@@ -85,8 +85,12 @@ def render(names):
             plan, layout = park_plan.lay_out()
             park_pieces.LEGS[:] = plan.legs
             previews.city_scene(city.build(plan, layout, {}, "Park"), clear=True)
+        elif name in duel_plan.PLANS:
+            plan, layout = duel_plan.PLANS[name]()
+            previews.city_scene(city.build(plan, layout, {}, name[4:]), clear=True)
         else:
-            previews.arena_scene(arena.build("Main"))
+            built = arena.build("Main")
+            previews.arena_scene(arena.build("Duel", built.meshes) if name == "Duel" else built)  # which borrows shapes of the big one
         at, look, lens = previews.CARD_VIEWS[name]
         scene.camera(at, look, lens=lens, far=5000)
         scene.shoot(os.path.join(PICTURES, name + ".jpg"), SIZE[0] * 2, SIZE[1] * 2, 32, quality=92)
@@ -98,7 +102,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     if "--render" in args:
         after = args[args.index("--render") + 1:]
-        render(after[0].split(",") if after else ["Islands", "City", "Park"])
+        render(after[0].split(",") if after else list(previews.CARD_VIEWS))
     seen = {}
     for file in sorted(os.listdir(PICTURES)):
         name, kind = os.path.splitext(file)

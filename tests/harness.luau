@@ -31,8 +31,8 @@ function H.section(name: string)
 end
 
 -- options.patch: { GameConfig = "lua that runs before the module returns", ... }
--- options.duel: how many on each side; the server is then one for duels, with the small arena
--- options.map: the only map of the main game, see MapConfig; the islands unless a test asks for another. "Vote": as in the game
+-- options.duel: how many on each side; the server is then one for duels, with the small islands unless `map` names another
+-- options.map: the only map, see MapConfig; the islands unless a test asks for another. "Vote": as in the game
 -- options.tutorial: new players begin with the tutorial, as in the game
 -- options.fast (default true): short waits between matches and no arena events, so that a test is about one thing
 -- options.poses (default 5): real clients pose the bodies only every so many frames. All of the code still runs, but its
@@ -45,7 +45,7 @@ function H.boot(options: any?)
 		Engine.service("Workspace"):SetAttribute("TeamSize", o.duel)
 	end
 	Engine.service("Workspace"):SetAttribute("Map", o.map or "Islands")
-	for _, name in if o.map then {} else { "CityArena", "ParkArena" } do
+	for _, name in if o.map and not o.duel then {} else { "CityArena", "ParkArena" } do
 		local other = Engine.service("ServerStorage"):FindFirstChild(name)
 		if other then
 			other:Destroy() -- only the menu would show it, and its two thousand parts take time; tests/maps looks at that

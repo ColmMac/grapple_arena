@@ -46,6 +46,16 @@
           "optional": "assets/roblox/ParkArena.rbxm"
         }
       },
+      "DuelCityArena": {
+        "$path": {
+          "optional": "assets/roblox/DuelCityArena.rbxm"
+        }
+      },
+      "DuelParkArena": {
+        "$path": {
+          "optional": "assets/roblox/DuelParkArena.rbxm"
+        }
+      },
       "FlagIslands": {
         "$path": {
           "optional": "assets/roblox/FlagIslands.rbxm"

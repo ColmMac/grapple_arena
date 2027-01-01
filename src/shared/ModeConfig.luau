@@ -36,6 +36,7 @@ ModeConfig.Duel = {
 	Pause = 3.5, -- after a round
 	Settle = 0.35, -- somebody who goes down this soon after the last enemy still counts: then nobody won
 	Results = 20, -- time to ask for a rematch
+	MapVote = 10, -- at most; less once everybody has voted
 	Arrive = 25, -- how long to wait for somebody who was matched but is not here yet
 	Most = 9, -- rounds, however many were drawn
 }

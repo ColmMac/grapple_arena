@@ -30,6 +30,7 @@ Combat, balance, bots, movement, camera, input, grapple hook, slide, double jump
 | Launch pads: do you land on the platform and stay there? | Step on each kind once |
 | Two or more players | Test tab > Clients and Servers |
 | Ranks: are five placement duels right, are 50 points for a division too slow or too fast, do the badges look good | `lune run tools/duel_place`, open `build/GrappleDuel.rbxl`; `ranked on` makes duels with bots count, `rank 1290 5` puts you just below Diamond |
+| The small city and park for duels: right size for 1v1, is there too much or too little cover, are the health pads worth the way | `lune run tools/duel_place 1 City` (or `Park`, `Islands`), open `build/GrappleDuel.rbxl` |
 | Phone, tablet, gamepad | Device emulation, then a private publish |
 | Saving | Published place |
 | Frame rate on a phone with ten fighters | MicroProfiler |

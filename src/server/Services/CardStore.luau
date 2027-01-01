@@ -49,6 +49,9 @@ function CardStore.start()
 	end
 	task.spawn(function()
 		for _, value in source:GetChildren() do
+			if not table.find(Place.choices(), value.Name) then
+				continue -- of the other kind of server
+			end
 			local ok, content = pcall(make, (value :: StringValue).Value)
 			if ok then
 				local label = Instance.new("ImageLabel")

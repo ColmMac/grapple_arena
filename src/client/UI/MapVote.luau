@@ -10,6 +10,7 @@ local Maid = require(Shared.Util.Maid)
 local MapConfig = require(Shared.MapConfig)
 local ModeConfig = require(Shared.ModeConfig)
 local Net = require(Shared.Net)
+local Place = require(Shared.Place)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
 local Icons = require(script.Parent.SoftIcons)
@@ -131,7 +132,7 @@ end
 function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
 	local margin, gap = if compact then 12 else 48, if compact then 10 else 24
-	local slots = MapConfig.Slots
+	local slots, choices = MapConfig.Slots, Place.choices()
 	local width = math.floor(math.min((canvas.width - 2 * margin - (slots - 1) * gap) / slots, 420))
 	local across = width * slots + gap * (slots - 1)
 	local left = if compact then math.max(margin, canvas.barLeft + 10) else (canvas.width - across) / 2
@@ -163,7 +164,7 @@ function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	local cards: { [string]: Card } = {}
 	local first: GuiObject? = nil
 	for i = 1, slots do
-		local id, x = MapConfig.Order[i], (i - 1) * (width + gap)
+		local id, x = choices[i], (i - 1) * (width + gap)
 		if id then
 			local button
 			button, cards[id] = mapCard(row, id, x, width, height, art, compact, maid)

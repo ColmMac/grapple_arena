@@ -3,7 +3,8 @@
 	What this server is for: the big arena ("Main"), duels ("Duel"), or the first game of one new player ("Tutorial", in the big
 	arena). The attribute `Kind` of Workspace says so. It never changes while a server runs, so everything can read the rules
 	once, at the start; the map can change between matches (ArenaLayout). "Pending", for a moment: the server is still finding out.
-	For duels `TeamSize` (1, 2 or 3) says how many fight on each side. For the main game `Map` says where (MapConfig).
+	For duels `TeamSize` (1, 2 or 3) says how many fight on each side. `Map` says where (MapConfig): in the main game one of Order,
+	in a duel one of Duels.
 ]]
 local Workspace = game:GetService("Workspace")
 local MapConfig = require(script.Parent.MapConfig)
@@ -18,16 +19,24 @@ function Place.isTutorial(): boolean
 	return Workspace:GetAttribute("Kind") == "Tutorial"
 end
 
--- The map people fight on now. Duels and the tutorial are always at home on the islands.
+-- The map people fight on now. The tutorial is always at home on the islands.
 function Place.map(): MapConfig.Map
 	local id = Workspace:GetAttribute("Map")
-	local found = if typeof(id) == "string" then MapConfig.Maps[id] else nil
-	return if found and Workspace:GetAttribute("Kind") == "Main" then found else MapConfig.Maps.Islands
+	if Place.isDuel() then
+		return MapConfig.Maps[if table.find(MapConfig.Duels, id) then id else "Duel"]
+	end
+	local known = Workspace:GetAttribute("Kind") == "Main" and table.find(MapConfig.Order, id)
+	return MapConfig.Maps[if known then id else "Islands"]
 end
 
 -- Do people choose the map before each match?
 function Place.votes(): boolean
-	return Workspace:GetAttribute("Kind") == "Main" and Workspace:GetAttribute("MapVote") == true
+	return (Workspace:GetAttribute("Kind") == "Main" or Place.isDuel()) and Workspace:GetAttribute("MapVote") == true
+end
+
+-- What they can choose from, from left to right
+function Place.choices(): { string }
+	return if Place.isDuel() then MapConfig.Duels else MapConfig.Order
 end
 
 function Place.teamSize(): number
@@ -47,6 +56,7 @@ function Place.apply()
 	local match = GameConfig.Match
 	match.MaxPlayers, match.MinPlayers, match.Duration = size * 2, size * 2, ModeConfig.Duel.Round
 	match.Intermission, match.Results = math.min(match.Intermission, 4), ModeConfig.Duel.Results
+	match.MapVote = math.min(match.MapVote, ModeConfig.Duel.MapVote)
 	GameConfig.Bots.FillTo = size * 2
 	ModeConfig.Order = { "DUEL" }
 	ModeConfig.Modes.DUEL.name = `{size}V{size} DUEL`

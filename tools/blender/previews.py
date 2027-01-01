@@ -79,6 +79,10 @@ CITY_VIEWS = {"city": ((-150, -196, 206), (0, 0, 150), 26), "city_alley": ((23, 
 PARK_VIEWS = {"park": ((-190, -230, 200), (6, 10, 140), 26), "park_plaza": ((8, -104, 107), (0, 0, 165), 17), "park_coaster": ((-60, 72, 112), (30, 150, 146), 19), "park_works": ((92, 30, 150), (170, -30, 118), 18),
               "park_midway": ((-6, -190, 108), (30, -120, 124), 18), "park_house": ((-108, 24, 108), (-160, 74, 124), 18), "park_wheel": ((-46, 12, 214), (60, -100, 140), 17), "park_lake": ((-58, -58, 122), (-120, -130, 122), 18)}
 
+# the small maps of duels
+DUEL_CITY_VIEWS = {"duel_city": ((118, -138, 196), (0, 2, 112), 26), "duel_city_ground": ((84, 4, 107), (0, -2, 116), 18)}
+DUEL_PARK_VIEWS = {"duel_park": ((118, -140, 176), (0, 2, 120), 26), "duel_park_ground": ((91, -4, 108), (0, 0, 118), 18)}
+
 
 def city_scene(A, clear=False):
     """clear: a brighter night with little fog, for a small picture that has to be readable"""
@@ -100,7 +104,8 @@ def city_scene(A, clear=False):
 
 
 # The cards of the map vote: from the air, close enough to recognise at the size of a stamp (cards.py)
-CARD_VIEWS = {"Islands": ((-128, -153, 160), (6, 2, 88), 29), "City": ((118, -172, 196), (-4, 14, 156), 23), "Park": ((26, -160, 138), (0, 0, 170), 21)}
+CARD_VIEWS = {"Islands": ((-128, -153, 160), (6, 2, 88), 29), "City": ((118, -172, 196), (-4, 14, 156), 23), "Park": ((26, -160, 138), (0, 0, 170), 21),
+              "Duel": ((88, -112, 172), (0, 0, 100), 27), "DuelCity": ((150, -66, 168), (4, 0, 122), 30), "DuelPark": ((112, -130, 150), (2, 0, 134), 31)}
 
 DUEL_VIEWS = {"duel_overview": ((95, -120, 175), (0, 0, 104), 30), "duel_ground": ((62, -4, 109), (0, 2, 106), 24)}
 FLAG_VIEWS = {"ctf_overview": ((60, -290, 260), (15, 0, 90), 27), "ctf_base": ((112, 34, 122), (166, -4, 104), 20)}

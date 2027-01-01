@@ -28,6 +28,10 @@
     {"name": "Pillar4", "position": [13, 100, -18], "radius": 2.2, "height": 13}
   ],
   "vents": [],
+  "healthPads": [
+    {"name": "Health1", "position": [0, 118, 60], "radius": 3.2},
+    {"name": "Health2", "position": [0, 118, -60], "radius": 3.2}
+  ],
   "spawns": [
     {"name": "Spawn1", "position": [72, 100, 0], "team": 1},
     {"name": "Spawn2", "position": [69, 100, 11], "team": 1},

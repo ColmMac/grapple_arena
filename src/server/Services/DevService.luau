@@ -173,7 +173,7 @@ Commands.mode = {
 }
 
 Commands.map = {
-	usage = "map <Islands|City|Park>   votes for you; only during the vote",
+	usage = "map <Islands|City|Park>   votes for you; only during the vote. In duels: Duel, DuelCity, DuelPark",
 	run = function(player, words)
 		if not player or MatchService.phase() ~= "MapVote" then
 			return `the map is {Place.map().name}; one can vote only while the phase is MapVote`
