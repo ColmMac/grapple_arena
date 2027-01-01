@@ -357,14 +357,14 @@ end
 
 -- Rope moves --------------------------------------------------------------------------------------
 -- How high above its landing a dive would begin, as the share WeaponConfig wants, and its velocity. Nil: no ground, or too little
--- height; the second value then says whether there is any ground close below.
-function MovementController.dive(fall: Types.Fall): (number?, Vector3 | boolean)
+-- height; the second value then says whether there is any ground close below. yaw: which way it drifts.
+function MovementController.dive(fall: Types.Fall, yaw: number): (number?, Vector3 | boolean)
 	local body = own
 	if not body then
 		return nil, false
 	end
 	local position = body.root.Position
-	local landing, share, velocity = CombatRules.dive(position, (CameraController.aim()), fall, function(from, way)
+	local landing, share, velocity = CombatRules.dive(position, yaw, fall, function(from, way)
 		return workspace:Raycast(from, way, rays)
 	end)
 	if landing then
@@ -390,13 +390,14 @@ function MovementController.plunge(velocity: Vector3, seconds: number)
 	rush(velocity, seconds + 0.25, true) -- a little longer, so that it ends on the ground and not just above it
 end
 
--- Shoots off to where the player looks and keeps the speed
-function MovementController.burst(speed: number, seconds: number)
+-- Shoots off to where the player looks, or this way, and keeps the speed
+function MovementController.burst(speed: number, seconds: number, toward: Vector3?)
 	local body = own
 	if body then
-		local way = look()
+		local way = toward or look()
 		if grounded and way.Y < 0 then
-			way = aimWay()
+			local along = flat(way)
+			way = if along.Magnitude > 0.05 then along.Unit else aimWay()
 		end
 		rush(way * math.clamp(body.root.AssemblyLinearVelocity.Magnitude, speed, GRAPPLE.MaxSpeed), seconds, false)
 	end

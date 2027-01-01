@@ -115,6 +115,8 @@ How good a bot is: `GameConfig.Bots.Skills`. `rope` is how readily it throws the
 
 Numbers: `GameConfig.Rush` and the `Fighter...` and `Pull...` values in `GameConfig.Grapple`. The maths is in `Util/CombatRules.luau` (`closing`, `rush`, `pull`, `dive`).
 
+On the rope the camera steers, so a swing strike or rope move is aimed at somebody in reach: `Util/Assist` chooses them and the way, `TargetAssist` on the client feeds it, and `State.StrikeFoe` puts a gold mark on them when the blow should land. The result is sent as the aim of the blow; the server knows nothing of it and judges the blow like any other.
+
 - **Speed in a blow.** At each hit `CombatService` takes how fast the attacker comes towards the target, never more than `MovementService.flying`, and only within `Rush.After` of a rope. A stun ends it. `Hit.rush` (0 to 1) tells the clients how much of the bonus it was. From `Rush.From` upwards `CombatService.FastHit` makes `GrappleService` give the hook back (`CombatFx {k="GrappleReady"}`), as does an elimination.
 - **Swing strike** (`Strike`). A heavy attack held on the rope and let go sends `StrikeRelease`. If the server knows of no rope it becomes an ordinary charged attack. On a rope a blow can be held longer than `ChargeMax`.
 - **Rope move** (`RopeMove`). The special button on the rope, `WeaponDef.rope`. Without a rope the server refuses it. `fall` (Skyfall), `burst` (Slipstream) and `drag` (Reel In) say what else it does. For a fall the `charge` of the attack is how high it began.

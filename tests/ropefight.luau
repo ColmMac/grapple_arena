@@ -82,6 +82,103 @@ if part == "rules" then
 		check("the table itself stays as it is", H.Weapons.Weapons.Greatsword.rope.shock.radius == 22)
 	end)
 
+	group("who a blow from the rope goes to", {}, function()
+		local Assist = Engine.require(H.Shared.Util.Assist)
+		local Swing = H.Swing
+		local weapons = H.Weapons.Weapons
+		local ahead, still = V(0, 0, -1), V(0, 0, 0)
+		local function own(velocity: any, look: any): any
+			return { position = still, velocity = velocity, bend = still, look = look }
+		end
+		local function foe(at: any): any
+			return { position = at, velocity = still }
+		end
+		local lance, reel, slip, fall = weapons.Spear.rope, weapons.BattleAxe.rope, weapons.DualDaggers.rope, weapons.Greatsword.rope
+
+		local who, way = Assist.pick(lance, own(ahead * 10, ahead), { foe(V(0, -12, -3)) })
+		check("somebody below, while looking ahead", who == 1, who)
+		local yaw, pitch = Assist.aim(lance, way, 0, 0)
+		local goes = Swing.frame(still, yaw, pitch).LookVector
+		check("the blade really goes down to them", goes:Dot(way.Unit) > 0.999, goes)
+		check("nobody in reach", Assist.pick(lance, own(ahead * 10, ahead), { foe(V(0, 0, -60)) }) == nil)
+		local near, _, lands = Assist.pick(weapons.BattleAxe.strike, own(still, ahead), { foe(V(0, 0, -14)) })
+		check("just out of reach: aimed at, but not marked", near == 1 and lands == false, near)
+		check(
+			"the nearer aim gives way to somebody who can be hit",
+			Assist.pick(weapons.BattleAxe.strike, own(still, ahead), { foe(V(0, 0, -14)), foe(V(6, 0, -4)) }) == 2
+		)
+		check("nobody behind the player", Assist.pick(lance, own(ahead * 10, ahead), { foe(V(0, 0, 9)) }) == nil)
+		check("nobody behind a wall", Assist.pick(lance, own(still, ahead), { foe(V(0, 0, -9)) }, nil, function()
+			return false
+		end) == nil)
+		local two = { foe(V(5, 0, -8)), foe(V(-4, 0, -8)) }
+		check("the one closer to the aim", Assist.pick(lance, own(still, ahead), two) == 2)
+		check("but not for a hair's breadth", Assist.pick(lance, own(still, ahead), two, 1) == 1)
+		check("Reel In reaches further, at a wider angle", Assist.pick(reel, own(still, ahead), { foe(V(20, 0, -25)) }) == 1)
+		check("not to the side", Assist.pick(reel, own(still, ahead), { foe(V(25, 0, -5)) }) == nil)
+		local _, bent = Assist.pick(slip, own(still, ahead), { foe(V(6, 0, -16)) })
+		local turned = bent and math.deg(math.acos(bent.Unit:Dot(ahead)))
+		check("Slipstream is bent a little and no more", turned and turned > 5 and turned <= H.Game.Assist.BurstTurn + 0.5, turned)
+		check("Skyfall goes to somebody below", Assist.pick(fall, own(ahead * 60, ahead), { foe(V(6, -30, -4)) }) == 1)
+		check("not to somebody far away from the landing", Assist.pick(fall, own(ahead * 60, ahead), { foe(V(0, -30, -40)) }) == nil)
+
+		-- fly-bys on a curve, looking along the flight; the real blade decides
+		local seed = 7
+		local function roll(from: number, to: number): number
+			seed = (seed * 16807) % 2147483647
+			return from + (to - from) * seed / 2147483647
+		end
+		for _, id in H.Weapons.Order do
+			for name, def in { strike = weapons[id].strike, rope = weapons[id].rope } do
+				if def.fall or def.drag or def.burst then
+					continue
+				end
+				local tries, plain, helped = 0, 0, 0
+				for _ = 1, 400 do
+					local speed, a = roll(40, 90), roll(0, 2 * math.pi)
+					local me = own(ahead * speed, ahead)
+					me.bend = V(math.cos(a), math.sin(a), 0) * roll(0, 200)
+					local them = V(roll(-9, 9), roll(-14, 2), roll(-28, 0))
+					local toward = nil
+					if them.Magnitude > 5 then
+						local _, found, lands = Assist.pick(def, me, { foe(them) })
+						toward = if lands then found else nil
+					end
+					if toward then
+						tries += 1
+						local cut = roll(-math.pi, math.pi)
+						local function hits(y: number, p: number): boolean
+							local log = {}
+							for i = 0, 11 do
+								local function place(s: number): any
+									local t = def.windup + def.active * s
+									return Swing.frame(me.velocity * t + me.bend * (t * t / 2), y, p)
+								end
+								local s0, s1 = i / 12, (i + 1) / 12
+								if #Swing.sweep(def, cut, place(s0), place(s1), s0, s1, { them }, nil, nil, log) > 0 then
+									return true
+								end
+							end
+							return false
+						end
+						plain += if hits(0, 0) then 1 else 0
+						helped += if hits(Assist.aim(def, toward, 0, 0)) then 1 else 0
+					end
+				end
+				print(
+					string.format(
+						"      %-12s %-6s hits %.0f%% without help, %.0f%% with it",
+						id,
+						name,
+						plain / tries * 100,
+						helped / tries * 100
+					)
+				)
+				check(`{id}: the {name} finds somebody in reach`, helped / tries > 0.9 and helped > plain, { tries, plain, helped })
+			end
+		end
+	end)
+
 	group("what the server makes of it", NEEDS, function()
 		C.setEnabled(true)
 		local eve = H.join("Eve")
@@ -425,6 +522,51 @@ if part == "play" then
 				check(`{weapon}: it hits`, #hits >= 1, #hits)
 			end
 			fire("Grapple", false)
+		end
+
+		-- flying over somebody, with the camera along the flight the whole time
+		for _, case in { { "Spear", "Special" }, { "Greatsword", "Strike" }, { "BattleAxe", "Strike" } } do
+			local weapon, how = case[1], case[2]
+			begin(weapon, start, V(20, H.STAND, 0))
+			Engine.run(7)
+			look(point)
+			fire("Grapple", true)
+			Engine.run(0.35)
+			if how == "Strike" then
+				fire("HeavyDown", 0)
+				Engine.run(0.6)
+			end
+			-- off the rope and over them: a flight that is the same every time
+			local at = V(30, H.STAND + 11, 20)
+			H.place(other, V(30, H.STAND, 2), math.pi)
+			look(V(30, H.STAND + 11, -200), at)
+			local yaw, pitch = Camera.aim()
+			fire("Grapple", false)
+			Engine.step()
+			me:forget()
+			ear:forget()
+			H.place(f, at, 0)
+			me:with(function()
+				f.root.AssemblyLinearVelocity = V(0, 10, -60)
+			end)
+			for _ = 1, 25 do
+				Engine.step()
+				if State.get("StrikeFoe") then
+					break
+				end
+			end
+			check(`{weapon}: the mark is on them`, State.get("StrikeFoe") == other.root.Parent, f.root.Position - other.root.Position)
+			Engine.run(0.03) -- nobody presses at once
+			fire(if how == "Strike" then "HeavyUp" else "Special", 0)
+			Engine.run(0.8)
+			local swing, hits = H.fx(ear, "Swing")[1], H.hitsOn(ear, other.id)
+			check(`{weapon}: the blow goes down to them`, swing and swing.pitch < -0.4, swing and swing.pitch)
+			check(`{weapon}: and hits, without looking`, #hits >= 1, #hits)
+			local yawNow, pitchNow = Camera.aim()
+			check(`{weapon}: the camera stays where it was`, yawNow == yaw and pitchNow == pitch)
+			check(`{weapon}: the server has nothing against it`, #H.fx(me, "Cancel") == 0)
+			Engine.run(2)
+			check(`{weapon}: no mark off the rope`, State.get("StrikeFoe") == nil)
 		end
 		H.clean("no errors")
 	end)

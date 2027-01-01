@@ -2,7 +2,7 @@
 --[[
 	The middle of the screen and its edges: which way the next swing goes, how far a heavy attack is charged, whether
 	the grapple hook would find something, whether a hit landed, and red edges when hurt. Drawn on the whole glass so that it sits exactly where the camera aims.
-	Only the brackets round a fighter the hook would catch are out in the world, on that fighter.
+	Out in the world are only the brackets round a fighter the hook would catch, and the mark on one a blow from the rope would go to.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -139,6 +139,39 @@ local function buildBrackets(maid: Maid.Maid)
 	end))
 end
 
+-- A gold diamond on the fighter that the swing strike or the rope move would go to
+local function buildStrikeMark(maid: Maid.Maid)
+	local canvas = Root.canvas()
+	local size = (if canvas.compact then 15 else 18) * canvas.scale
+	local gui = Kit.new("BillboardGui", {
+		Name = "StrikeMark",
+		AlwaysOnTop = true,
+		LightInfluence = 0,
+		ResetOnSpawn = false,
+		ClipsDescendants = false,
+		Enabled = false,
+		Size = UDim2.fromOffset(size * 2, size * 2),
+	}, nil) :: BillboardGui
+	maid:give(gui)
+	local mark = Kit.diamond(gui, size, Color.Gold, { Name = "Mark", Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0.1 })
+	Kit.stroke(mark, Color.Ink, 2, 0.3)
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local function show(foe: Model?)
+		local root = foe and foe:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			gui.Adornee = root
+			gui.Enabled = true
+			if not Theme.calm() then
+				Kit.pop(mark, 1.4)
+			end
+		else
+			gui.Enabled = false
+			gui.Adornee = nil
+		end
+	end
+	maid:give(State.on("StrikeFoe", show))
+end
+
 local function build()
 	if current then
 		current.maid:clean()
@@ -149,6 +182,7 @@ local function build()
 	current = { frame = frame, maid = maid }
 	buildEdges(frame, maid)
 	buildBrackets(maid)
+	buildStrikeMark(maid)
 
 	local small = Root.canvas().compact
 	local size = if small then 74 else 96

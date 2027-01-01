@@ -16,10 +16,12 @@ local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local EffectsController = require(script.Parent.EffectsController)
 local MovementController = require(script.Parent.MovementController)
+local TargetAssist = require(script.Parent.TargetAssist)
 local Intents = require(script.Parent.Parent.Intents)
 local State = require(script.Parent.Parent.State)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Assist = require(Shared.Util.Assist)
 local CombatRules = require(Shared.Util.CombatRules)
 local GameConfig = require(Shared.GameConfig)
 local Maid = require(Shared.Util.Maid)
@@ -189,8 +191,29 @@ local function reset()
 end
 
 -- Attacks -------------------------------------------------------------------------------------------
-local function swing(kind: Types.AttackKind, wanted: number, charge: number, id: number, now: number): (number, number, number)
+-- The aim of a blow from the rope: at somebody in reach, or where the camera looks if there is nobody. Third: the way to them.
+local function ropeAim(def: Types.AttackDef): (number, number, Vector3?)
 	local yaw, pitch = aim()
+	local _, way = TargetAssist.find(def, yaw, pitch)
+	if way then
+		yaw, pitch = Assist.aim(def, way, yaw, pitch)
+	end
+	return yaw, pitch, way
+end
+
+-- at: an aim other than the camera's
+local function swing(
+	kind: Types.AttackKind,
+	wanted: number,
+	charge: number,
+	id: number,
+	now: number,
+	at: { yaw: number, pitch: number }?
+): (number, number, number)
+	local yaw, pitch = aim()
+	if at then
+		yaw, pitch = at.yaw, at.pitch
+	end
 	local def: Types.AttackDef = if kind == "Special"
 		then WeaponConfig.Weapons[weapon].special
 		else WeaponConfig.attack(weapon, kind, charge)
@@ -205,6 +228,7 @@ local function swing(kind: Types.AttackKind, wanted: number, charge: number, id:
 		angle = angle,
 		yaw = yaw,
 		pitch = pitch,
+		assisted = at ~= nil,
 		t0 = workspace:GetServerTimeNow(),
 		charge = charge,
 		combo = combo,
@@ -246,7 +270,13 @@ local function release(angle: number, now: number)
 	combo = 0
 	local id = nextSeq("Swing")
 	local strike = charge ~= nil and onRope()
-	local asked, yaw, pitch = swing(if strike then "Strike" elseif charge then "Charged" else "Heavy", angle, charge or 0, id, now)
+	local at = nil
+	if strike then
+		local yaw, pitch, way = ropeAim(WeaponConfig.Weapons[weapon].strike)
+		at = if way then { yaw = yaw, pitch = pitch } else nil
+	end
+	local kind: Types.AttackKind = if strike then "Strike" elseif charge then "Charged" else "Heavy"
+	local asked, yaw, pitch = swing(kind, angle, charge or 0, id, now, at)
 	Net.send("Attack", if strike then "StrikeRelease" else "ChargeRelease", asked, yaw, pitch, id)
 end
 
@@ -254,8 +284,9 @@ end
 local function ropeMove(angle: number, now: number): boolean
 	local rope = WeaponConfig.Weapons[weapon].rope
 	local share, velocity = 1, Vector3.zero
+	local goYaw, goPitch, toward = ropeAim(rope)
 	if rope.fall then
-		local height, way = MovementController.dive(rope.fall)
+		local height, way = MovementController.dive(rope.fall, goYaw)
 		if not height then
 			if way then
 				return false -- so low that the ordinary slam reaches the ground
@@ -270,13 +301,13 @@ local function ropeMove(angle: number, now: number): boolean
 	specialAt = now + rope.cooldown
 	specialLength = rope.cooldown
 	-- the server has to hear of it before it hears that the rope is gone
-	local asked, yaw, pitch = swing("RopeMove", angle, share, id, now)
+	local asked, yaw, pitch = swing("RopeMove", angle, share, id, now, if toward then { yaw = goYaw, pitch = goPitch } else nil)
 	Net.send("RopeMove", asked, yaw, pitch, id)
 	local def = WeaponConfig.attack(weapon, "RopeMove", share)
 	if rope.fall then
 		MovementController.plunge(velocity, def.windup)
 	elseif rope.burst then
-		MovementController.burst(rope.burst.speed, def.windup + def.active)
+		MovementController.burst(rope.burst.speed, def.windup + def.active, if toward then toward.Unit else nil)
 	elseif rope.drag then
 		MovementController.hang(rope.drag.keep, def.windup + def.active * 0.5)
 	end
@@ -577,8 +608,25 @@ local function follow(model: Model)
 end
 
 -- Every frame ---------------------------------------------------------------------------------------
-local function update()
+-- Who the next blow from the rope should land on: a held blow first, else the rope move if it is ready
+local function strikeFoe(now: number): Model?
+	if not State.get("Strike") or move or not mayAct() or now < stunnedUntil then
+		TargetAssist.forget()
+		return nil
+	end
+	local def = WeaponConfig.Weapons[weapon]
+	local next: Types.AttackDef? = if charging then def.strike elseif now >= specialAt then def.rope else nil
+	if not next then
+		return nil
+	end
+	local foe, _, lands = TargetAssist.find(next, aim())
+	return if lands then foe else nil
+end
+
+local function update(dt: number)
+	TargetAssist.track(dt)
 	if not State.get("Fighting") then
+		State.set("StrikeFoe", nil)
 		return
 	end
 	local now = os.clock()
@@ -643,6 +691,7 @@ local function update()
 		end
 	end
 	State.set("Strike", onRope())
+	State.set("StrikeFoe", strikeFoe(now))
 	stance(now)
 end
 
