@@ -7,6 +7,8 @@ local process = require("@lune/process")
 local PARTS = {
 	"rules",
 	"tdm",
+	"overtime",
+	"overtime-draw",
 	"koth",
 	"ctf",
 	"screen",
@@ -90,6 +92,7 @@ if part == "rules" then
 				{ team(2, "Limit", 30, 12), "DEFEAT|12 - 30|Lost" },
 				{ team(2, "Time", 1, 2), "VICTORY|Time is up, 2 - 1|Big" },
 				{ team(1, "Time", 2, 2), "DRAW|Time is up, 2 - 2|Big" },
+				{ team(1, "Overtime", 2, 1), "VICTORY|In overtime, 2 - 1|Big" },
 				{ team(1, "Left", 3, 0), "VICTORY|They left|Big" },
 				{ words({ why = "Time", winnerId = 1, winner = "Me" }, "1st"), "VICTORY|Nobody did better|Big" },
 				{ words({ why = "Time", winnerId = 2, winner = "Bob" }, "3rd"), "TIME|Bob wins, you came 3rd|Big" },
@@ -153,6 +156,60 @@ elseif part == "tdm" then
 				check("and pays for the victory", paid)
 			end
 		end
+	end)
+elseif part == "overtime" then
+	H.boot({ mode = "TDM", patch = { GameConfig = "GameConfig.Match.Duration = 6" } })
+	group("level when the clock runs out", { "ModeService" }, function()
+		local ann, bob = H.join("Ann"), H.join("Bob")
+		H.start({ ann, bob })
+		local a, b = H.fighter(ann), H.fighter(bob)
+		local first = ann:last("Match").endsAt
+		check("it goes on", not H.waitPhase("Ending", 8) and H.phase() == "Active", H.phase())
+		check("with a new clock", ann:last("Match").endsAt > first + 50)
+		check("everybody is told", info().overtime and ann:last("Objective").overtime == true)
+		local cleo = H.join("Cleo")
+		cleo:send("JoinMatch")
+		Engine.run(0.5)
+		check("nobody gets in any more", cleo:last("Match").phase == "Intermission", cleo:last("Match").phase)
+		Engine.call(function()
+			H.S.Damage.apply(b, { from = a, amount = 500, cause = "Health", hitstun = 0 })
+		end)
+		check("one elimination decides it", H.waitPhase("Ending", 2), H.phase())
+		Engine.run(0.2)
+		local outcome = ann:last("Match").outcome
+		check("and that is what it says", outcome.why == "Overtime" and outcome.winnerTeam == a.team, outcome.why)
+		H.waitPhase("Countdown", 60)
+		check("the next match begins without it", not info().overtime)
+	end)
+elseif part == "overtime-draw" then
+	H.boot({
+		mode = "KOTH",
+		patch = {
+			GameConfig = "GameConfig.Match.Duration = 4",
+			ModeConfig = "ModeConfig.Overtime = 9 ModeConfig.Modes.KOTH.overtime.lead = 3",
+		},
+	})
+	group("nobody wins the overtime either", { "ModeService" }, function()
+		local ann, bob = H.join("Ann"), H.join("Bob")
+		H.start({ ann, bob })
+		local a, b = H.fighter(ann), H.fighter(bob)
+		put(a, V(76, 100, 70))
+		put(b, V(-76, 100, -70))
+		Engine.run(5)
+		check("overtime", info().overtime == true and H.phase() == "Active")
+		put(a, V(4, 100, 0))
+		Engine.run(1.5)
+		check("one point is not enough on the hill", H.phase() == "Active" and info().scores[a.team] >= 1)
+		put(a, V(76, 100, 70))
+		put(b, V(4, 100, 0))
+		Engine.untilTrue(4, function()
+			return info().scores[b.team] == info().scores[a.team]
+		end)
+		put(b, V(-76, 100, -70))
+		check("it ends after all", H.waitPhase("Ending", 12), H.phase())
+		Engine.run(0.2)
+		local outcome = ann:last("Match").outcome
+		check("as a draw", outcome.why == "Time" and outcome.winnerTeam == nil, `{outcome.why} {outcome.scores[1]}:{outcome.scores[2]}`)
 	end)
 elseif part == "koth" then
 	H.boot({ mode = "KOTH", patch = { GameConfig = LONG } })

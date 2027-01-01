@@ -47,6 +47,7 @@ local forced: ModeConfig.ModeId? = nil
 local running = false
 local scores = { 0, 0 }
 local round = 0 -- of a duel
+local overtime = false
 local walkover = false -- it was won because the other side left
 local flags: { Flag } = {}
 local folder: Folder? = nil
@@ -71,8 +72,13 @@ end
 
 -- Telling clients -------------------------------------------------------------------------------------------------
 function ModeService.info(): Types.ObjectiveInfo
-	local info: Types.ObjectiveInfo =
-		{ mode = mode.id, scores = table.clone(scores), limit = mode.limit, round = if mode.rounds then round else nil }
+	local info: Types.ObjectiveInfo = {
+		mode = mode.id,
+		scores = table.clone(scores),
+		limit = mode.limit,
+		round = if mode.rounds then round else nil,
+		overtime = overtime or nil,
+	}
 	if mode.id == "KOTH" then
 		info.hill = { owner = hillOwner, contested = contested, movesAt = hillMoves }
 	elseif mode.id == "CTF" then
@@ -443,7 +449,7 @@ function ModeService.begin()
 	ModeService.clear()
 	scores = { 0, 0 }
 	held, hillOwner, contested, hillAt, round = 0, nil, false, 1, 1
-	walkover = false
+	overtime, walkover = false, false
 	ArenaService.extend(mode.id == "CTF")
 	if mode.id == "KOTH" or mode.id == "CTF" then
 		local made = Instance.new("Folder")
@@ -513,14 +519,35 @@ function ModeService.forfeit(winner: number)
 	announce(winner, { text = "They left", style = "Big", detail = "The duel is yours" }, { text = "Duel over", style = "Info" })
 end
 
--- Has a team reached the limit?
+-- The clock has run out and nobody is ahead: now a small lead is enough. False if this mode has no such thing.
+function ModeService.extraTime(): boolean
+	local rules = mode.overtime
+	if not rules or ModeConfig.leader(scores) then
+		return false
+	end
+	overtime = true
+	publish()
+	local notice: Types.Notice = { text = "OVERTIME", style = "Event", detail = rules.goal }
+	announce(1, notice, notice)
+	return true
+end
+
+-- Has a team reached the limit, or in overtime the lead it needs?
 function ModeService.decided(): boolean
+	local rules = mode.overtime
+	if overtime and rules and math.abs(scores[1] - scores[2]) >= rules.lead then
+		return true
+	end
 	return mode.limit > 0 and (scores[1] >= mode.limit or scores[2] >= mode.limit)
 end
 
 -- Why the match is over. Duels have rounds, not a clock.
-function ModeService.why(): "Time" | "Limit" | "Left"
-	return if walkover then "Left" elseif mode.rounds or ModeService.decided() then "Limit" else "Time"
+function ModeService.why(): "Time" | "Limit" | "Overtime" | "Left"
+	return if walkover
+		then "Left"
+		elseif overtime and ModeService.decided() then "Overtime"
+		elseif mode.rounds or ModeService.decided() then "Limit"
+		else "Time"
 end
 
 function ModeService.scores(): { number }

@@ -119,7 +119,7 @@ export type MatchInfo = {
 }
 -- How a match ended, as one player sees it. The whole table follows with the results.
 export type Outcome = {
-	why: "Time" | "Limit" | "Left", -- Limit: a team has all the points it needs. Left: the other side has gone
+	why: "Time" | "Limit" | "Overtime" | "Left", -- Limit: a team has all the points it needs. Overtime: it got them there. Left: the other side has gone
 	winnerId: number?, -- the best one, in a team mode of the team that won
 	winner: string?, -- their name
 	winnerTeam: number?, -- nil for a draw
@@ -133,6 +133,7 @@ export type ObjectiveInfo = {
 	scores: { number },
 	limit: number,
 	round: number?, -- of a duel
+	overtime: boolean?, -- the clock had run out and nobody was ahead
 	hill: { owner: number?, contested: boolean, movesAt: number }?,
 	flags: { { state: string, carrier: string? } }?, -- "Home", "Carried" or "Dropped"
 }

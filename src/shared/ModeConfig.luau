@@ -10,15 +10,38 @@ export type Mode = {
 	teams: boolean,
 	rounds: boolean?, -- nobody comes back before the next round; a point is a round won
 	limit: number, -- team points that end the match early; 0: only the clock does
+	-- What wins a match that is level when the clock runs out: a lead of so many points. Nil: no overtime
+	overtime: { lead: number, goal: string }?,
 }
 
 ModeConfig.Order = { "FFA", "TDM", "KOTH", "CTF" } :: { ModeId } -- the server picks at random, never the same twice in a row
 
 ModeConfig.Modes = {
 	FFA = { id = "FFA", name = "FREE FOR ALL", goal = "Most points wins", teams = false, limit = 0 },
-	TDM = { id = "TDM", name = "TEAM DEATHMATCH", goal = "First team to 30 eliminations", teams = true, limit = 30 },
-	KOTH = { id = "KOTH", name = "KING OF THE HILL", goal = "Hold the hill for 60 seconds", teams = true, limit = 60 },
-	CTF = { id = "CTF", name = "CAPTURE THE FLAG", goal = "Bring their flag to yours 3 times", teams = true, limit = 3 },
+	TDM = {
+		id = "TDM",
+		name = "TEAM DEATHMATCH",
+		goal = "First team to 30 eliminations",
+		teams = true,
+		limit = 30,
+		overtime = { lead = 1, goal = "Next elimination wins" },
+	},
+	KOTH = {
+		id = "KOTH",
+		name = "KING OF THE HILL",
+		goal = "Hold the hill for 60 seconds",
+		teams = true,
+		limit = 60,
+		overtime = { lead = 5, goal = "Lead by 5 seconds to win" },
+	},
+	CTF = {
+		id = "CTF",
+		name = "CAPTURE THE FLAG",
+		goal = "Bring their flag to yours 3 times",
+		teams = true,
+		limit = 3,
+		overtime = { lead = 1, goal = "Next flag wins" },
+	},
 	-- only on servers for duels, see Place
 	DUEL = { id = "DUEL", name = "DUEL", goal = "First to 3 rounds", teams = true, rounds = true, limit = 3 },
 	-- the first match of a new player, see TutorialConfig
@@ -29,6 +52,8 @@ ModeConfig.Teams = {
 	{ name = "Blue", color = Color3.fromRGB(72, 150, 255) },
 	{ name = "Red", color = Color3.fromRGB(255, 84, 80) },
 }
+
+ModeConfig.Overtime = 60 -- seconds. When they are over any lead is enough; without one it is a draw
 
 ModeConfig.Duel = {
 	Round = 90, -- seconds; then the side with more fighters left wins, then the one with more health

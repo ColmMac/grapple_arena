@@ -27,3 +27,13 @@ What was changed in the long session on the branch `claude/compassionate-dirac-i
 **Now.** VICTORY, DEFEAT or DRAW with the score, "They left", or who won a free for all and where you came. The clock stands still at the moment of an early win. Sounds, results, banner and celebration use the same answer from the server.
 
 **Where.** New `Util/Verdict.luau`, `MatchInfo.outcome`, `ModeService.why`, `Notices`, `Results`, `AudioController`, `AnimationController`. Tests: `modes rules`, `modes tdm`, `modes duel-end`, `ui`.
+
+## 4. Overtime
+
+**Before.** A team match that was level when the clock ran out was a draw. That is easy to reach in capture the flag.
+
+**Now.** It goes on for up to 60 seconds: the next elimination wins, the next flag wins, or a lead of 5 seconds on the hill. Everybody is told, the line under the clock says what is needed, and the results say "In overtime". Still level after that, it is a draw. Free for all and duels have no overtime.
+
+**Where.** `ModeConfig.Modes[...].overtime` and `ModeConfig.Overtime`, `ModeService.extraTime`, the end of `active` in `MatchService`, `Hud`. To switch it off, take `overtime` out of the modes. Tests: `modes overtime`, `modes overtime-draw`.
+
+**To judge in Studio.** Whether 60 seconds and 5 seconds on the hill are right.

@@ -35,6 +35,8 @@ function Verdict.words(outcome: Types.Outcome, id: number, place: string?): Word
 			detail = "They left"
 		elseif outcome.why == "Time" then
 			detail = `Time is up, {detail}`
+		elseif outcome.why == "Overtime" then
+			detail = `In overtime, {detail}`
 		end
 		return {
 			text = if side == "Won" then "VICTORY" elseif side == "Lost" then "DEFEAT" else "DRAW",

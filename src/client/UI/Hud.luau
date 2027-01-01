@@ -139,7 +139,10 @@ local function buildTop(frame: Frame, zones: Layout.Hud, compact: boolean, maid:
 		extra.Visible = (compact or teamMode() ~= nil) and not eventOn
 	end
 	local function status(objective: any): string
-		if objective.hill then
+		local mode = ModeConfig.Modes[objective.mode]
+		if objective.overtime and mode.overtime then
+			return `Overtime. {mode.overtime.goal}`
+		elseif objective.hill then
 			local hill = objective.hill
 			local left = math.max(0, math.ceil(hill.movesAt - workspace:GetServerTimeNow()))
 			local who = if hill.contested

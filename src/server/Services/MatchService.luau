@@ -66,6 +66,7 @@ local phase: Types.MatchPhase = "Waiting"
 local endsAt: number? = nil
 local matchId = 0
 local skipping = false
+local overtime = false -- the clock has run out once already
 local fought = 0 -- seconds this match has been active, all rounds of a duel together
 local outcome: Types.Outcome? = nil -- of the match that is over, until the next one
 local filling = false -- bots may take empty places
@@ -482,7 +483,7 @@ local function join(player: Player)
 		newEntry({ id = id, name = player.DisplayName, player = player, isBot = false, weapon = preferred[id], confirmed = false })
 
 	if fighting() then
-		local left = if phase == "Active" and endsAt then endsAt - now() else math.huge
+		local left = if overtime then 0 elseif phase == "Active" and endsAt then endsAt - now() else math.huge
 		local rounds = ModeService.current().rounds
 		if
 			not rounds
@@ -828,7 +829,7 @@ local function active()
 	end
 	safely("switching combat on", CombatService.setEnabled, true)
 	safely("starting the mode", ModeService.setRunning, true)
-	hold(function()
+	local function over(): boolean
 		-- nobody to play for, or nobody to play against
 		if ModeService.current().rounds then
 			local count = standing()
@@ -837,7 +838,16 @@ local function active()
 			end
 		end
 		return inField(true) == 0 or inField(false) < 2 or ModeService.decided() or TutorialService.complete()
-	end)
+	end
+	hold(over)
+	if not skipping and not over() and ModeService.extraTime() then
+		overtime = true
+		endsAt = now() + ModeConfig.Overtime
+		ArenaService.setMatchEnd(endsAt)
+		broadcast()
+		hold(over)
+		overtime = false
+	end
 	fought += now() - time
 end
 
@@ -1076,6 +1086,7 @@ end
 
 -- Leaves nothing behind, whatever happened to the round
 local function cleanUp()
+	overtime = false
 	outcome = nil
 	safely("switching combat off", CombatService.setEnabled, false)
 	safely("stopping the arena", ArenaService.setRunning, false)
