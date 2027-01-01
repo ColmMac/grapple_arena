@@ -128,10 +128,11 @@ if part == "lesson" then
 		check("until it is to hit back", hurt)
 		local seen = H.hitsOn(ann, ann.id)[1]
 		check("not hard", seen ~= nil and seen.damage <= 16, seen and seen.damage)
-		for i = 10, #steps + 1 do
-			ann:send("TutorialStep", i)
-			Engine.run(0.5)
-		end
+		reach("Win")
+		check("one bot to take out at the end", steps[#steps].id == "Win" and steps[#steps].goal == 1)
+		check("not over before that", H.phase() == "Active", H.phase())
+		ann:send("TutorialStep", #steps + 1)
+		Engine.run(0.5)
 		check("then it is over", H.waitPhase("Results", 5), H.phase())
 		check("and remembered", profile(ann).tutorial == true)
 		check("still no deaths", ann:last("Results").rows ~= nil and H.row(ann.id).deaths == 0)
@@ -147,19 +148,9 @@ elseif part == "client" then
 			local lesson = ann.player.PlayerGui:FindFirstChild("Lesson", true)
 			return if lesson then lesson.Title.Text else "none"
 		end
-		check("the first step", card():find("MOVE") ~= nil, card())
+		check("the first step", card():find("DOUBLE JUMP") ~= nil, card())
 		check("no clock in the way", ann.player.PlayerGui:FindFirstChild("Clock", true) == nil)
 		H.place(H.fighter(ann), Engine.Vector3.new(0, H.STAND, 20), 0)
-		Engine.run(0.3)
-		ann:key("W", true)
-		check(
-			"walking is noticed",
-			Engine.untilTrue(12, function()
-				return card():find("DOUBLE JUMP") ~= nil
-			end),
-			card()
-		)
-		ann:key("W", false)
 		Engine.run(1)
 		local function tap(key: string, seconds: number)
 			ann:key(key, true)

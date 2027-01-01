@@ -11,7 +11,7 @@ export type Lesson = "Away" | "Still" | "Easy"
 export type Step = {
 	id: string,
 	title: string,
-	goal: number, -- how often, or how many studs
+	goal: number, -- how often
 	bots: Lesson,
 	text: { Keyboard: string, Gamepad: string, Touch: string },
 }
@@ -28,17 +28,6 @@ TutorialConfig.Heal = 15
 TutorialConfig.HealAfter = 2
 
 TutorialConfig.Steps = {
-	{
-		id = "Move",
-		title = "MOVE",
-		goal = 45,
-		bots = "Away",
-		text = {
-			Keyboard = "Walk with {W} {A} {S} {D} and look around with the mouse",
-			Gamepad = "Walk with the {Left stick}, look with the {Right stick}",
-			Touch = "Walk with your left thumb, drag on the right to look",
-		},
-	},
 	{
 		id = "Jump",
 		title = "DOUBLE JUMP",
@@ -86,7 +75,7 @@ TutorialConfig.Steps = {
 	{
 		id = "Light",
 		title = "ATTACK",
-		goal = 3,
+		goal = 1,
 		bots = "Still",
 		text = {
 			Keyboard = "A bot is coming. Hit it with {Left mouse}. You swing the way you move the mouse",
@@ -130,12 +119,12 @@ TutorialConfig.Steps = {
 	{
 		id = "Win",
 		title = "WIN THE FIGHT",
-		goal = 3,
+		goal = 1,
 		bots = "Easy",
 		text = {
-			Keyboard = "Take out 3 bots: empty their health, or knock them off the edge",
-			Gamepad = "Take out 3 bots: empty their health, or knock them off the edge",
-			Touch = "Take out 3 bots: empty their health or knock them off the edge",
+			Keyboard = "Take out a bot: empty its health, or knock it off the edge",
+			Gamepad = "Take out a bot: empty its health, or knock it off the edge",
+			Touch = "Take out a bot: empty its health or knock it off the edge",
 		},
 	},
 } :: { Step }

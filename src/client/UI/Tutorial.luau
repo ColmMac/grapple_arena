@@ -21,8 +21,6 @@ local Theme = require(script.Parent.Theme)
 
 local Color, Font = Theme.Color, Theme.Font
 local STEPS = TutorialConfig.Steps
-local TICK = 0.1
-local FASTEST = 40 -- studs per second that still count as walking
 local ON_ROPE = 0.35 -- seconds on the rope that count as having used it
 
 local Tutorial = {}
@@ -72,7 +70,7 @@ function Tutorial.advance(amount: number)
 	show()
 end
 
--- What counts, by step. Walking is measured in `walk`.
+-- What counts, by step
 local CHECKS: { [string]: (fx: any) -> boolean } = {
 	Jump = function(fx)
 		return fx.k == "AirJump" and fx.id == Own.id
@@ -112,27 +110,6 @@ local CHECKS: { [string]: (fx: any) -> boolean } = {
 	end,
 }
 
--- Runs as long as the first step does
-local function walk(match: number)
-	local before: Vector3? = nil
-	while lesson == match and STEPS[step] and STEPS[step].id == "Move" do
-		local root = if Own.alive and Own.character then Own.character:FindFirstChild("HumanoidRootPart") else nil
-		if root and root:IsA("BasePart") then
-			local at = root.Position
-			if before then
-				local way = Vector3.new(at.X - before.X, 0, at.Z - before.Z).Magnitude
-				if way > 0.2 and way < FASTEST * TICK * 2 then -- farther is a spawn, not a walk
-					Tutorial.advance(way)
-				end
-			end
-			before = at
-		else
-			before = nil
-		end
-		task.wait(TICK)
-	end
-end
-
 -- Nobody can go down in the tutorial, not by Roblox's own menu either
 local function allowReset(on: boolean)
 	pcall(StarterGui.SetCore, StarterGui, "ResetButtonCallback", on)
@@ -144,7 +121,6 @@ local function onMatch(match: any)
 			lesson, step, done, praising, ropedAt = match.matchId, 1, 0, false, nil
 			allowReset(false)
 			show()
-			task.spawn(walk, match.matchId)
 		end
 	elseif lesson then
 		lesson = nil
@@ -225,7 +201,7 @@ local function build()
 			return
 		end
 		local device = State.get("Device")
-		local count = if current.goal > 1 and current.id ~= "Move" then ` {math.floor(done)}/{current.goal}` else ""
+		local count = if current.goal > 1 then ` {done}/{current.goal}` else ""
 		title.Text = if praising then "NICE!" else `{step}. {current.title}{count}`
 		title.TextColor3 = if praising then Color.Good else Color.Gold
 		words.Text = keys((current.text :: any)[device] or current.text.Keyboard)
