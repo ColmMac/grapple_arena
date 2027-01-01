@@ -748,6 +748,11 @@ local function playThrough(size, touch)
 	E.receive("Results", results)
 	match("Results", 14, true, round)
 	equal(Router.top(), "Results", `{where}: results`)
+	local nearest = find("RewardsBox"):FindFirstChild("Challenge", true)
+	check(
+		nearest ~= nil and nearest:FindFirstChildWhichIsA("TextLabel").Text == "Knock 5 fighters off the edge",
+		`{where}: the challenge that is closest to done`
+	)
 	E.run(3)
 	inspect(`{where} results`, touch)
 	E.press(find("Continue"))

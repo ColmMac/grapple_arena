@@ -82,3 +82,11 @@ Under the table of the results: most damage, most ring-outs, longest streak, mos
 **Where.** `Hud` (`ShowWeapon`), `Controls`, new `UI/Danger.luau`. Tests: `ui`.
 
 **To judge on a device.** Whether the red is too strong: `STRONG` and `FROM` in `Danger`.
+
+## 11. The nearest challenge after a match
+
+**Before.** Daily challenges were only on the home screen. After a match nobody saw that one more ring-out would have finished one.
+
+**Now.** Under the rewards stands the open challenge of today that is closest to done, with its bar. With many rewards or something unlocked it is further down the list, which scrolls.
+
+**Where.** `rewards` in `Results`. Tests: `ui`.

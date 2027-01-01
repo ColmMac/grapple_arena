@@ -38,7 +38,7 @@ local HONOURS = {
 
 local counted = -1 -- the match whose rewards have already been counted up
 
-local function rewards(parent: Frame, results: any, compact: boolean, animate: boolean, maid: Maid.Maid)
+local function rewards(parent: Frame, results: any, compact: boolean, animate: boolean, maid: Maid.Maid, sideWidth: number)
 	local mine = results.mine
 	local size = if compact then 13 else 18
 	local list = Kit.scroll(parent, if compact then 3 else 5, { Name = "Rewards" })
@@ -110,6 +110,29 @@ local function rewards(parent: Frame, results: any, compact: boolean, animate: b
 			Position = UDim2.fromOffset(size * 2.3, 0),
 			Size = UDim2.new(1, -size * 2.3 - 6, 1, 0),
 		})
+	end
+	-- The challenge of today that is closest to done: this is when somebody decides about one more match
+	local profile = State.get("Profile")
+	local nearest: any = nil
+	for _, entry in if profile and results.mode ~= "TUTORIAL" then profile.challenges or {} else {} do
+		if not entry.done and (not nearest or entry.progress / entry.goal > nearest.progress / nearest.goal) then
+			nearest = entry
+		end
+	end
+	if nearest then
+		local row = Kit.frame(list, { Name = "Challenge", Size = UDim2.new(1, 0, 0, size * 2.1), LayoutOrder = 80 })
+		Kit.text(row, nearest.text, Kit.fit(nearest.text, size * 0.95, sideWidth - size * 7), {
+			Size = UDim2.new(1, -size * 4, 0, size * 1.5),
+			TextColor3 = Color.Muted,
+		})
+		Kit.heading(row, `{nearest.progress} / {nearest.goal}`, size * 0.95, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0),
+			Size = UDim2.fromOffset(size * 4, size * 1.5),
+			TextXAlignment = Enum.TextXAlignment.Right,
+		})
+		local bar = Kit.bar(row, Color.Gold, { Position = UDim2.fromOffset(0, size * 1.65), Size = UDim2.new(1, 0, 0, 3) })
+		bar.set(nearest.progress / nearest.goal, true)
 	end
 	if compact then -- elsewhere they have a place of their own
 		for i, honour in results.honours or {} do
@@ -327,7 +350,7 @@ function Results.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		Size = if compact then UDim2.fromOffset(sideWidth, height) else UDim2.fromOffset(sideWidth, height - winnerHeight - gap),
 	}, { well = true })
 	Kit.pad(rewardsBox, if compact then 10 else 20, if compact then 8 else 16, if compact then 4 else 10)
-	rewards(rewardsBox, results, compact, animate, maid)
+	rewards(rewardsBox, results, compact, animate, maid, sideWidth)
 
 	local honours = results.honours or {}
 	local strip = if compact or #honours == 0 then 0 else 72
