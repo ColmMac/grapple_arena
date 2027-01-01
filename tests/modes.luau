@@ -18,6 +18,7 @@ local PARTS = {
 	"park-ctf",
 	"duel",
 	"duel-end",
+	"bot-opening",
 	"bots-duel",
 }
 local part = process.args[1]
@@ -327,6 +328,35 @@ elseif part == "duel-end" then
 		Engine.run(0.3)
 		local got = ann:last("Results")
 		check("and is told", got ~= nil and got.winnerTeam == first)
+	end)
+elseif part == "bot-opening" then
+	H.boot({ duel = 1, patch = { GameConfig = "GameConfig.Bots.Enabled = true GameConfig.Bots.WaitBeforeFill = 1" } })
+	group("a bot comes over the bridge at the start of every round", { "ModeService", "BotService" }, function()
+		local ann = H.join("Ann")
+		H.start({ ann })
+		for round = 1, 3 do
+			if round > 1 then
+				H.waitPhase("Countdown", 10)
+				check(`round {round} begins`, H.waitPhase("Active", 10), H.phase())
+			end
+			local me, bot = H.fighter(ann), nil
+			for _, f in H.S.Fighter.all() do
+				bot = if f.player then bot else f
+			end
+			local from, start, roped, lowest = bot.root.Position, Engine.now(), false, math.huge
+			while Engine.now() - start < 4 and bot.alive do
+				Engine.step()
+				me.humanoid.Health = 100
+				roped = roped or H.S.Grapple.isRoped(bot)
+				lowest = math.min(lowest, bot.root.Position.Y)
+			end
+			check(`round {round}: it is still there`, bot.alive and lowest > 102, lowest)
+			check(`round {round}: no hook yet`, not roped)
+			check(`round {round}: it is on its way`, (bot.root.Position - from).Magnitude > 40, bot.root.Position)
+			Engine.call(function()
+				H.S.Damage.apply(bot, { from = me, amount = 500, cause = "Health", hitstun = 0 })
+			end)
+		end
 	end)
 elseif part == "bots-duel" then
 	H.boot({
