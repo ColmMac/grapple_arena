@@ -7,6 +7,8 @@
 		assets/roblox/FlagIslands.rbxm  ServerStorage.FlagIslands, what capture the flag adds to the big arena
 		assets/roblox/CityArena.rbxm    ServerStorage.CityArena, the map Blackwater
 		assets/roblox/ParkArena.rbxm    ServerStorage.ParkArena, the map Hollowmere
+		assets/roblox/DuelCityArena.rbxm  ServerStorage.DuelCityArena, a small piece of Blackwater for duels
+		assets/roblox/DuelParkArena.rbxm  ServerStorage.DuelParkArena, a small piece of Hollowmere for duels
 
 	A visual that is a mesh is a plain Part here, with the attribute Mesh = "Group/Name". src/server/Services/MeshStore.luau
 	puts the real mesh in its place when the server starts. Other attributes on such a part:

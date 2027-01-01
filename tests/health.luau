@@ -1,10 +1,10 @@
 --!nocheck
 --[[
-	lune run tests/health <part>      parts: islands, city, park
+	lune run tests/health <part>      parts: islands, city, park, duel-islands, duel-city, duel-park
 	The health pads of each map: where they are, whom they heal, how they recharge, what a client shows, and bots that need one.
 ]]
 local process = require("@lune/process")
-local PARTS = { "islands", "city", "park" }
+local PARTS = { "islands", "city", "park", "duel-islands", "duel-city", "duel-park" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -20,7 +20,16 @@ assert(table.find(PARTS, part), `no such part: {part}. Parts: {table.concat(PART
 local H = require("./harness")
 local Engine, check, group = H.Engine, H.check, H.group
 local V = Engine.Vector3.new
-H.boot({ map = if part == "city" then "City" elseif part == "park" then "Park" else "Islands" })
+local DUEL = part:sub(1, 5) == "duel-"
+local MAPS = {
+	islands = "Islands",
+	city = "City",
+	park = "Park",
+	["duel-islands"] = "Duel",
+	["duel-city"] = "DuelCity",
+	["duel-park"] = "DuelPark",
+}
+H.boot({ map = MAPS[part], duel = if DUEL then 1 else nil })
 local Workspace = Engine.service("Workspace")
 local Layout = Engine.require(H.Shared.ArenaLayout)
 local RULES = H.Arena.HealthPad
@@ -47,7 +56,8 @@ group("where they are", { "ArenaService" }, function()
 	local solid = Engine.serverEnv.RaycastParams.new()
 	solid.RespectCanCollide = true
 	solid.FilterDescendantsInstances = { Workspace.Fighters }
-	check("a few, not many", #Layout.healthPads >= 3 and #Layout.healthPads <= 6, #Layout.healthPads)
+	local count = #Layout.healthPads
+	check("a few, not many", if DUEL then count == 2 else count >= 3 and count <= 6, count)
 	for _, place in Layout.healthPads do
 		local middle = at(place)
 		for i = 0, 8 do
@@ -165,7 +175,11 @@ group("what one sees", { "HealthPadController" }, function()
 	H.S.Arena.reset()
 end)
 
+-- On the islands of duels they lie on the high rocks, and bots only look on their own level
 group("bots", { "BotService", "CombatService" }, function()
+	if part == "duel-islands" then
+		return
+	end
 	H.S.Combat.setEnabled(true)
 	local healed = 0
 	for i = 1, 4 do

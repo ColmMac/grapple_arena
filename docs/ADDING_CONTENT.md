@@ -33,7 +33,9 @@ The islands that only capture the flag has are in the same file under `flagIslan
 
 Without `assets/roblox/Arena.rbxm` the server builds the same layout from plain parts (`src/server/ArenaFallback.luau`), so a new layout can be played before anything is modelled.
 
-What a server is for never changes: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. The maps of the main game are apart from that, see below. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2.
+What a server is for never changes: `src/shared/Place.luau` reads the workspace attribute `Kind` (`Main` or `Duel`) and `ArenaLayout.luau` returns the layout that belongs to it. The maps of the main game are apart from that, see below. `lune run tools/duel_place 2` turns the build into `build/GrappleDuel.rbxl`, whose server plays 2v2. People vote for the map before every duel; `lune run tools/duel_place 1 City` (or `Park`, `Islands`) stays on one.
+
+The small city and the small park for duels are planned in [`tools/blender/duel_plan.py`](../tools/blender/duel_plan.py), where `both` draws a thing once for each side. `python tools/blender/duel_plan.py` writes their layouts, `tools/build_assets.sh --only city` (or `park`) their models. Check them with `lune run tests/city duel-city-plan` (or `-model`, `-fly`, and `duel-park-...`), `lune run tests/duelmaps` and `lune run tests/health`. Another one needs a function in `PLANS`, a line in `LAYOUTS` in `ArenaLayout.luau`, its model in `default.project.json` and `build_all.py`, an entry in `MapConfig.Maps` and `MapConfig.Duels`, and a picture for its card as below.
 
 ## Change the city or the park, or add another map
 

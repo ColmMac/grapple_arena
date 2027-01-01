@@ -18,7 +18,7 @@ local State = require(script.Parent.Parent.State)
 
 export type Scene = {
 	root: Instance,
-	map: MapConfig.Map?, -- nil: the small arena of duels
+	map: MapConfig.Map?, -- nil: one that MapConfig does not know
 	eye: Vector3, -- where the camera circles
 	look: Vector3, -- and what it looks at
 	stage: Stage?, -- where the player's own fighter stands behind the home screen

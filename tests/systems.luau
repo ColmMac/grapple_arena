@@ -616,7 +616,7 @@ do
 	end
 end
 
-for _, name in { "Main", "Duel", "Flags" } do
+for _, name in { "Main", "Duel", "DuelCity", "DuelPark", "Flags" } do
 	local file = if name == "Flags" then "Main" else name
 	local Layout = serde.decode("json", fs.readFile(`src/shared/Layouts/{file}.json`))
 	if name == "Flags" then -- the big arena as it is in capture the flag
@@ -764,11 +764,14 @@ for _, name in { "Main", "Duel", "Flags" } do
 				check(`{Layout.hooks[i].name} is clear of {high.name}`, clear)
 			end
 		end
+		-- on the small city and park something stands in the middle, so the low ones hang over the ways round it and the bridges
+		local built = name == "DuelCity" or name == "DuelPark"
+		local round, enough = if built then 53 else Layout.centre.apothem, if built then 4 else 8
 		local low = 0
 		for _, hook in hooks do
-			low += if hook.Y <= Layout.top + 24 and Vector3.new(hook.X, 0, hook.Z).Magnitude < Layout.centre.apothem then 1 else 0
+			low += if hook.Y <= Layout.top + 24 and Vector3.new(hook.X, 0, hook.Z).Magnitude < round then 1 else 0
 		end
-		check("low hook points over the middle, to pass at the height of a sword", low >= 8, low)
+		check("low hook points over the middle, to pass at the height of a sword", low >= enough, low)
 	end
 
 	-- Arena rules --------------------------------------------------------------------------------------------------------------------------

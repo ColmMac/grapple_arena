@@ -43,7 +43,7 @@ local Requests: { [string]: Request } = {
 	-- match
 	JoinMatch = { rate = 2, burst = 3, checks = {} },
 	LeaveMatch = { rate = 2, burst = 3, checks = {} },
-	VoteMap = { rate = 4, burst = 6, checks = { ID } }, -- a map of MapConfig.Order
+	VoteMap = { rate = 4, burst = 6, checks = { ID } }, -- a map of Place.choices
 	SelectWeapon = { rate = 6, burst = 8, checks = { ID, Guard.boolean } }, -- weaponId, confirmed
 	TutorialStep = { rate = 3, burst = 4, checks = { Guard.integer(2, 40) } }, -- the step of the tutorial that begins; one past the last: done
 	-- duels

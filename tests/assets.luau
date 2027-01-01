@@ -458,8 +458,8 @@ for id, part in { BattleAxe = "Edge", DualDaggers = "Edge" } do
 end
 check(weaponTotal <= BUDGET.weaponTotal, `weapons have {weaponTotal} triangles in all`)
 
--- The city and the park: their pieces may be stretched, so only that each has a shape. The rest of them is in tests/city.
-for _, name in { "CityArena", "ParkArena" } do
+-- The city and the park, and the small ones for duels: their pieces may be stretched, so only that each has a shape. The rest of them is in tests/city.
+for _, name in { "CityArena", "ParkArena", "DuelCityArena", "DuelParkArena" } do
 	local model = storage:FindFirstChild(name)
 	if check(model, `ServerStorage.{name} exists`) then
 		for _, part in model:GetDescendants() do

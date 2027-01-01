@@ -1,12 +1,19 @@
 --!nocheck
 --[[
 	lune run tests/city <part>      parts: model, plan, fly, bots, modes
-	The same with park- in front of them, for Hollowmere, the amusement park.
+	The same with park- in front of them, for Hollowmere, the amusement park. duel-city- and duel-park-: the small maps of duels,
+	whose bots and whose fairness are in tests/duelmaps.
 	Blackwater, the city map. model: what Blender made has everything the layout says. plan: can one get everywhere, by the numbers of the hook and with rays through the real walls. fly: the real
 	client on its main routes, with a delay to the server. bots: eight of them fighting there. modes: every mode finds its places.
 ]]
 local process = require("@lune/process")
-local PARTS = { "model", "plan", "fly", "bots", "modes", "park-model", "park-plan", "park-fly", "park-bots", "park-modes" }
+-- stylua: ignore
+local PARTS = {
+	"model", "plan", "fly", "bots", "modes",
+	"park-model", "park-plan", "park-fly", "park-bots", "park-modes",
+	"duel-city-model", "duel-city-plan", "duel-city-fly",
+	"duel-park-model", "duel-park-plan", "duel-park-fly",
+}
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -18,13 +25,16 @@ if part == nil then
 	process.exit(if failed then 1 else 0)
 end
 assert(table.find(PARTS, part), `no such part: {part}. Parts: {table.concat(PARTS, ", ")}`)
-local MAP = if part:sub(1, 5) == "park-" then "Park" else "City"
-part = part:gsub("^park%-", "")
+local DUEL = part:sub(1, 5) == "duel-"
+part = part:gsub("^duel%-", "")
+local PIECES = if part:sub(1, 5) == "park-" then "Park" else "City" -- whose shapes it is made of
+local MAP = (if DUEL then "Duel" else "") .. PIECES
+part = part:gsub("^park%-", ""):gsub("^city%-", "")
 
 local H = require("./harness")
 local Engine, check, group = H.Engine, H.check, H.group
 local V = Engine.Vector3.new
-H.boot({ map = MAP, patch = { GameConfig = "GameConfig.Match.Duration = 600" } })
+H.boot({ map = MAP, duel = if DUEL then 1 else nil, patch = { GameConfig = "GameConfig.Match.Duration = 600" } })
 local F, C, D, G = H.S.Fighter, H.S.Combat, H.S.Damage, H.S.Grapple
 local RULES = H.Game.Grapple
 local Workspace = Engine.service("Workspace")
@@ -102,7 +112,10 @@ if part == "model" then
 					check(`the shape {mesh} is packed`, store[place]:FindFirstChild(name) ~= nil)
 				end
 				local stand = thing:GetAttribute("StandIn")
-				check(`{thing.Name} has a stand-in that exists`, not stand or store[MAP]:FindFirstChild((stand:gsub(`^{MAP}/`, ""))) ~= nil)
+				check(
+					`{thing.Name} has a stand-in that exists`,
+					not stand or store[PIECES]:FindFirstChild((stand:gsub(`^{PIECES}/`, ""))) ~= nil
+				)
 			end
 		end
 		local kinds = 0
@@ -110,13 +123,13 @@ if part == "model" then
 			kinds += 1
 		end
 		print(`      {looks} parts, {seen} of them solid and seen, {kinds} shapes, {lights} lights`)
-		if MAP == "Park" then
+		if PIECES == "Park" then
 			-- without its model the server builds it from the layout: the ground has to be the same, three-cornered pieces too
 			local Fallback = Engine.require(Engine.service("ServerScriptService").Server.ArenaFallback)
 			local plain = Engine.serverEnv.Instance.new("Folder")
 			plain.Name = "Plain"
 			plain.Parent = Workspace
-			Engine.call(Fallback.ensure, plain, Engine.require(H.Shared.Layouts.Park))
+			Engine.call(Fallback.ensure, plain, Engine.require(H.Shared.Layouts[MAP]))
 			local rays = Engine.serverEnv.RaycastParams.new()
 			rays.RespectCanCollide = true
 			local function height(root, x, z)
@@ -161,7 +174,7 @@ elseif part == "plan" then
 				check(`{place.name} is on the way`, StreetMap.distance(streets, at, V(0, 103, 0)) < 900)
 			end
 		end
-		for i, flag in Layout.flags do
+		for i, flag in Layout.flags or {} do
 			check(`flag {i} is on the way`, StreetMap.distance(streets, vector(flag, 3), V(0, 103, 0)) < 900)
 			check(`flag {i} has room`, #Workspace:GetPartBoundsInBox(Engine.CFrame.new(vector(flag, 5)), V(5, 8, 5)) == 0)
 		end
@@ -308,6 +321,34 @@ elseif part == "fly" then
 		out = go("under the coaster", V(-20, 103.2, 90), V(-30, 141, 105), 1, true)
 		check("and one near the track", out.fastest > 50, out.fastest)
 	end
+	-- The small maps: out of the water, over a bridge, through the middle, and up to where the high ground is
+	local function duelRoutes(go, onto)
+		if MAP == "DuelCity" then
+			for _, case in { { V(44, 88, -20), V(30, 92, -20) }, { V(49, 88, 20), V(62, 92, 20) }, { V(4, 88, 52), V(4, 92, 34) } } do
+				local out = go(`fallen at {case[1]}`, case[1], case[2], 2.5)
+				check("a quay catches somebody who fell", out.at.Y > 101, out.at)
+			end
+			local out = go("over the bridge to the square", V(66, 103.2, 0), V(45, 123.8, 0), 1, true)
+			check("the lantern over the bridge gives speed", out.fastest > 55, out.fastest)
+			out = go("under the clock", V(26, 103.2, 0), V(0, 118, 0), 1, true)
+			check("so does the one under the vault", out.fastest > 50, out.fastest)
+			onto("square to the low roof", V(25, 103.2, -12), V(20, 122.8, -30), 124)
+			onto("square to the high roof", V(20, 103.2, 14), V(20, 134.8, 34), 136)
+			onto("low roof to the belfry", V(-30, 127.2, 32), V(-14.4, 143.4, 10), 144)
+			onto("quay to the roof of the store", V(74, 103.2, 6), V(74, 122.8, 24), 124)
+		else
+			for _, case in { { V(46, 88, -20), V(62, 92, -20) }, { V(40, 88, 20), V(26, 92, 14) }, { V(18, 88, -66), V(8, 92, -62) } } do
+				local out = go(`fallen at {case[1]}`, case[1], case[2], 2.5)
+				check("the shore catches somebody who fell", out.at.Y > 99.5, out.at)
+			end
+			local out = go("over the bridge to the island", V(68, 103.2, 0), V(46, 122.9, 0), 1, true)
+			check("the lamp over the bridge gives speed", out.fastest > 55, out.fastest)
+			onto("island to the roof of the stall", V(20, 103.2, 6), V(20, 110.8, -13.8), 111)
+			onto("shore up the helter-skelter", V(79, 103.2, -1), V(79, 143.8, -20.6), 144)
+			local up = go("island to a gondola", V(8.4, 103.2, 1.2), V(2.4, 116.9, 9.3), 3)
+			check("the wheel can be climbed from the island", up.off.Y > 112, up.off)
+		end
+	end
 	group("routes, with a delay of 80 ms", {}, function()
 		C.setEnabled(true)
 		local me = H.join("Me", { scripts = true, ping = 0.08, jitter = 0.02 })
@@ -393,7 +434,11 @@ elseif part == "fly" then
 			local out = go(name, from, target, 3)
 			check(`{name}: gets up there`, out.at.Y > height + 2.5, `{out.at}, the hook was in {caught}`)
 		end
-		if MAP == "Park" then
+		if DUEL then
+			duelRoutes(go, onto)
+			H.clean("no errors")
+			return
+		elseif MAP == "Park" then
 			parkRoutes(go, onto)
 			H.clean("no errors")
 			return

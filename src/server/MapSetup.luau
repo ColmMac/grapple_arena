@@ -16,10 +16,16 @@ local MapSetup = {}
 
 local store: Folder
 
--- "Vote" becomes the map of the menu until the first vote. Players wait for this (init.client).
+-- "Vote" becomes, until the first vote, the map of the menu, or on a server for duels any of theirs. Players wait for this
+-- (init.client).
 function MapSetup.choose()
 	local wanted = Workspace:GetAttribute("Map")
-	if typeof(wanted) ~= "string" or not MapConfig.Maps[wanted] then
+	if Place.isDuel() then
+		if wanted == "Vote" then
+			Workspace:SetAttribute("MapVote", true)
+			Workspace:SetAttribute("Map", MapConfig.draw(nil, math.random()))
+		end
+	elseif typeof(wanted) ~= "string" or not MapConfig.Maps[wanted] then
 		Workspace:SetAttribute("MapVote", true)
 		Workspace:SetAttribute("Map", MapConfig.Menu)
 	end
@@ -36,15 +42,14 @@ function MapSetup.build()
 	store = Instance.new("Folder")
 	store.Name = "Maps"
 	local now = ArenaLayout.id()
-	local models: { [string]: Instance? } =
-		{ Islands = Workspace:FindFirstChild("Arena"), Duel = ServerStorage:FindFirstChild("DuelArena") }
+	local models: { [string]: Instance? } = { Islands = Workspace:FindFirstChild("Arena") }
 	for id, map in MapConfig.Maps do
 		if map.model then
 			models[id] = ServerStorage:FindFirstChild(map.model)
 		end
 	end
 	local wanted = { [now] = true }
-	for _, id in if Place.votes() then MapConfig.Order else {} do
+	for _, id in if Place.votes() then Place.choices() else {} do
 		wanted[id] = true
 	end
 	for id in wanted do -- without a model, ArenaService builds it from plain parts

@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Where everything is in the arena people fight in now: Layouts/Main.json, Duel.json, City.json or Park.json. A server that lets people
-	vote changes its map between matches, and then these fields change with it. So read them when they are needed; what is
+	Where everything is in the arena people fight in now: Layouts/Main.json, City.json or Park.json, or one of the small ones for
+	duels. A server can change its map between matches, and then these fields change with it. So read them when they are needed; what is
 	worked out from them belongs in ArenaPlaces.watch.
 ]]
 local Workspace = game:GetService("Workspace")
@@ -12,6 +12,8 @@ local LAYOUTS: { [string]: ModuleScript } = {
 	City = script.Parent.Layouts.City,
 	Park = script.Parent.Layouts.Park,
 	Duel = script.Parent.Layouts.Duel,
+	DuelCity = script.Parent.Layouts.DuelCity,
+	DuelPark = script.Parent.Layouts.DuelPark,
 }
 
 local ArenaLayout = {}
@@ -19,9 +21,9 @@ local jobs: { () -> () } = {}
 local shown = ""
 local current: any = nil
 
--- "Islands", "City", ... as in MapConfig, or "Duel"
+-- "Islands", "City", "Duel", ... as in MapConfig
 function ArenaLayout.id(): string
-	return if Place.isDuel() then "Duel" else Place.map().id
+	return Place.map().id
 end
 
 -- The layout of one map, whether people are on it or not

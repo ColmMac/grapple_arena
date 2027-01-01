@@ -152,7 +152,7 @@ On the server of a duel the menu has MAIN ARENA in place of DUELS; it asks for t
 
 ## Arena
 
-`src/shared/Layouts/Main.json` says where everything is and is read by Python, server and clients (these two through `ArenaLayout.luau`). `assets/roblox/Arena.rbxm` becomes `workspace.Arena`. Servers for duels (`Place.isDuel()`) use `Duel.json` and `DuelArena.rbxm` in the same way; `MatchService` then plays rounds without respawn (`moreRounds`):
+`src/shared/Layouts/Main.json` says where everything is and is read by Python, server and clients (these two through `ArenaLayout.luau`). `assets/roblox/Arena.rbxm` becomes `workspace.Arena`. Servers for duels (`Place.isDuel()`) use a layout and a model of their own in the same way ([maps for duels](#maps-for-duels)); `MatchService` then plays rounds without respawn (`moreRounds`):
 
 | Path under `workspace.Arena` | What |
 |---|---|
@@ -180,13 +180,16 @@ Made for the grapple hook, all in the layout (heights above the floor of the mid
 
 ### Health pads
 
-`healthPads` in the layout, `ArenaConfig.HealthPad` for the numbers. `HealthPads.luau` builds them into `workspace.Arena.HealthPads/HealthN` when the server starts, so they need no `tools/build_assets.sh`. Whoever is hurt and steps on one gets `Heal` at once (`DamageService.heal`); of two people it takes the one who is worse off. Then the server writes the time it is ready again into the attribute `ReadyAt`, and `HealthPadController` draws the dark disc and the bar from that alone. `reset` fills them all before a match. Duels have none.
+`healthPads` in the layout, `ArenaConfig.HealthPad` for the numbers. `HealthPads.luau` builds them into `workspace.Arena.HealthPads/HealthN` when the server starts, so they need no `tools/build_assets.sh`. Whoever is hurt and steps on one gets `Heal` at once (`DamageService.heal`); of two people it takes the one who is worse off. Then the server writes the time it is ready again into the attribute `ReadyAt`, and `HealthPadController` draws the dark disc and the bar from that alone. `reset` fills them all before a match. Maps for duels have two each, equally far from both sides and never in the middle.
 
 | Map | Where |
 |---|---|
 | Islands | On two opposite outer islands, beside the landing of the moving platform, and on the two high rocks north and south, which need the hook |
 | Blackwater | Under the gantry crane, at the foot of a tower crane, in an alley of the Old Town, between the containers at the docks, and on the first gallery of the clock tower |
 | Hollowmere | In the Big Top, in the middle of the dodgems, in the hall of the haunted house, on the island of the flying chairs, and on the top deck of the drop tower |
+| Duel Islands | On the outer part of the two high platforms: (0, 118, 60) and (0, 118, -60) |
+| Blackwater Square | At the north and south edge of the square, behind the houses: (0, 100, -37) and (0, 100, 37) |
+| Hollowmere Wheel | Under the two bandstands: (0, 100.5, -60) and (0, 100.5, 60) |
 
 Bots under `BotsBelow` health go to one on their own level when nobody is close. Tests: `tests/health.luau`.
 
@@ -198,9 +201,21 @@ Capture the flag is played on a bigger map: `flagIslands` in `Main.json` adds an
 
 `arches` and `perches` are parts of `Static` (looks) and `Collision` (ground). Bots reach and leave a perch by hook, and jump off it if that does not work.
 
+### Maps for duels
+
+`MapConfig.Duels` lists them. All three are point symmetric, so both sides have the same, and the whole round fits into a radius of 150.
+
+| Map | Layout | Model | Made by |
+|---|---|---|---|
+| Duel Islands | `Duel.json` | `DuelArena.rbxm` | `build_all.py` |
+| Blackwater Square | `DuelCity.json` | `DuelCityArena.rbxm` | `city()` in `duel_plan.py` |
+| Hollowmere Wheel | `DuelPark.json` | `DuelParkArena.rbxm` | `park()` in `duel_plan.py` |
+
+Before every duel and every rematch both sides vote, as in the main game: the same phase, message and screen, with the cards of `Place.choices()`. It takes `ModeConfig.Duel.MapVote` seconds at most and two once everybody has voted. A tie is left to chance; if nobody votes it is any map but the last one. Rounds of one duel stay on its map. Without a vote (a place file that names its map) there is an intermission instead. The small city and the small park take their light, rain and what is left out from the big ones. `duel_plan.py` only borrows pieces of `city_plan.py` and `park_plan.py`; the big maps do not depend on it.
+
 ### Maps: the city and the park
 
-The main game has three maps, listed in `src/shared/MapConfig.luau`. Before each match the people who signed up vote for one (phase `MapVote`, message `VoteMap`, `MatchInfo.vote`, screen `UI/MapVote`). The most votes win, a tie or no vote at all is left to chance, bots do not vote. `MapConfig.Slots` cards are shown; those without a map say "coming soon". Duels have their own arena, and the tutorial is always on the islands.
+The main game has three maps, listed in `src/shared/MapConfig.luau`. Before each match the people who signed up vote for one (phase `MapVote`, message `VoteMap`, `MatchInfo.vote`, screen `UI/MapVote`). The most votes win, a tie or no vote at all is left to chance, bots do not vote. `MapConfig.Slots` cards are shown; those without a map say "coming soon". Duels vote in the same way about [maps of their own](#maps-for-duels), and the tutorial is always on the islands.
 
 The pictures on the cards are taken of the maps themselves: `assets/cards/<id>.jpg`, packed by `tools/cards.sh` into `assets/roblox/Cards.rbxm`. `CardStore` unpacks them when the server starts (`Util/Photo`) and leaves finished images in `ReplicatedStorage.Cards`, so nothing has to be uploaded. This needs the same "Allow Mesh / Image APIs" switch as the meshes.
 

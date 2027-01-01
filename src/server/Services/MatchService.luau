@@ -694,7 +694,7 @@ local function choosing(short: number, chosen: (Entry) -> boolean)
 end
 
 local function voteMap(player: Player, map: string)
-	if phase ~= "MapVote" or elected or not entries[player.UserId] or not table.find(MapConfig.Order, map) then
+	if phase ~= "MapVote" or elected or not entries[player.UserId] or not table.find(Place.choices(), map) then
 		return
 	end
 	if ballots[player.UserId] ~= map then
@@ -721,7 +721,12 @@ local function mapVote()
 	for _, map in ballots do
 		counts[map] = (counts[map] or 0) + 1
 	end
-	local best = MapConfig.winner(counts, random:NextNumber())
+	local best
+	if Place.isDuel() and next(counts) == nil then -- nobody cares: then at least somewhere else than last time
+		best = MapConfig.draw(Place.map().id, random:NextNumber())
+	else
+		best = MapConfig.winner(counts, random:NextNumber(), Place.choices())
+	end
 	elected, endsAt, skipping = best, now() + Match.MapShow, false
 	broadcast()
 	safely("changing the map", ArenaService.change, best)
