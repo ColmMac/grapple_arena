@@ -1136,6 +1136,38 @@ local function detailed()
 		E.run(0.2)
 		check(guiService.SelectedObject == nil, "no selection frame for the mouse")
 	end
+	do -- the clock of a match speaks up, once for each thing
+		match("WeaponSelect", 20, true, 94)
+		E.press(find("Confirm"))
+		match("Countdown", 1, true, 94)
+		E.receive("Scoreboard", Samples.rows(4))
+		match("Active", 64, true, 94)
+		State.set("Fighting", true)
+		E.run(2)
+		local function said(): boolean
+			local banner = find("Banner")
+			return banner ~= nil and banner:FindFirstChild("Text") ~= nil and banner.Text.Text == "1 MINUTE LEFT"
+		end
+		check(not said(), "nothing is said before its time")
+		E.run(2)
+		check(said(), "one minute left")
+		E.run(50)
+		local function ticks(): number
+			local n = 0
+			for _, name in E.sounds do
+				n += if name == "CountdownTick" then 1 else 0
+			end
+			return n
+		end
+		local before = ticks()
+		match("Active", 30, true, 94) -- the end has moved
+		E.run(20)
+		check(ticks() == before, `no ticks for a clock that was replaced: {ticks() - before}`)
+		E.run(9.8)
+		check(ticks() == before + 5, `five ticks at the end: {ticks() - before}`)
+		State.set("Fighting", false)
+		match("Results", 5, false, 94)
+	end
 	do -- joining a match that is already running
 		match("Active", 200, true, 95)
 		equal(Router.top(), "WeaponSelect", "a late joiner chooses a weapon first")

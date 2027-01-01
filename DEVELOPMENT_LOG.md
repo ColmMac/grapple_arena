@@ -53,3 +53,9 @@ What was changed in the long session on the branch `claude/compassionate-dirac-i
 - In team modes the names in the list of eliminations have the colours of the teams.
 
 **Where.** `KillEntry` (`ended`, `health`, `killerTeam`, `victimTeam`), `ScoreService`, `Notices`, `Hud`, `KillFeed`. Tests: `integration`, `ui`.
+
+## 7. The clock speaks up
+
+"1 MINUTE LEFT" with how it stands ("You are 2nd", "Your team is behind"), and a tick for each of the last five seconds. Nothing in the tutorial; in duels and overtime only the ticks.
+
+**Where.** `watchClock` in `Notices`, `Verdict.standing`. Tests: `ui details`, `modes rules`.

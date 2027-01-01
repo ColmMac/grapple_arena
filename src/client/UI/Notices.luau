@@ -9,8 +9,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
+local ModeConfig = require(Shared.ModeConfig)
 local Verdict = require(Shared.Util.Verdict)
 local State = require(script.Parent.Parent.State)
+local Board = require(script.Parent.Board)
 local Flow = require(script.Parent.Flow)
 local Format = require(script.Parent.Format)
 local Kit = require(script.Parent.Kit)
@@ -340,10 +342,60 @@ local function bigWord(text: string, color: Color3)
 	end
 end
 
+-- The clock ------------------------------------------------------------------------------------------------
+local MINUTE, TICKS = 60, 5 -- seconds left: a word about it, and a tick for each of the last ones
+local clock: { endsAt: number, thread: thread }? = nil
+
+local function sayMinute()
+	local mine = Board.find(State.get("Scoreboard") or {}, Own.id)
+	local objective = State.get("Objective")
+	local mode = if objective then ModeConfig.Modes[objective.mode] else nil
+	local place = if mine and mine.place > 0 then mine.place else nil
+	local team = if mine and mode and mode.teams then (mine.row :: any).team else nil
+	Notices.show({
+		text = "1 MINUTE LEFT",
+		style = "Event",
+		detail = Verdict.standing(team, if objective then objective.scores else nil, place, if place then Format.ordinal(place) else nil),
+		seconds = 2.4,
+	})
+end
+
+-- Called with every word about the match: the end of it can move, for overtime
+local function watchClock(match: any)
+	local endsAt = if match.inMatch and match.phase == "Active" and match.mode ~= "TUTORIAL" then match.endsAt else nil
+	if clock and clock.endsAt ~= endsAt then
+		task.cancel(clock.thread)
+		clock = nil
+	end
+	if not endsAt or clock then
+		return
+	end
+	clock = {
+		endsAt = endsAt,
+		thread = task.spawn(function()
+			local function left(): number
+				return endsAt - workspace:GetServerTimeNow()
+			end
+			-- the rounds of a duel and overtime are hardly longer than that
+			if match.mode ~= "DUEL" and left() > MINUTE + 1 then
+				task.wait(left() - MINUTE)
+				sayMinute()
+			end
+			for second = TICKS, 1, -1 do
+				if left() > second then
+					task.wait(left() - second)
+					Kit.sound("CountdownTick")
+				end
+			end
+		end),
+	}
+end
+
 local countThread: thread? = nil
 local function onMatch(match: any)
 	local before = phase
 	phase = match.phase
+	watchClock(match)
 	if match.phase == before then
 		return
 	end

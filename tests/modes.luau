@@ -101,6 +101,13 @@ if part == "rules" then
 		do
 			check(case[2], case[1] == case[2], case[1])
 		end
+		check("ahead", Verdict.standing(2, { 1, 4 }, 5, "5th") == "Your team is ahead")
+		check("level", Verdict.standing(1, { 2, 2 }) == "It is level")
+		check(
+			"alone",
+			Verdict.standing(nil, { 0, 0 }, 3, "3rd") == "You are 3rd" and Verdict.standing(nil, nil, 1, "1st") == "You are in the lead"
+		)
+		check("no place yet", Verdict.standing(nil, nil, nil, nil) == nil)
 		local rows = { { id = 7, team = 2 }, { id = 1, team = 1 } }
 		check(
 			"the best one can still lose",

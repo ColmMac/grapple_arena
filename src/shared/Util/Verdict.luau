@@ -25,6 +25,17 @@ function Verdict.ofResults(results: Types.Results, id: number): Side?
 	return nil
 end
 
+-- How it stands for somebody while it is still going on. place: nil before they have one
+function Verdict.standing(team: number?, scores: { number }?, place: number?, ordinal: string?): string?
+	if team and scores then
+		local own, other = scores[team], scores[3 - team]
+		return if own > other then "Your team is ahead" elseif own < other then "Your team is behind" else "It is level"
+	elseif place == 1 then
+		return "You are in the lead"
+	end
+	return if ordinal then `You are {ordinal}` else nil
+end
+
 -- What stands across the screen when it is over. place: as people read it, "3rd"
 function Verdict.words(outcome: Types.Outcome, id: number, place: string?): Words
 	local team, scores = outcome.team, outcome.scores
