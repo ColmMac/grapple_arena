@@ -672,11 +672,34 @@ local function playThrough(size, touch)
 		cause = "RingOut",
 		assists = {},
 		streak = 3,
+		ended = 0,
+		health = 23,
 	})
 	me.Humanoid.Health = 0
 	E.run(0.6)
 	check(E.shown(find("Respawn")), `{where}: who did it is shown`)
+	local close = false
+	for _, label in find("Respawn"):GetDescendants() do
+		close = close or label:IsA("TextLabel") and label.Text == "23 health left"
+	end
+	check(close, `{where}: and how close it was`)
 	inspect(`{where} eliminated`, touch)
+	for i, want in { "REVENGE", "STREAK ENDED", "ELIMINATED" } do
+		E.receive("KillFeed", {
+			killerId = 1,
+			killer = "Rowan",
+			victimId = 102,
+			victim = "Mirabel_77",
+			weapon = "Spear",
+			cause = "Health",
+			assists = {},
+			streak = 1,
+			ended = if i == 2 then 4 else 0,
+		})
+		E.run(0.1)
+		local callout = find("Callout")
+		check(callout ~= nil and callout.Text.Text:find(want, 1, true) ~= nil, `{where}: {want}`)
+	end
 
 	E.receive("Notify", { text = "HALF TIME", style = "Big" })
 	E.run(0.2)

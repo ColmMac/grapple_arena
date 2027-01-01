@@ -261,15 +261,29 @@ end
 
 -- What the feed and the fight mean for me --------------------------------------------------------------
 -- Streaks and several eliminations in quick succession are announced by the server (ScoreService), so not here as well.
+local nemesis: number? = nil -- who took me out last, until I have paid them back
+local ENDED = 3 -- eliminations; a streak this long is worth a word when I end it
 local function onKill(entry: any)
 	local score = GameConfig.Score
 	if entry.victimId == Own.id then
+		if entry.killerId and entry.killerId ~= Own.id then
+			nemesis = entry.killerId
+		end
 		return -- the respawn panel tells that story
 	end
 	local ringOut = entry.cause == "RingOut"
 	if entry.killerId == Own.id then
 		local points = if ringOut then score.RingOut else score.Elimination
-		Notices.callout(if ringOut then "RING-OUT" else "ELIMINATED", `{entry.victim}  +{points}`, Color.Gold)
+		local text = if ringOut then "RING-OUT" else "ELIMINATED"
+		if (entry.ended or 0) >= ENDED then
+			text = "STREAK ENDED"
+		elseif entry.victimId == nemesis then
+			text = "REVENGE"
+		end
+		if entry.victimId == nemesis then
+			nemesis = nil
+		end
+		Notices.callout(text, `{entry.victim}  +{points}`, Color.Gold)
 		return
 	end
 	local me = Players.LocalPlayer
@@ -338,6 +352,9 @@ local function onMatch(match: any)
 		countThread = nil
 	end
 	stopCount()
+	if match.phase ~= "Active" then
+		nemesis = nil
+	end
 	if not match.inMatch then
 		return
 	end

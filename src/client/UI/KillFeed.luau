@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
+local ModeConfig = require(Shared.ModeConfig)
 local State = require(script.Parent.Parent.State)
 local Format = require(script.Parent.Format)
 local Icons = require(script.Parent.Icons)
@@ -100,9 +101,11 @@ local function build()
 		local killer = if entry.killerId ~= entry.victimId then entry.killer else nil
 		row.killer.Visible = killer ~= nil
 		row.killer.Text = Format.clip(killer or "", letters)
-		row.killer.TextColor3 = if entry.killerId == Own.id then Color.Gold else Color.Text
+		-- in a team mode everybody but the player has the colour of their team, as in the table
+		local one, other = ModeConfig.Teams[entry.killerTeam or 0], ModeConfig.Teams[entry.victimTeam or 0]
+		row.killer.TextColor3 = if entry.killerId == Own.id then Color.Gold elseif one then one.color else Color.Text
 		row.victim.Text = Format.clip(entry.victim, letters)
-		row.victim.TextColor3 = if entry.victimId == Own.id then Color.Bad else Color.Muted
+		row.victim.TextColor3 = if entry.victimId == Own.id then Color.Bad elseif other then other.color else Color.Muted
 		row.icon:ClearAllChildren()
 		local def = Parts.weapon(entry.weapon)
 		local icon = if entry.cause == "Health" and def then def.id else entry.cause

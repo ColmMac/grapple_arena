@@ -162,6 +162,10 @@ export type KillEntry = {
 	cause: EliminationCause,
 	assists: { string },
 	streak: number, -- the killer's streak after this one
+	ended: number, -- the streak of the victim that this ended
+	health: number?, -- what the killer had left; nil without one, and 0 if they are out as well
+	killerTeam: number?,
+	victimTeam: number?,
 }
 
 -- games: decided duels so far, this one included. placed: it was the last placement, so this is the first rank.

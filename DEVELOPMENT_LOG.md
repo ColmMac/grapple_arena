@@ -45,3 +45,11 @@ What was changed in the long session on the branch `claude/compassionate-dirac-i
 **Now.** The screen shows the order of the server.
 
 **Where.** `UI/Board.luau`. Tests: `ui rules`.
+
+## 6. Eliminations say more
+
+- The panel after being eliminated says how much health the other one had left: "23 health left", or "They are out as well".
+- "REVENGE" when you get whoever got you last, "STREAK ENDED" when your elimination ended a streak of three or more. Words only, the points are the same.
+- In team modes the names in the list of eliminations have the colours of the teams.
+
+**Where.** `KillEntry` (`ended`, `health`, `killerTeam`, `victimTeam`), `ScoreService`, `Notices`, `Hud`, `KillFeed`. Tests: `integration`, `ui`.

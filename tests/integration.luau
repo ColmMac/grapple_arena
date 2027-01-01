@@ -748,6 +748,7 @@ if part == "credit" then
 			"the kill feed names both",
 			feed and feed.killerId == a.id and feed.victimId == b.id and feed.cause == "Health" and feed.weapon == "Greatsword"
 		)
+		check("and says what the winner had left", feed.health == 100 and feed.ended == 0, feed.health)
 		check("and the effect is shown", #H.fx(ann, "Elim") == 1, #H.fx(ann, "Elim"))
 		local at = Engine.now()
 		check("back after the respawn delay", Engine.untilTrue(8, function()

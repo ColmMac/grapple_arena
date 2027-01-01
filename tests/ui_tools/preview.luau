@@ -323,6 +323,8 @@ local function screens(size, tag)
 		cause = "RingOut",
 		assists = {},
 		streak = 3,
+		ended = 0,
+		health = 23,
 	})
 	me.Humanoid.Health = 0
 	State.set("Fighting", false)

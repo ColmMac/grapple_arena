@@ -535,7 +535,7 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		Name = "Respawn",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, if compact then 0.56 else 0.5),
-		Size = UDim2.fromOffset(if compact then 250 else 420, if compact then 96 else 170),
+		Size = UDim2.fromOffset(if compact then 250 else 420, if compact then 108 else 192),
 		Visible = false,
 		ZIndex = 5,
 	}, { radius = if compact then 8 else 12 })
@@ -554,7 +554,8 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		Position = UDim2.new(0, 24, 1, if compact then -15 else -30),
 		Size = UDim2.new(1, -48, 0, if compact then 7 else 13),
 	})
-	local when = line(if compact then 60 else 104, if compact then 13 else 19, Color.Gold, true)
+	local rest = line(if compact then 51 else 90, if compact then 12 else 17, Color.Muted, false) -- how close it was
+	local when = line(if compact then 70 else 124, if compact then 13 else 19, Color.Gold, true)
 	local back: number? = nil
 	local shown = ""
 
@@ -565,6 +566,7 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		end
 		back = os.clock() + GameConfig.Match.RespawnDelay
 		how.Text, who.Text = "Knocked out", if match.mode == "DUEL" then "WATCH AND WAIT" else "GET BACK UP"
+		rest.Text = ""
 		box.Visible = true
 		Kit.pop(box, 1.1)
 	end
@@ -585,6 +587,7 @@ local function buildRespawn(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid
 		if entry.killer and entry.killerId ~= Own.id then
 			how.Text = if entry.cause == "RingOut" then "Knocked off the edge by" else "Eliminated by"
 			who.Text = entry.killer:upper()
+			rest.Text = if not entry.health then "" elseif entry.health > 0 then `{entry.health} health left` else "They are out as well"
 			local def = Parts.weapon(entry.weapon)
 			who.TextColor3 = if def then def.color else Color.Text
 		else

@@ -57,6 +57,10 @@ local function announce(elimination: DamageService.Elimination, outcome: ScoreRu
 			cause = elimination.cause,
 			assists = names,
 			streak = outcome.streak,
+			ended = outcome.ended,
+			health = if not killer then nil elseif killer.alive then math.ceil(killer.humanoid.Health) else 0,
+			killerTeam = if killer then killer.team else nil,
+			victimTeam = victim.team,
 		} :: Types.KillEntry
 	)
 	if not killer then
