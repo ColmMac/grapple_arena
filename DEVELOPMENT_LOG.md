@@ -37,3 +37,11 @@ What was changed in the long session on the branch `claude/compassionate-dirac-i
 **Where.** `ModeConfig.Modes[...].overtime` and `ModeConfig.Overtime`, `ModeService.extraTime`, the end of `active` in `MatchService`, `Hud`. To switch it off, take `overtime` out of the modes. Tests: `modes overtime`, `modes overtime-draw`.
 
 **To judge in Studio.** Whether 60 seconds and 5 seconds on the hill are right.
+
+## 5. The place on the screen is the place that is paid for
+
+**Before.** With equal scores the table on the screen had an order of its own (more eliminations first, and shared places), the server another (fewer deaths first). So somebody could see "2nd" during the match and be told "You came 3rd" after it.
+
+**Now.** The screen shows the order of the server.
+
+**Where.** `UI/Board.luau`. Tests: `ui rules`.

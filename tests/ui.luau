@@ -217,11 +217,11 @@ local function rules()
 	end
 	do
 		local rows = { row(1, 100), row(2, 300), row(3, 200, 2), row(4, 200, 2), row(5, 50), row(6, 200, 3) }
-		equal(picture(Board.places(rows, 1)), "1:2 2:6 3:3 3:4 5:1* 6:5", "places with a tie")
-		equal(picture(Board.top(rows, 1, 4)), "1:2 2:6 3:3 3:4 5:1*", "the best four and me")
-		equal(picture(Board.top(rows, 6, 4)), "1:2 2:6* 3:3 3:4", "me among the best four")
-		equal(picture(Board.top(rows, 5, 4)), "1:2 2:6 3:3 3:4 6:5*", "me in last place")
-		equal(picture(Board.top(rows, 99, 4)), "1:2 2:6 3:3 3:4", "me not taking part")
+		equal(picture(Board.places(rows, 1)), "1:2 2:3 3:4 4:6 5:1* 6:5", "equal scores stand as the server sent them")
+		equal(picture(Board.top(rows, 1, 4)), "1:2 2:3 3:4 4:6 5:1*", "the best four and me")
+		equal(picture(Board.top(rows, 6, 4)), "1:2 2:3 3:4 4:6*", "me among the best four")
+		equal(picture(Board.top(rows, 5, 4)), "1:2 2:3 3:4 4:6 6:5*", "me in last place")
+		equal(picture(Board.top(rows, 99, 4)), "1:2 2:3 3:4 4:6", "me not taking part")
 		equal(picture(Board.top({}, 1, 4)), "", "nobody there yet")
 		equal(picture(Board.top({ row(1, 0) }, 1, 4)), "0:1*", "alone, nothing scored")
 		equal(picture(Board.top({ row(1, 10) }, 1, 4)), "1:1*", "alone in the lead")
