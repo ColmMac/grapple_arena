@@ -1,7 +1,8 @@
 --!strict
 --[[
-	The look of the menus: calm and rounded, dark and see-through so that the city stays visible, one warm colour for what goes on.
-	The display of the match has its own (Theme.luau). Both have the same names, so a screen changes its look with its requires.
+	The look of the menus: near-black over the darkened city, warm white words, and one amber that is used sparingly: for the button that
+	goes on, for progress, and under what is chosen. The display of the match has its own (Theme.luau). Both have the same names, so a
+	screen changes its look with its requires.
 ]]
 local Theme = require(script.Parent.Theme)
 
@@ -9,21 +10,21 @@ local SoftTheme = {}
 
 local rgb = Color3.fromRGB
 SoftTheme.Color = {
-	Edge = rgb(14, 20, 26),
-	Ink = rgb(14, 20, 26),
-	Surface = rgb(26, 35, 45),
-	Raised = rgb(42, 55, 69),
-	Bright = rgb(58, 74, 91),
-	Line = rgb(80, 97, 111),
-	Text = rgb(245, 240, 230),
-	Muted = rgb(169, 182, 194),
-	Faint = rgb(124, 138, 151),
-	Gold = rgb(255, 182, 64),
-	GoldDeep = rgb(255, 182, 64),
-	Good = rgb(111, 212, 95),
-	Bad = rgb(255, 91, 80),
-	Info = rgb(111, 208, 255),
-	Guard = rgb(111, 208, 255),
+	Edge = rgb(11, 14, 17),
+	Ink = rgb(11, 14, 17),
+	Surface = rgb(17, 21, 25),
+	Raised = rgb(36, 41, 46),
+	Bright = rgb(48, 53, 58), -- what is not filled yet
+	Line = rgb(104, 109, 113),
+	Text = rgb(236, 231, 220),
+	Muted = rgb(163, 166, 166),
+	Faint = rgb(112, 116, 118),
+	Gold = rgb(242, 169, 59),
+	GoldDeep = rgb(242, 169, 59),
+	Good = rgb(134, 196, 112),
+	Bad = rgb(232, 90, 76),
+	Info = rgb(64, 186, 240),
+	Guard = rgb(64, 186, 240),
 	White = Color3.new(1, 1, 1),
 	Black = Color3.new(0, 0, 0),
 }
@@ -31,18 +32,19 @@ SoftTheme.Color = {
 local function flat(color: Color3): Theme.Paint
 	return { top = color, bottom = color, lip = color, line = color }
 end
--- Rows of a table, and whatever else is filled
+-- Rows of a table
 SoftTheme.Paint = {
-	Dark = flat(rgb(30, 40, 51)),
-	Cyan = flat(rgb(62, 82, 102)), -- your own
+	Dark = flat(rgb(20, 24, 28)),
+	Cyan = flat(rgb(58, 61, 63)), -- your own
 } :: { [string]: Theme.Paint }
 
--- Only Regular lies on every device; the heavier ones are loaded from Roblox (SoftKit.preload)
-local FAMILY = "rbxasset://fonts/families/Nunito.json"
+-- Roblox's own two families. Every weight of them lies on every device.
+local SANS, WIDE = "rbxasset://fonts/families/BuilderSans.json", "rbxasset://fonts/families/BuilderExtended.json"
 SoftTheme.Font = {
-	Display = Font.new(FAMILY, Enum.FontWeight.Heavy),
-	Body = Font.new(FAMILY, Enum.FontWeight.Bold),
-	Strong = Font.new(FAMILY, Enum.FontWeight.ExtraBold),
+	Title = Font.new(WIDE, Enum.FontWeight.Bold), -- names of pages and things, in capitals: SoftKit.title
+	Display = Font.new(SANS, Enum.FontWeight.Bold),
+	Body = Font.new(SANS, Enum.FontWeight.Medium),
+	Strong = Font.new(SANS, Enum.FontWeight.Bold),
 }
 
 SoftTheme.Time = Theme.Time

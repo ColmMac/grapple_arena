@@ -2,6 +2,7 @@
 --[[
 	Settings. A change works at once (State.Settings) and is sent to the server a moment after the last one.
 	The rows are data: to add a setting, add its default to State.DefaultSettings and a row here.
+	One table, a hairline between the rows. The row under the mouse is lit, and its `note` stands beside the table, on a phone below it.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -63,7 +64,7 @@ end
 type Row = {
 	name: string,
 	text: string,
-	note: string?,
+	note: string, -- what it does, for somebody who has never seen it
 	kind: "Slider" | "Toggle" | "Choice" | "Button",
 	min: number?,
 	max: number?,
@@ -85,10 +86,20 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 		id = "Controls",
 		text = "Controls",
 		rows = {
-			{ name = "Sensitivity", text = "Mouse sensitivity", kind = "Slider", min = 0.1, max = 3, step = 0.05, format = times },
+			{
+				name = "Sensitivity",
+				text = "Mouse sensitivity",
+				note = "How fast the camera turns when you move the mouse.",
+				kind = "Slider",
+				min = 0.1,
+				max = 3,
+				step = 0.05,
+				format = times,
+			},
 			{
 				name = "TouchSensitivity",
 				text = "Touch sensitivity",
+				note = "How fast the camera turns when you drag a finger.",
 				kind = "Slider",
 				min = 0.1,
 				max = 3,
@@ -96,12 +107,17 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 				format = times,
 				touch = true,
 			},
-			{ name = "InvertY", text = "Invert up and down", kind = "Toggle" },
-			{ name = "AutoSprint", text = "Auto sprint", note = "Start sprinting after running for a moment", kind = "Toggle" },
+			{ name = "InvertY", text = "Invert up and down", note = "Moving up looks down, and the other way round.", kind = "Toggle" },
+			{
+				name = "AutoSprint",
+				text = "Auto sprint",
+				note = "Your fighter starts to sprint after running for a moment.",
+				kind = "Toggle",
+			},
 			{
 				name = "SwingMode",
 				text = "Swing direction follows",
-				note = "What decides the way your weapon travels",
+				note = "Decides which way your weapon travels. Aim: the way you move the mouse, the stick or your finger. Movement: the way you are walking.",
 				kind = "Choice",
 				items = { { id = "Mouse", text = "Aim" }, { id = "Movement", text = "Movement" } },
 			},
@@ -111,26 +127,85 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 		id = "Camera",
 		text = "Camera",
 		rows = {
-			{ name = "FieldOfView", text = "Field of view", kind = "Slider", min = 55, max = 100, step = 1, format = Format.number },
-			{ name = "CameraShake", text = "Camera shake", kind = "Slider", min = 0, max = 1, step = 0.05, format = Format.percent },
+			{
+				name = "FieldOfView",
+				text = "Field of view",
+				note = "How much of the arena you see at once. With a wider view everything looks smaller.",
+				kind = "Slider",
+				min = 55,
+				max = 100,
+				step = 1,
+				format = Format.number,
+			},
+			{
+				name = "CameraShake",
+				text = "Camera shake",
+				note = "How strongly the camera shakes during a fight. 0% turns it off.",
+				kind = "Slider",
+				min = 0,
+				max = 1,
+				step = 0.05,
+				format = Format.percent,
+			},
 		},
 	},
 	{
 		id = "Sound",
 		text = "Sound",
 		rows = {
-			{ name = "MasterVolume", text = "Everything", kind = "Slider", min = 0, max = 1, step = 0.05, format = Format.percent },
-			{ name = "EffectsVolume", text = "Fighting", kind = "Slider", min = 0, max = 1, step = 0.05, format = Format.percent },
-			{ name = "MusicVolume", text = "Music", kind = "Slider", min = 0, max = 1, step = 0.05, format = Format.percent },
-			{ name = "InterfaceVolume", text = "Menus", kind = "Slider", min = 0, max = 1, step = 0.05, format = Format.percent },
+			{
+				name = "MasterVolume",
+				text = "Everything",
+				note = "The volume of the whole game.",
+				kind = "Slider",
+				min = 0,
+				max = 1,
+				step = 0.05,
+				format = Format.percent,
+			},
+			{
+				name = "EffectsVolume",
+				text = "Fighting",
+				note = "Weapons, hits and everything else you hear in a fight.",
+				kind = "Slider",
+				min = 0,
+				max = 1,
+				step = 0.05,
+				format = Format.percent,
+			},
+			{
+				name = "MusicVolume",
+				text = "Music",
+				note = "How loud the music is.",
+				kind = "Slider",
+				min = 0,
+				max = 1,
+				step = 0.05,
+				format = Format.percent,
+			},
+			{
+				name = "InterfaceVolume",
+				text = "Menus",
+				note = "Clicks and the other sounds of the menus.",
+				kind = "Slider",
+				min = 0,
+				max = 1,
+				step = 0.05,
+				format = Format.percent,
+			},
 		},
 	},
 	{
 		id = "Display",
 		text = "Display",
 		rows = {
-			{ name = "DamageNumbers", text = "Damage numbers", kind = "Toggle" },
-			{ name = "ReducedEffects", text = "Reduced effects", note = "Less movement and fewer particles", kind = "Toggle" },
+			{ name = "DamageNumbers", text = "Damage numbers", note = "Shows how much damage your hits do.", kind = "Toggle" },
+			{
+				name = "ReducedEffects",
+				text = "Reduced effects",
+				note = "Less movement on the screen and fewer particles.",
+				kind = "Toggle",
+			},
 		},
 	},
 	{
@@ -140,7 +215,7 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 			{
 				name = "Quality",
 				text = "Quality",
-				note = "Sets everything below. Low is the fastest",
+				note = "Sets everything below at once. Low is the fastest.",
 				kind = "Choice",
 				items = { { id = "Low", text = "Low" }, { id = "Medium", text = "Medium" }, { id = "High", text = "High" } },
 				read = Quality.of,
@@ -148,25 +223,30 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 					Settings.changeAll(Quality.Presets[id])
 				end,
 			},
-			{ name = "Shadows", text = "Shadows", kind = "Toggle" },
-			{ name = "GlowEffects", text = "Glow and clouds", note = "Bloom, sun rays and clouds", kind = "Toggle" },
+			{ name = "Shadows", text = "Shadows", note = "The shadows of fighters and buildings.", kind = "Toggle" },
+			{ name = "GlowEffects", text = "Glow and clouds", note = "Bloom, sun rays and clouds.", kind = "Toggle" },
 			{
 				name = "MapLights",
 				text = "Lamps",
-				note = "How many are lit at once",
+				note = "How many lamps are lit at once.",
 				kind = "Choice",
 				items = { { id = "Few", text = "Few" }, { id = "Some", text = "Some" }, { id = "All", text = "All" } },
 			},
 			{
 				name = "SceneryDistance",
 				text = "Small scenery",
-				note = "Up to where it is drawn",
+				note = "Up to what distance small scenery is drawn.",
 				kind = "Choice",
 				items = { { id = "Near", text = "Near" }, { id = "Medium", text = "Medium" }, { id = "Far", text = "Far" } },
 			},
-			{ name = "MapMotion", text = "Living maps", note = "Rain, smoke, mist and moving scenery", kind = "Toggle" },
-			{ name = "FullEffects", text = "Full fight effects", note = "All particles, trails and flashes", kind = "Toggle" },
-			{ name = "FarAnimation", text = "Smooth far fighters", note = "Off: they move in fewer steps", kind = "Toggle" },
+			{ name = "MapMotion", text = "Living maps", note = "Rain, smoke, mist and moving scenery.", kind = "Toggle" },
+			{ name = "FullEffects", text = "Full fight effects", note = "All particles, trails and flashes.", kind = "Toggle" },
+			{
+				name = "FarAnimation",
+				text = "Smooth far fighters",
+				note = "When this is off, fighters far away move in fewer steps.",
+				kind = "Toggle",
+			},
 		},
 	},
 	{
@@ -176,6 +256,7 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 			{
 				name = "TouchScale",
 				text = "Button size",
+				note = "How large the buttons on the screen are.",
 				kind = "Slider",
 				min = 0.7,
 				max = 1.5,
@@ -186,6 +267,7 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 			{
 				name = "TouchOpacity",
 				text = "Button visibility",
+				note = "How clearly the buttons stand out from the arena.",
 				kind = "Slider",
 				min = 0.2,
 				max = 1,
@@ -196,7 +278,7 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 			{
 				name = "Layout",
 				text = "Button positions",
-				note = "Drag the buttons to where your thumbs are",
+				note = "Drag the buttons to where your thumbs are.",
 				kind = "Button",
 				touch = true,
 				press = function()
@@ -260,23 +342,147 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 	if not hasTouch and tab == "Touch" then
 		tab = "Controls"
 	end
-	local tabHeight = if compact then canvas.target else math.max(canvas.target, 52)
-	local width = math.min(Parts.pageWidth(canvas), 940)
-	local column =
-		Kit.frame(body, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0, width, 1, 0) })
-	local below = tabHeight + (if compact then 8 else 16)
-	local panel = Kit.frame(column, { Name = "Rows", Position = UDim2.fromOffset(0, below), Size = UDim2.new(1, 0, 1, -below) })
+	local width = Parts.pageWidth(canvas)
+	local tabHeight = if compact then canvas.target else math.max(canvas.target, 44)
+	local below = tabHeight + (if compact then 8 else 20)
+	local size = if compact then 15 else 20
+	-- beside the table there is room to explain the setting; on a phone that is a line below it
+	local helpWidth = if compact then width else 344
+	local helpHeight = if compact then 34 else 0
+	local tableWidth = if compact then width else math.min(width - helpWidth - 40, 1000)
+	local controlWidth = if compact then math.min(260, width * 0.44) else 320
+	local rowHeight = math.max(canvas.target + (if compact then 2 else 6), if compact then 46 else 52)
+
+	local top = Kit.frame(body, { Name = "Top", Size = UDim2.new(1, 0, 0, tabHeight) })
+	Kit.line(top)
+	local scrollRoom = 15 -- what Kit.scroll keeps free on both sides; it lies outside the table
+	local panel = Kit.frame(body, {
+		Name = "Rows",
+		Position = UDim2.fromOffset(-3, below - 3),
+		Size = UDim2.new(0, tableWidth + scrollRoom, 1, -below + 3 - helpHeight),
+	})
+	local help = Kit.frame(body, {
+		Name = "Help",
+		AnchorPoint = Vector2.new(0, if compact then 1 else 0),
+		Position = if compact then UDim2.fromScale(0, 1) else UDim2.fromOffset(tableWidth + 40, below + 8),
+		Size = UDim2.fromOffset(helpWidth, if compact then helpHeight - 4 else 300),
+	})
+	local helpTitle = if compact then nil else Kit.heading(help, "", 23, { Name = "Title", Size = UDim2.new(1, 0, 0, 26) })
+	local helpText = Kit.text(help, "", if compact then 14 else 19, {
+		Name = "Note",
+		Position = UDim2.fromOffset(0, if compact then 0 else 34),
+		Size = UDim2.new(1, 0, 1, if compact then 0 else -34),
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextColor3 = if compact then Color.Muted else Color.Text:Lerp(Color.Muted, 0.35),
+	})
 
 	local setters: { [string]: (any) -> () } = {}
-	local size = if compact then 13 else 18
-	local controlWidth = if compact then math.min(290, width * 0.46) else 400
+	local lit: Frame? = nil
+	local function light(line: Frame, row: Row)
+		if lit == line then
+			return
+		end
+		for _, other in { lit or line, line } do
+			local on = other == line
+			other.BackgroundColor3 = if on then Color.Raised else Color.Ink
+			other.BackgroundTransparency = if on then 0.2 else 0.3
+			local mark = other:FindFirstChild("Mark") :: Frame?
+			if mark then
+				mark.Visible = on
+			end
+		end
+		lit = line
+		if helpTitle then
+			helpTitle.Text = row.text
+		end
+		helpText.Text = row.note
+	end
+	local function makeRow(list: Instance, row: Row, order: number)
+		local line = Kit.frame(list, {
+			Name = row.name,
+			BackgroundColor3 = Color.Ink,
+			BackgroundTransparency = 0.3,
+			Size = UDim2.new(1, 0, 0, rowHeight),
+			LayoutOrder = order,
+		})
+		Kit.line(line)
+		Kit.frame(line, { Name = "Mark", BackgroundColor3 = Color.Gold, Size = UDim2.new(0, 3, 1, 0), Visible = false })
+		local function here()
+			light(line, row)
+		end
+		line.MouseEnter:Connect(here)
+		line.InputBegan:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				here()
+			end
+		end)
+		local edge = if compact then 12 else 18
+		Kit.text(line, row.text, size, {
+			Position = UDim2.fromOffset(edge, 0),
+			Size = UDim2.new(1, -controlWidth - 2 * edge, 1, 0),
+		})
+		local place = {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, if compact then -7 else -11, 0.5, 0),
+			Size = UDim2.fromOffset(controlWidth, math.max(canvas.target, if compact then 40 else 44)),
+		}
+		local read = row.read
+		local value = if read then read(State.get("Settings")) else State.setting(row.name)
+		local write = row.write or function(new: any)
+			Settings.change(row.name, new)
+		end
+		local function changed(new: any)
+			here()
+			write(new)
+		end
+		if row.kind == "Slider" then
+			local _, set = Kit.slider(line, {
+				min = row.min or 0,
+				max = if row.name == "TouchScale"
+					then math.min(row.max or 1, math.floor(Layout.touchLimit(canvas) * 20) / 20) -- more has no effect on this screen
+					else row.max or 1,
+				step = row.step or 0.1,
+				value = value,
+				format = row.format or tostring,
+				onChange = changed,
+			}, place)
+			setters[row.name] = set
+		elseif row.kind == "Toggle" then
+			local _, set = Kit.toggle(line, value == true, changed, place)
+			setters[row.name] = set
+		elseif row.kind == "Choice" then
+			local _, set = Kit.choice(line, row.items or {}, value, changed, place)
+			setters[row.name] = if read
+				then function()
+					set(read(State.get("Settings")))
+				end
+				else set
+		else
+			Kit.button(line, {
+				text = "Edit layout",
+				inset = math.max(0, (place.Size.Y.Offset - (if compact then 32 else 36)) / 2),
+				textSize = if compact then 15 else 18,
+				onActivate = row.press,
+				props = place,
+			})
+		end
+		-- a gamepad arrives at the controls
+		for _, item in line:GetDescendants() do
+			if item:IsA("TextButton") then
+				item.SelectionGained:Connect(here)
+			end
+		end
+		return here
+	end
 	local function show()
 		local old = panel:FindFirstChild("List")
 		if old then
 			old:Destroy()
 		end
 		table.clear(setters)
-		local list = Kit.scroll(panel, if compact then 7 else 12, { Name = "List" })
+		lit = nil
+		local list = Kit.scroll(panel, 0, { Name = "List" })
 		for _, entry in TABS do
 			if entry.id ~= tab then
 				continue
@@ -287,85 +493,30 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 					continue
 				end
 				order += 1
-				local height = math.max(canvas.target + 4, if compact then 50 else 72)
-				local line = Kit.panel(
-					list,
-					{ Name = row.name, Size = UDim2.new(1, 0, 0, height), LayoutOrder = order },
-					{ radius = 8, well = true }
-				)
-				Kit.pad(line, if compact then 10 else 20, 0)
-				Kit.text(line, row.text, size, {
-					FontFace = Theme.Font.Strong,
-					Size = UDim2.new(1, -controlWidth - 12, if row.note then 0.5 else 1, 0),
-					Position = UDim2.fromOffset(0, if row.note then 1 else 0),
-					TextYAlignment = if row.note then Enum.TextYAlignment.Bottom else Enum.TextYAlignment.Center,
-				})
-				if row.note then
-					Kit.text(line, row.note, if compact then 10 else 14, {
-						Position = UDim2.new(0, 0, 0.5, 3),
-						Size = UDim2.new(1, -controlWidth - 12, 0, if compact then 14 else 19),
-						TextColor3 = Color.Muted,
-					})
-				end
-				local place = {
-					AnchorPoint = Vector2.new(1, 0.5),
-					Position = UDim2.fromScale(1, 0.5),
-					Size = UDim2.fromOffset(controlWidth, math.max(canvas.target, 44)),
-				}
-				local read = row.read
-				local value = if read then read(State.get("Settings")) else State.setting(row.name)
-				local write = row.write or function(new: any)
-					Settings.change(row.name, new)
-				end
-				if row.kind == "Slider" then
-					local _, set = Kit.slider(line, {
-						min = row.min or 0,
-						max = if row.name == "TouchScale"
-							then math.min(row.max or 1, math.floor(Layout.touchLimit(canvas) * 20) / 20) -- more has no effect on this screen
-							else row.max or 1,
-						step = row.step or 0.1,
-						value = value,
-						format = row.format or tostring,
-						onChange = function(new)
-							Settings.change(row.name, new)
-						end,
-					}, place)
-					setters[row.name] = set
-				elseif row.kind == "Toggle" then
-					local _, set = Kit.toggle(line, value == true, function(new)
-						Settings.change(row.name, new)
-					end, place)
-					setters[row.name] = set
-				elseif row.kind == "Choice" then
-					local _, set = Kit.choice(line, row.items or {}, value, write, place)
-					setters[row.name] = if read
-						then function()
-							set(read(State.get("Settings")))
-						end
-						else set
-				else
-					Kit.button(line, {
-						text = "Edit layout",
-						style = "Blue",
-						textSize = if compact then 15 else 20,
-						onActivate = row.press,
-						props = place,
-					})
+				local here = makeRow(list, row, order)
+				if order == 1 then
+					here()
 				end
 			end
 		end
 	end
-	Kit.tabs(column, tabs, tab, function(id)
+	local resetWidth = if compact then 76 else 90
+	Kit.tabs(top, tabs, tab, function(id)
 		tab = id
 		show()
-	end, { height = tabHeight, textSize = if compact then 13 else 18 })
+	end, {
+		height = tabHeight,
+		textSize = if compact then 15 else 21,
+		props = { Size = UDim2.new(1, if compact then 0 else -resetWidth - 20, 1, 0) },
+	})
 	show()
 
-	Kit.button(right, {
+	local resetHeight = if compact then canvas.target else math.max(canvas.target, 40)
+	local reset = Kit.button(if compact then right else top, {
 		text = "Reset all",
-		style = "Orange",
-		inset = if compact then 5 else 0,
-		textSize = if compact then 12 else 16,
+		style = "Quiet",
+		inset = if compact then 4 else 0,
+		textSize = if compact then 15 else 18,
 		onActivate = function()
 			local new = table.clone(State.DefaultSettings)
 			new.QualityAsked = State.setting("QualityAsked") -- not a preference: nobody is asked twice
@@ -376,9 +527,12 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		end,
 		props = {
 			Name = "Reset",
-			Size = UDim2.fromOffset(if compact then 108 else 150, if compact then canvas.target else math.max(canvas.target, 46)),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromScale(1, 0.5),
+			Size = UDim2.fromOffset(resetWidth, resetHeight),
 		},
 	})
+	reset.label.TextColor3 = Color.Muted
 	-- changed somewhere else, for example by the server's copy arriving
 	maid:give(State.on("Settings", function(settings)
 		for name, set in setters do

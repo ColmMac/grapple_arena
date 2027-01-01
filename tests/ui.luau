@@ -5,7 +5,7 @@
 	against a stand-in for Roblox (ui_tools/engine.luau) and taken through a whole match on every screen size. Exit code 1 on failure.
 ]]
 local process = require("@lune/process")
-local PARTS = { "rules", "568x320", "667x375", "812x375", "1024x768", "1280x720", "1920x1080", "3440x1440", "details" }
+local PARTS = { "rules", "568x320", "667x375", "812x375", "965x423", "1024x768", "1280x720", "1920x1080", "3440x1440", "details" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -49,7 +49,9 @@ local function finish()
 end
 
 -- Layout -----------------------------------------------------------------------------------------------
-local SIZES = { { 568, 320 }, { 667, 375 }, { 812, 375 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 }, { 3440, 1440 }, { 3840, 2160 } }
+-- 965x423 is a small window on a computer, such as the one in Studio
+local SIZES =
+	{ { 568, 320 }, { 667, 375 }, { 812, 375 }, { 965, 423 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 }, { 3440, 1440 }, { 3840, 2160 } }
 local function rules()
 	local BARS = { { 0, 0 }, { 164, 58 }, { 208, 58 } } -- Roblox's own buttons: none, usual, with the chat and voice buttons
 	for _, size in SIZES do
@@ -92,6 +94,9 @@ local function rules()
 				check(canvas.target * canvas.scale >= 44, `{where}: touch target below 44 pixels`)
 				check(math.abs(canvas.width * canvas.scale - size[1]) < 0.01, `{where}: the canvas does not fill the width`)
 				equal(canvas.compact, size[2] < 500, `{where}: compact`)
+				local menus = Layout.canvas(size[1], size[2], touch, bar[1], bar[2], true)
+				equal(menus.compact, size[2] < (if touch then 500 else 396), `{where}: compact menus`)
+				check(touch or menus.compact or menus.width >= 1280 and menus.height >= 720, `{where}: too little room for roomy menus`)
 			end
 		end
 	end
@@ -478,7 +483,7 @@ local function playThrough(size, touch)
 	equal(maps.City:FindFirstChild("Count", true).Text, "2 votes", `{where}: the votes are counted`)
 	equal(maps.Islands:FindFirstChild("Count", true).Text, "1 vote", `{where}: one vote`)
 	match("MapVote", 3, true, round - 1, { counts = { City = 2, Islands = 1 }, mine = "City", winner = "City" })
-	check(find("MapVote"):FindFirstChild("Title", true).Text:find("Blackwater") ~= nil, `{where}: the winner is named`)
+	check(find("MapVote"):FindFirstChild("Title", true).Text:find("BLACKWATER") ~= nil, `{where}: the winner is named`)
 	check(maps.Islands.Veil.Visible and not maps.City.Veil.Visible, `{where}: the other map goes dark`)
 	inspect(`{where} vote over`, touch)
 
@@ -495,7 +500,7 @@ local function playThrough(size, touch)
 	votes = sent("VoteMap")
 	check(#votes == 1 and votes[1][1] == "DuelCity", `{where}: a click votes before a duel`)
 	match("MapVote", 3, true, round - 1, { counts = { DuelCity = 1, Duel = 1 }, mine = "DuelCity", winner = "DuelCity" })
-	check(find("MapVote"):FindFirstChild("Title", true).Text:find("Blackwater Square") ~= nil, `{where}: the winner is named in a duel`)
+	check(find("MapVote"):FindFirstChild("Title", true).Text:find("BLACKWATER SQUARE") ~= nil, `{where}: the winner is named in a duel`)
 	inspect(`{where} duel vote over`, touch)
 	E.service("Workspace"):SetAttribute("Kind", nil)
 
@@ -819,6 +824,13 @@ local function detailed()
 	end
 	do -- the menu says so when nothing is saved, and the challenges fill their panel
 		match("Waiting", nil, false, 80)
+		do
+			local play = find("Play")
+			check(
+				play:FindFirstChild("Note", true).Text == "" and not play:FindFirstChild("Divider", true).Visible,
+				"with nothing to wait for the button only says Play"
+			)
+		end
 		local profile = Samples.profile()
 		E.receive("Profile", profile)
 		E.run(0.3)
@@ -1113,8 +1125,9 @@ if part == "details" then
 else
 	for _, size in SIZES do
 		if `{size[1]}x{size[2]}` == part then
-			playThrough(size, size[1] <= 1024)
-			lesson(size, size[1] <= 1024)
+			local touch = size[1] <= 1024 and size[1] ~= 965
+			playThrough(size, touch)
+			lesson(size, touch)
 		end
 	end
 end

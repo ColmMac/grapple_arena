@@ -2,6 +2,7 @@
 --[[
 	A weapon turning slowly in a frame, to be dragged round by mouse, finger or stick. The camera moves instead of the weapon:
 	a property or two a frame, however many parts the model has. Without a model (none made yet) a drawn icon stands in.
+	There is nothing behind or under it: the weapon is the picture.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,7 +19,6 @@ local Theme = require(script.Parent.SoftTheme)
 
 local FIELD_OF_VIEW = 24 -- narrow, so that long weapons are not distorted
 local TURN = math.rad(32) -- a second
-local RAYS = 7
 
 local WeaponPreview = {}
 
@@ -35,7 +35,6 @@ type Live = {
 	speed: number,
 	rest: number, -- when it starts turning by itself again
 	viewport: ViewportFrame,
-	rays: Frame,
 	camera: Camera,
 	centre: Vector3,
 	model: Model?,
@@ -82,7 +81,6 @@ end
 local frames = 0
 local function step(real: number)
 	local now = os.clock()
-	local calm = Theme.calm()
 	frames += 1
 	local place = 0
 	for entry in live do
@@ -118,9 +116,6 @@ local function step(real: number)
 			end
 			entry.yaw += entry.speed * dt
 			aim(entry)
-		end
-		if not calm and not entry.within then
-			entry.rays.Rotation = now * 9 % 360
 		end
 	end
 end
@@ -158,66 +153,18 @@ local function arrange(model: Model)
 	end
 end
 
--- pedestal: a stand this high under the weapon. within: this is a small one on a card in that list, without the rays
+-- within: this is a small one on a card in that list. still: it does not turn, like a picture
 function WeaponPreview.new(
 	parent: Instance?,
 	props: { [string]: any }?,
-	options: { drag: boolean?, icon: number?, pedestal: number?, within: ScrollingFrame? }?
+	options: { drag: boolean?, icon: number?, within: ScrollingFrame?, still: boolean? }?
 ): Preview
 	local want = options or {} :: any
 	local root = Kit.frame(parent, { Name = "Preview", Size = UDim2.fromScale(1, 1) })
 	Kit.set(root, props)
-	-- rays and a soft light behind the weapon, in its colour
-	local stand = Kit.frame(root, {
-		Name = "Back",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.96, 0.96),
-	})
-	Kit.new("UIAspectRatioConstraint", { AspectRatio = 1 }, stand)
-	local rays = Kit.frame(stand, { Name = "Rays", Size = UDim2.fromScale(1, 1) })
-	local lit: { Frame } = {}
-	for i = 1, if want.within then 0 else RAYS do
-		local ray = Kit.frame(rays, {
-			BackgroundTransparency = 0.45,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, if i % 2 == 0 then 0.05 else 0.09),
-			Rotation = i * 180 / RAYS,
-		})
-		Kit.new("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.35, 0.35),
-				NumberSequenceKeypoint.new(0.65, 0.35),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}, ray)
-		table.insert(lit, ray)
-	end
-	if not want.within then
-		local glow = Kit.glow(stand, 0, Theme.Color.White, 0.16, { Size = UDim2.fromScale(0.72, 0.72) })
-		for _, circle in glow:GetChildren() do
-			table.insert(lit, circle :: Frame)
-		end
-	end
-	if want.pedestal then
-		-- two steps of dark stone under it
-		for i = 1, 2 do
-			local slab = Kit.frame(root, {
-				Name = "Pedestal",
-				BackgroundColor3 = if i == 1 then Theme.Color.Raised else Theme.Color.Bright,
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.new(0.5, 0, 1, if i == 1 then -3 else -3 - want.pedestal * 0.45),
-				Size = UDim2.new(if i == 1 then 0.78 else 0.6, 0, 0, want.pedestal * 0.62),
-			})
-			Kit.round(slab)
-		end
-	end
-
 	local viewport = Kit.new("ViewportFrame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, -(want.pedestal or 0) * 0.7),
+		Size = UDim2.fromScale(1, 1),
 		Ambient = Color3.fromRGB(168, 172, 190),
 		LightColor = Color3.fromRGB(255, 248, 236),
 		ZIndex = 2,
@@ -233,7 +180,6 @@ function WeaponPreview.new(
 		speed = TURN,
 		rest = 0,
 		viewport = viewport,
-		rays = rays,
 		camera = camera,
 		centre = Vector3.zero,
 		model = nil,
@@ -272,9 +218,6 @@ function WeaponPreview.new(
 			then show.colors[1]
 			elseif def then def.color
 			else Theme.Color.Gold
-		for _, part in lit do
-			part.BackgroundColor3 = color:Lerp(Theme.Color.White, 0.25)
-		end
 		local folder = Instance.new("Folder")
 		folder.Parent = viewport
 		pieces = folder
@@ -328,10 +271,16 @@ function WeaponPreview.new(
 			end,
 		})
 	end
-	start(entry)
-	root.Destroying:Connect(function()
-		stop(entry)
-	end)
+	if want.still then
+		viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			aim(entry)
+		end)
+	else
+		start(entry)
+		root.Destroying:Connect(function()
+			stop(entry)
+		end)
+	end
 	return {
 		root = root,
 		set = set,

@@ -15,6 +15,7 @@ local Layout = require(script.Parent.Layout)
 local Mastery = require(script.Parent.Mastery)
 local Router = require(script.Parent.Router)
 local Theme = require(script.Parent.SoftTheme)
+local WeaponPreview = require(script.Parent.WeaponPreview)
 
 local Color, Font = Theme.Color, Theme.Font
 
@@ -30,16 +31,12 @@ end
 function Parts.currency(parent: Instance, size: number, maid: Maid.Maid, props: { [string]: any }?): Frame
 	local box = Kit.frame(parent, {
 		Name = "Currency",
-		BackgroundColor3 = Color.Ink,
-		BackgroundTransparency = 0.35,
-		Size = UDim2.fromOffset(0, math.floor(size * 1.9)),
+		Size = UDim2.fromOffset(0, math.floor(size * 1.5)),
 		AutomaticSize = Enum.AutomaticSize.X,
 	})
-	Kit.round(box)
-	Kit.pad(box, size * 0.6, 0, size * 0.8)
-	Kit.list(box, "X", size * 0.4, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	Kit.list(box, "X", size * 0.45, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	Icons.make(box, "Shard", size * 1.05, Color.Info, { LayoutOrder = 1 })
-	local label = Kit.heading(box, "–", size * 0.85, {
+	local label = Kit.heading(box, "–", size, {
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
 		LayoutOrder = 2,
@@ -70,8 +67,8 @@ local function pageHead(canvas: Layout.Canvas): (number, number, number) -- its 
 		local high = math.max(canvas.target, 40)
 		return 4, high, high + 10
 	end
-	local top = math.max(canvas.barHeight + 4, 28)
-	return top, 56, top + 76
+	local top = math.max(canvas.barHeight + 2, 48)
+	return top, 50, top + 70
 end
 local function pageFoot(canvas: Layout.Canvas): number
 	return if canvas.compact then 8 else 32
@@ -95,35 +92,37 @@ function Parts.page(frame: Frame, canvas: Layout.Canvas, title: string, note: st
 		Position = UDim2.fromOffset(left, top),
 		Size = UDim2.new(1, -left - margin, 0, high),
 	})
-	-- as large as a finger needs, drawn smaller where that would be clumsy
-	local drawn = if compact then 34 else 48
+	-- the arrow itself stands at the edge of the page, what can be pressed reaches out around it
+	local icon = if compact then 14 else 20
+	local drawn = if compact then 34 else 44
 	local side = if canvas.touch then math.max(canvas.target, drawn) else drawn
-	local spare = (side - drawn) / 2
+	local out = math.min((side - icon) / 2, left)
 	local back = Kit.button(head, {
 		icon = "Back",
-		iconSize = if compact then 15 else 20,
-		inset = spare,
+		iconSize = icon,
+		style = "Quiet",
+		inset = (side - drawn) / 2,
 		sound = "UIBack",
 		onActivate = Router.back,
 		props = {
 			Name = "BackButton",
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 0, 0.5, 0),
+			Position = UDim2.new(0, -out, 0.5, 0),
 			Size = UDim2.fromOffset(side, side),
 		},
 	})
-	local size = if compact then 20 else 34
+	local size = if compact then 21 else 40
 	local words = if compact then nil else note
-	local x = side + (if compact then 6 else 16)
-	Kit.heading(head, title, size, {
+	local x = side - out + (if compact then 2 else 4)
+	Kit.title(head, title, size, {
 		Name = "Title",
-		Position = UDim2.fromOffset(x, if words then -3 else 0),
-		Size = UDim2.new(0, 0, if words then 0 else 1, if words then 42 else 0),
+		Position = UDim2.fromOffset(x, if words then -9 else 0),
+		Size = UDim2.new(0, 0, if words then 0 else 1, if words then 44 else 0),
 		AutomaticSize = Enum.AutomaticSize.X,
 	})
 	if words then
-		Kit.text(head, words, 15, {
-			Position = UDim2.fromOffset(x + 1, 37),
+		Kit.text(head, words, 18, {
+			Position = UDim2.fromOffset(x + 1, 34),
 			Size = UDim2.new(0.6, 0, 0, 20),
 			TextColor3 = Color.Muted,
 		})
@@ -148,43 +147,48 @@ end
 
 local STATS = { { "damage", "Damage" }, { "speed", "Speed" }, { "range", "Range" }, { "knockback", "Knockback" } }
 
--- Four labelled bars. Width comes from the parent; height is 4 rows.
+-- Four labelled rows of ten blocks. Width comes from the parent; height is 4 rows.
 function Parts.stats(parent: Instance, def: Types.WeaponDef, size: number, rowHeight: number, props: { [string]: any }?): Frame
 	local box = Kit.frame(parent, { Name = "Stats", Size = UDim2.new(1, 0, 0, rowHeight * 4) })
-	local labelWidth = math.floor(size * 5.9)
+	local labelWidth = math.floor(size * 6)
 	for i, stat in STATS do
 		local y = (i - 1) * rowHeight
 		Kit.text(box, stat[2], size, {
 			Position = UDim2.fromOffset(0, y),
 			Size = UDim2.fromOffset(labelWidth, rowHeight),
-			FontFace = Font.Strong,
 			TextColor3 = Color.Muted,
 		})
-		local bar = Kit.bar(box, def.color, {
+		Kit.segments(box, 10, math.floor(((def.stats :: any)[stat[1]] or 0) * 10 + 0.5), {
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(labelWidth, y + rowHeight / 2),
-			Size = UDim2.new(1, -labelWidth, 0, math.max(7, math.floor(size * 0.72))),
+			Size = UDim2.new(1, -labelWidth, 0, if size < 14 then 6 else 8),
 		})
-		bar.set((def.stats :: any)[stat[1]] or 0, true)
 	end
 	return Kit.set(box, props)
 end
 
-function Parts.difficulty(parent: Instance, def: Types.WeaponDef, size: number, props: { [string]: any }?): Frame
-	local row = Kit.frame(parent, { Name = "Difficulty", Size = UDim2.new(1, 0, 0, math.floor(size * 1.4)) })
-	Kit.pips(row, 3, def.difficulty, size * 0.66, def.color, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) })
+-- What a weapon is for, in its colour, and how hard it is. Fills the width of its parent.
+function Parts.role(parent: Instance, def: Types.WeaponDef, size: number, props: { [string]: any }?): Frame
+	local row = Kit.frame(parent, { Name = "Role", Size = UDim2.new(1, 0, 0, math.ceil(size * 1.35)) })
+	Kit.list(row, "X", size * 0.7, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	Kit.heading(row, def.role, size, {
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextColor3 = def.color,
+		LayoutOrder = 1,
+	})
 	Kit.text(row, Parts.SkillNames[def.difficulty] or "", size, {
-		FontFace = Font.Strong,
-		Position = UDim2.fromOffset(size * 4.2, 0),
-		Size = UDim2.new(1, -size * 4.2, 1, 0),
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
 		TextColor3 = Color.Muted,
+		LayoutOrder = 2,
 	})
 	return Kit.set(row, props)
 end
 
 --[[
-	One of the two abilities of a weapon: the special, or what the same button does while hanging on the rope.
-	lines: room for this many lines of text, whatever the text needs, so that boxes side by side are equally high
+	One of the two abilities of a weapon under a hairline: the special, or what the same button does while hanging on the rope.
+	lines: room for this many lines of text, whatever the text needs, so that those side by side are equally high
 ]]
 function Parts.ability(
 	parent: Instance,
@@ -196,38 +200,33 @@ function Parts.ability(
 ): Frame
 	local rope = kind == "Rope"
 	local what: { name: string, description: string, cooldown: number } = if rope then def.rope :: any else def.special :: any
-	local box = Kit.frame(parent, {
-		Name = kind,
-		BackgroundColor3 = Color.Bright,
-		BackgroundTransparency = 0.6,
-		Size = UDim2.fromScale(1, 0),
+	local box = Kit.frame(parent, { Name = kind, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y })
+	Kit.line(box, { AnchorPoint = Vector2.zero, Position = UDim2.new() })
+	local icon, above = math.floor(size * 1.5), math.floor(size * 0.8)
+	local indent = icon + math.floor(size * 0.9)
+	Icons.make(box, if rope then "Grapple" else "Special:" .. def.id, icon, def.color, { Position = UDim2.fromOffset(0, above) })
+	local words = Kit.frame(box, {
+		Name = "Words",
+		Position = UDim2.fromOffset(indent, above),
+		Size = UDim2.new(1, -indent, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 	})
-	Kit.round(box, size)
-	Kit.pad(box, size * 0.85, size * 0.6)
-	Kit.list(box, "Y", size * 0.2)
-	local high = math.floor(size * 1.6)
-	local head = Kit.frame(box, { Name = "Head", Size = UDim2.new(1, 0, 0, high), LayoutOrder = 1 })
-	Icons.make(head, if rope then "Grapple" else "Special:" .. def.id, math.floor(size * 1.35), def.color, {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromScale(0, 0.5),
-	})
-	Kit.heading(head, what.name, math.floor(size * 1.15), {
-		Position = UDim2.fromOffset(size * 1.8, 0),
-		Size = UDim2.new(1, -size * 9.6, 1, 0),
-	})
+	Kit.list(words, "Y", size * 0.15)
+	local head = Kit.frame(words, { Name = "Head", Size = UDim2.new(1, 0, 0, icon), LayoutOrder = 1 })
+	Kit.heading(head, what.name, if lines then size else math.floor(size * 1.12), { Size = UDim2.new(1, -size * 6.6, 1, 0) })
 	Kit.text(head, `{if rope then "On the rope" else "Special"}, {what.cooldown} s`, size * 0.92, {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0, size * 7.8, 1, 0),
+		Size = UDim2.new(0, size * 6.6, 1, 0),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Color.Muted,
 	})
-	Kit.text(box, what.description, size, {
+	Kit.text(words, what.description, size, {
 		Size = UDim2.new(1, 0, 0, if lines then math.ceil(size * 1.16 * lines) else 0),
 		AutomaticSize = if lines then Enum.AutomaticSize.None else Enum.AutomaticSize.Y,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
+		TextColor3 = Color.Text:Lerp(Color.Muted, 0.35),
 		LayoutOrder = 2,
 	})
 	return Kit.set(box, props)
@@ -241,7 +240,6 @@ end
 
 -- "Mastery 4" with a bar towards 5
 function Parts.mastery(parent: Instance, weapon: string, size: number, props: { [string]: any }?): Frame
-	local def = Parts.weapon(weapon)
 	local level, xp = Parts.masteryOf(weapon)
 	local have, need = Mastery.progress(ProgressionConfig.Mastery, xp, level)
 	local box = Kit.frame(parent, { Name = "Mastery", Size = UDim2.new(1, 0, 0, math.floor(size * 2.2)) })
@@ -249,19 +247,14 @@ function Parts.mastery(parent: Instance, weapon: string, size: number, props: { 
 		FontFace = Font.Strong,
 		Size = UDim2.new(0.5, 0, 0, math.ceil(size * 1.2)),
 	})
-	Kit.text(box, if need > 0 then `{Format.number(have)} / {Format.number(need)} XP` else "Highest level", size * 0.88, {
-		FontFace = Font.Strong,
+	Kit.text(box, if need > 0 then `{Format.number(have)} / {Format.number(need)} XP` else "Highest level", size * 0.92, {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(0.6, 0, 0, math.ceil(size * 1.2)),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Color.Muted,
 	})
-	local bar = Kit.bar(box, if def then def.color else Color.Gold, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, math.max(7, math.floor(size * 0.62))),
-	})
+	local bar = Kit.bar(box, Color.Gold, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) })
 	bar.set(if need > 0 then have / need else 1, true)
 	return Kit.set(box, props)
 end
@@ -293,15 +286,11 @@ function Parts.weaponInfo(
 	if not def then
 		return nil
 	end
-	local size = if compact then 12 else 15
-	local list = Kit.scroll(parent, if compact then 7 else 12, props)
+	local size = if compact then 13 else 18
+	local list = Kit.scroll(parent, if compact then 5 else 11, props)
 	list.Name = "Info"
-	local head = Kit.frame(list, { Name = "Head", Size = UDim2.new(1, 0, 0, if compact then 26 else 42), LayoutOrder = 1 })
-	Kit.heading(head, def.name, if compact then 20 else 34, { Size = UDim2.fromScale(1, 1) })
-	local facts = Kit.frame(list, { Name = "Facts", Size = UDim2.new(1, 0, 0, math.ceil(size * 1.7)), LayoutOrder = 2 })
-	Kit.list(facts, "X", size * 0.8, { VerticalAlignment = Enum.VerticalAlignment.Center })
-	Kit.chip(facts, def.role, size, def.color, { LayoutOrder = 1 })
-	Parts.difficulty(facts, def, size, { LayoutOrder = 2, Size = UDim2.new(0, size * 11, 1, 0) })
+	Kit.title(list, def.name, if compact then 20 else 35, { Name = "Head", LayoutOrder = 1 })
+	Parts.role(list, def, size, { LayoutOrder = 2 })
 	Kit.text(list, def.description, size, {
 		Name = "Description",
 		Size = UDim2.fromScale(1, 0),
@@ -312,15 +301,22 @@ function Parts.weaponInfo(
 	})
 	Parts.ability(list, def, "Special", size, nil, { LayoutOrder = 4 })
 	Parts.ability(list, def, "Rope", size, nil, { LayoutOrder = 5 })
-	Parts.stats(list, def, size, if compact then 17 else 24, { LayoutOrder = 6 })
-	if withMastery then
-		Parts.mastery(list, weapon, size, { LayoutOrder = 7 })
+	local function under(order: number, height: number): Frame
+		local box = Kit.frame(list, { Size = UDim2.new(1, 0, 0, height), LayoutOrder = order })
+		Kit.line(box, { AnchorPoint = Vector2.zero, Position = UDim2.new() })
+		return box
 	end
+	local above, high = math.floor(size * 0.7), if compact then 17 else 24
+	Parts.stats(under(6, above + 4 * high), def, size, high, { Position = UDim2.fromOffset(0, above) })
 	if withMastery then
+		Parts.mastery(under(7, above + math.floor(size * 2)), weapon, size, {
+			Position = UDim2.fromOffset(0, above),
+			Size = UDim2.new(1, 0, 1, -above),
+		})
 		local level = Parts.masteryOf(weapon)
 		local rewards = Parts.masteryRewards(weapon)
 		if #rewards > 0 then
-			Kit.section(list, "Mastery rewards", if compact then 14 else 19, { LayoutOrder = 8 })
+			Kit.section(list, "Mastery rewards", if compact then 15 else 20, { LayoutOrder = 8 })
 			for i, reward in rewards do
 				local got = level >= reward.level
 				local row = Kit.frame(list, { Name = "Reward", Size = UDim2.new(1, 0, 0, math.ceil(size * 1.5)), LayoutOrder = 8 + i })
@@ -329,7 +325,6 @@ function Parts.weaponInfo(
 					Position = UDim2.fromScale(0, 0.5),
 				})
 				Kit.text(row, reward.name, size, {
-					FontFace = Font.Strong,
 					Position = UDim2.fromOffset(size * 1.7, 0),
 					Size = UDim2.new(1, -size * 7, 1, 0),
 					TextColor3 = if got then Color.Text else Color.Muted,
@@ -347,7 +342,16 @@ function Parts.weaponInfo(
 	return list
 end
 
--- The four weapons under each other. `note` gives the small line below each name (nil: none). Returns the buttons by id and a way to mark one.
+-- The skin of the player for a weapon
+function Parts.skinOf(weapon: string): string?
+	local profile = State.get("Profile")
+	return if profile and profile.equipped then profile.equipped["Skin:" .. weapon] else nil
+end
+
+--[[
+	The four weapons to choose from, as they really look: under each other, or side by side with `across`. `note` gives the small
+	line below each name (nil: none). Returns the buttons by id and a way to mark one.
+]]
 function Parts.weaponStrip(
 	parent: Instance,
 	compact: boolean,
@@ -355,11 +359,11 @@ function Parts.weaponStrip(
 	note: ((weapon: string) -> string)?,
 	onSelect: (weapon: string) -> (),
 	props: { [string]: any }?,
-	across: boolean? -- side by side instead of one below the other, the name under the picture
+	across: boolean?
 ): ({ [string]: TextButton }, (string) -> ())
 	local strip = Kit.frame(parent, { Name = "Strip", Size = UDim2.fromScale(1, 1) })
 	Kit.set(strip, props)
-	local gap = if compact then 7 else 14
+	local gap = if across then 2 else 4
 	local count = #WeaponConfig.Order
 	local buttons: { [string]: TextButton }, marks = {}, {} :: { [string]: (boolean) -> () }
 	local function mark(id: string)
@@ -369,46 +373,52 @@ function Parts.weaponStrip(
 	end
 	for i, id in WeaponConfig.Order do
 		local def = WeaponConfig.Weapons[id]
+		local last = i == count
 		local card, choose = Kit.card(strip, {
 			Name = id,
 			Position = if across then UDim2.fromScale((i - 1) / count, 0) else UDim2.fromScale(0, (i - 1) / count),
-			Size = if across then UDim2.new(1 / count, -gap, 1, 0) else UDim2.new(1, 0, 1 / count, if i == count then 0 else -gap),
+			Size = if across
+				then UDim2.new(1 / count, if last then 0 else -gap, 1, 0)
+				else UDim2.new(1, 0, 1 / count, if last then 0 else -gap),
 		}, {
-			color = def.color,
+			line = true,
 			onActivate = function()
 				mark(id)
 				onSelect(id)
 			end,
 		})
 		buttons[id] = card
-		marks[id] = choose
+		local small = if note then note(id) else nil
+		local size = if across then 18 elseif compact then 14 else 20
+		local picture, name
 		if across then
-			Icons.make(card, id, 50, def.color, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12) })
-			Kit.heading(card, def.name, 16, {
+			picture = { Position = UDim2.fromOffset(8, 6), Size = UDim2.new(1, -16, 1, -38) }
+			name = Kit.heading(card, def.name, size, {
 				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, 0, 1, -10),
+				Position = UDim2.new(0, 0, 1, -9),
 				Size = UDim2.new(1, 0, 0, 22),
 				TextXAlignment = Enum.TextXAlignment.Center,
 			})
-			continue
-		end
-		local icon = if compact then 28 else 64
-		local middle = (if compact then 6 else 16) + icon / 2
-		Icons.make(card, id, icon, def.color, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, middle, 0.5, 0) })
-		local left = middle + icon / 2 + (if compact then 7 else 16)
-		local size = if compact then 11 else 20
-		local small = if note then note(id) else nil
-		Kit.heading(card, def.name, size, {
-			AnchorPoint = Vector2.new(0, if small then 1 else 0.5),
-			Position = UDim2.new(0, left, 0.5, if small then 3 else 0),
-			Size = UDim2.new(1, -left - 4, 0, math.ceil(size * 1.25)),
-		})
-		if small then
-			Kit.text(card, small, if compact then 11 else 15, {
-				FontFace = Font.Strong,
-				Position = UDim2.new(0, left, 0.5, if compact then 3 else 5),
-				Size = UDim2.new(1, -left - 4, 0, if compact then 14 else 19),
+		else
+			local wide = if compact then 44 else 70
+			picture = { Position = UDim2.fromOffset(2, 5), Size = UDim2.new(0, wide, 1, -12) }
+			name = Kit.heading(card, def.name, Kit.fit(def.name, size, 92), {
+				AnchorPoint = Vector2.new(0, if small then 1 else 0.5),
+				Position = UDim2.new(0, wide + 7, 0.5, if small then 2 else 0),
+				Size = UDim2.new(1, -wide - 9, 0, math.ceil(size * 1.25)),
 			})
+			if small then
+				Kit.text(card, small, if compact then 12 else 17, {
+					Position = UDim2.new(0, wide + 7, 0.5, 2),
+					Size = UDim2.new(1, -wide - 9, 0, if compact then 14 else 19),
+					TextColor3 = Color.Muted,
+				})
+			end
+		end
+		WeaponPreview.new(card, picture, { still = true, icon = if across then 50 else 28 }).set(id, Parts.skinOf(id))
+		marks[id] = function(on: boolean)
+			choose(on)
+			name.TextColor3 = if on then Color.Text else Color.Muted
 		end
 	end
 	mark(selected)

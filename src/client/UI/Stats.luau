@@ -1,5 +1,5 @@
 --!strict
--- What the player has done so far. Shows every number the profile holds: known ones by name and in order, others as they come.
+-- What the player has done so far: large numbers under hairlines, and beside them how far every weapon has come. Shows every number the profile holds: known ones by name and in order, others as they come.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -69,31 +69,31 @@ end
 function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
 	local body, back, right = Parts.page(frame, canvas, "Statistics")
-	Parts.currency(right, if compact then 15 else 22, maid)
-	local sideWidth = if compact then math.min(250, canvas.width * 0.38) else 420
-	local gap = if compact then 10 else 22
+	Parts.currency(right, if compact then 17 else 24, maid)
+	local sideWidth = if compact then math.min(250, canvas.width * 0.38) else 360
+	local gap = if compact then 16 else 50
 	local width = Parts.pageWidth(canvas) - sideWidth - gap
-	local list = Kit.scroll(body, -1, { Name = "Tiles", Size = UDim2.new(0, width, 1, 0) })
-	local cellGap = if compact then 8 else 16
-	local columns, cellWidth = Layout.columns(width - 15, if compact then 104 else 210, cellGap)
+	-- what the list keeps free at its sides lies outside the page
+	local list = Kit.scroll(body, -1, { Name = "Tiles", Position = UDim2.fromOffset(-3, -3), Size = UDim2.new(0, width + 15, 1, 3) })
+	local cellGap = if compact then 12 else 28
+	local columns, cellWidth = Layout.columns(width, if compact then 96 else 190, cellGap)
 	Kit.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(cellWidth, if compact then 58 else 112),
-		CellPadding = UDim2.fromOffset(cellGap, cellGap),
+		CellSize = UDim2.fromOffset(cellWidth, if compact then 62 else 106),
+		CellPadding = UDim2.fromOffset(cellGap, 0),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		FillDirectionMaxCells = columns,
 	}, list)
 
-	local side = Kit.panel(body, {
+	local side = Kit.frame(body, {
 		Name = "Mastery",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(0, sideWidth, 1, 0),
-	}, { well = true })
-	Kit.pad(side, if compact then 10 else 22, if compact then 8 else 18)
-	Kit.section(side, "Weapon mastery", if compact then 15 else 22, nil, "Trophy")
+	})
+	Kit.heading(side, "Weapon mastery", if compact then 16 else 23)
 	local rows = Kit.frame(
 		side,
-		{ Position = UDim2.fromOffset(0, if compact then 24 else 46), Size = UDim2.new(1, 0, 1, if compact then -24 else -46) }
+		{ Position = UDim2.fromOffset(0, if compact then 26 else 40), Size = UDim2.new(1, 0, 0, 4 * (if compact then 58 else 96)) }
 	)
 	local empty: Frame? = nil
 
@@ -111,25 +111,28 @@ function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		end
 		local shown = tiles(profile.stats or {})
 		for i, tile in shown do
-			local box = Kit.panel(list, { Name = "Tile", LayoutOrder = i }, { well = true })
-			local inside = Kit.frame(box, { Size = UDim2.fromScale(1, 1) })
-			Kit.pad(inside, if compact then 9 else 18, if compact then 5 else 13)
-			Kit.heading(inside, tile.value, Kit.fit(tile.value, if compact then 21 else 38, cellWidth - (if compact then 22 else 40), true))
-			Kit.text(inside, tile.text, if compact then 11 else 16, {
-				FontFace = Theme.Font.Strong,
+			local box = Kit.frame(list, { Name = "Tile", LayoutOrder = i })
+			Kit.line(box)
+			local valueSize = if compact then 23 else 41
+			Kit.title(box, tile.value, Kit.fitTitle(tile.value, valueSize, cellWidth), {
+				Position = UDim2.fromOffset(0, if compact then 9 else 15),
+				Size = UDim2.new(1, 0, 0, math.ceil(valueSize * 1.15)),
+			})
+			Kit.text(box, tile.text, if compact then 13 else 18, {
 				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.fromScale(0, 1),
+				Position = UDim2.new(0, 0, 1, if compact then -7 else -13),
 				TextColor3 = Color.Muted,
 			})
 		end
 		if #shown == 0 then
 			local holder = Kit.frame(body, { Size = UDim2.new(0, width, 1, 0) })
-			Parts.empty(holder, "No matches yet", "Your numbers appear here after your first match.", if compact then 14 else 18)
+			Parts.empty(holder, "No matches yet", "Your numbers appear here after your first match.", if compact then 15 else 20)
 			empty = holder
 		end
 		for i, id in WeaponConfig.Order do
 			local row = Kit.frame(rows, { Position = UDim2.fromScale(0, (i - 1) / 4), Size = UDim2.fromScale(1, 0.25) })
-			local icon = if compact then 28 else 48
+			Kit.line(row)
+			local icon = if compact then 26 else 42
 			Icons.make(
 				row,
 				id,
@@ -137,7 +140,7 @@ function Stats.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 				WeaponConfig.Weapons[id].color,
 				{ AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) }
 			)
-			Parts.mastery(row, id, if compact then 12 else 16, {
+			Parts.mastery(row, id, if compact then 13 else 18, {
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, icon + 12, 0.5, 0),
 				Size = UDim2.new(1, -icon - 12, 0, if compact then 26 else 38),

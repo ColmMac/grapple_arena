@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The page for duels: one card for each size with the own rank, all the ranks below them where there is room, the button that
+	The page for duels: the three sizes side by side with the own rank, all the ranks below them where there is room, the button that
 	searches, and the party beside it all.
 	The server decides everything; the buttons only ask.
 ]]
@@ -32,13 +32,17 @@ local function waited(info: any): string
 	return Format.clock(math.max(0, now - (info.since or now)))
 end
 
--- What the button in the menu says while a search runs
+-- What the home screen says about duels while there is something to say: a search, or an invitation to a party
 function Duels.status(): string?
 	local info = State.get("Queue")
-	if not info or info.state == "Idle" then
+	if not info then
 		return nil
+	elseif info.state == "Sending" then
+		return "Duel found"
+	elseif info.state == "Queued" then
+		return `Searching {waited(info)}`
 	end
-	return if info.state == "Sending" then "Go!" else waited(info)
+	return if #(info.invites or {}) > 0 then "You are invited" else nil
 end
 
 function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
@@ -49,14 +53,14 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		"Duels",
 		if compact then nil else "First to 3 rounds, no respawns. Only duels without bots count for your rank"
 	)
-	local small = if compact then 11 else 15
-	local gap = if compact then 8 else 20
-	local sideWidth = if compact then math.min(250, canvas.width * 0.4) else 360
-	local left = Parts.pageWidth(canvas) - sideWidth - gap
-	local findHeight = if compact then canvas.target else 78
+	local small = if compact then 13 else 18
+	local gap = if compact then 8 else 18
+	local sideWidth = if compact then math.min(250, canvas.width * 0.4) else 344
+	local left = Parts.pageWidth(canvas) - sideWidth - (if compact then 14 else 50)
+	local findHeight = if compact then canvas.target else 62
 
 	-- sizes
-	local cardWidth = (left - 2 * gap) / 3
+	local cardWidth = (left - 2 * 2) / 3
 	local marks: { (boolean) -> () } = {}
 	local ladderHeight = if compact or Parts.pageHeight(canvas) < 400 then 0 else 104
 	local cardHeight = Parts.pageHeight(canvas) - findHeight - gap - (if ladderHeight > 0 then ladderHeight + gap else 0)
@@ -67,9 +71,10 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 	for size = 1, 3 do
 		local card, mark = Kit.card(body, {
 			Name = "Size" .. size,
-			Position = UDim2.fromOffset((size - 1) * (cardWidth + gap), 0),
+			Position = UDim2.fromOffset((size - 1) * (cardWidth + 2), 0),
 			Size = UDim2.new(0, cardWidth, 1, cardHeight - Parts.pageHeight(canvas)),
 		}, {
+			line = true,
 			onActivate = function()
 				chosen = size
 				show()
@@ -85,7 +90,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 				TextColor3 = color,
 			})
 		end
-		line(`{size}v{size}`, if compact then 20 else 36, 0.1, Color.Text)
+		line(`{size}V{size}`, if compact then 21 else 38, 0.1, Color.Text).FontFace = Font.Title
 		labels[size] = {
 			holder = Kit.frame(card, {
 				Name = "Rank",
@@ -93,45 +98,43 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 				Position = UDim2.fromScale(0.5, 0.41),
 				Size = UDim2.fromOffset(badgeSize, badgeSize),
 			}),
-			tier = line("", if compact then 14 else 24, 0.67, Color.Text),
+			tier = line("", if compact then 15 else 25, 0.67, Color.Text),
 			bar = Kit.bar(card, Color.Gold, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.765),
-				Size = UDim2.new(0.8, 0, 0, if compact then 7 else 12),
+				Size = UDim2.new(0.7, 0, 0, if compact then 3 else 4),
 			}),
-			detail = line("", if compact then 10 else 14, 0.845, Color.Text),
-			record = line("", if compact then 10 else 14, 0.93, Color.Muted),
+			detail = line("", if compact then 12 else 17, 0.835, Color.Text),
+			record = line("", if compact then 12 else 17, 0.915, Color.Muted),
 		}
 	end
 	-- every rank there is, the lowest first
 	local steps: { { tier: string, name: TextLabel, back: Frame } } = {}
 	if ladderHeight > 0 then
-		local ladder = Kit.panel(body, {
+		local ladder = Kit.frame(body, {
 			Name = "Ladder",
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 0, 1, -findHeight - gap),
 			Size = UDim2.fromOffset(left, ladderHeight),
-		}, { well = true })
+		})
 		for i, tier in Ranks.Tiers do
 			local share = 1 / #Ranks.Tiers
 			local back = Kit.frame(ladder, {
 				Name = tier.name,
-				BackgroundColor3 = tier.color,
+				BackgroundColor3 = Color.Raised,
 				BackgroundTransparency = 1,
-				Position = UDim2.new((i - 1) * share, 4, 0, 5),
-				Size = UDim2.new(share, -8, 1, -10),
+				Position = UDim2.fromScale((i - 1) * share, 0),
+				Size = UDim2.new(share, if i == #Ranks.Tiers then 0 else -2, 1, 0),
 			})
-			Kit.round(back, 7)
 			local best = Ranks.List[1]
 			for _, rank in Ranks.List do
 				best = if rank.tier == tier.name then rank else best
 			end
 			RankBadge.make(back, best, 54, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6) })
-			local name = Kit.text(back, tier.name, Kit.fit(tier.name, 14, left * share - 12), {
+			local name = Kit.text(back, tier.name, Kit.fit(tier.name, 17, left * share - 12), {
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.new(0, 0, 1, -5),
-				Size = UDim2.new(1, 0, 0, 18),
-				FontFace = Font.Strong,
+				Size = UDim2.new(1, 0, 0, 20),
 				TextXAlignment = Enum.TextXAlignment.Center,
 			})
 			steps[i] = { tier = tier.name, name = name, back = back }
@@ -139,9 +142,9 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 	end
 	local find = Kit.button(body, {
 		text = "Find a duel",
-		icon = "Play",
 		style = "Primary",
-		textSize = if compact then 17 else 30,
+		title = true,
+		textSize = if compact then 18 else 30,
 		sound = "UIConfirm",
 		onActivate = function()
 			local info = State.get("Queue")
@@ -160,42 +163,41 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 	})
 
 	-- party
-	local panel = Kit.panel(body, {
+	local panel = Kit.frame(body, {
 		Name = "Party",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(0, sideWidth, 1, 0),
-	}, { well = true })
-	Kit.pad(panel, if compact then 8 else 16, if compact then 6 else 14)
-	local list = Kit.scroll(panel, if compact then 5 else 8, { Name = "People" })
-	local rowHeight = if compact then canvas.target + 2 else math.max(canvas.target + 2, 46)
-	local rowWidth = sideWidth - (if compact then 16 else 32) - 15 -- what the scroll bar leaves
+	})
+	local list =
+		Kit.scroll(panel, 0, { Name = "People", Position = UDim2.fromOffset(-3, -3), Size = UDim2.new(1, if compact then 9 else 15, 1, 3) })
+	local rowHeight = math.max(canvas.target + 2, if compact then 44 else 50)
+	local rowWidth = sideWidth - (if compact then 6 else 0) -- what the scroll bar leaves
 
 	local function title(order: number, text: string)
-		Kit.heading(list, text, small + 2, { Size = UDim2.new(1, 0, 0, small * 1.7), LayoutOrder = order, TextColor3 = Color.Gold })
+		Kit.heading(list, text, if compact then 16 else 23, {
+			Size = UDim2.new(1, 0, 0, if compact then 28 else 42),
+			TextYAlignment = if order == 0 then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center,
+			LayoutOrder = order,
+		})
 	end
 	-- taken: how much of the row its buttons need
 	local function person(order: number, name: string, note: string?, taken: number?): Frame
-		local edge = if compact then 7 else 12
-		local room = rowWidth - 2 * edge - (taken or (if note then small * 4 else 0))
+		local room = rowWidth - (if taken then taken + 8 elseif note then small * 4 else 0)
 		local row = Kit.frame(list, {
 			Name = "Person",
-			BackgroundColor3 = Color.Ink,
 			Size = UDim2.new(1, 0, 0, rowHeight),
 			LayoutOrder = order,
 		})
-		Kit.round(row, 7)
-		Kit.stroke(row, Color.Edge, 2)
+		Kit.line(row)
 		Kit.text(row, name, Kit.fit(name, small, room), {
-			Position = UDim2.fromOffset(edge, 0),
 			Size = UDim2.new(0, room, 1, 0),
-			FontFace = Font.Strong,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		if note then
 			Kit.text(row, note, small - 1, {
 				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, if compact then -7 else -12, 0, 0),
+				Position = UDim2.fromScale(1, 0),
 				Size = UDim2.new(0, 80, 1, 0),
 				TextXAlignment = Enum.TextXAlignment.Right,
 				TextColor3 = Color.Muted,
@@ -208,11 +210,12 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 			text = text,
 			style = style,
 			textSize = small,
+			inset = math.max(0, math.floor((rowHeight - 2 - (if compact then 32 else 36)) / 2)),
 			onActivate = f,
 			props = {
 				Name = name,
 				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -1 - right, 0.5, 0),
+				Position = UDim2.new(1, -right, 0.5, 0),
 				Size = UDim2.new(0, width, 1, -2),
 			},
 		})
@@ -234,7 +237,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 			button(row, "Accept", "Yes", "Primary", wide + 2, wide, function()
 				Net.send("AnswerParty", from.id, true)
 			end)
-			button(row, "Decline", "No", "Danger", 0, wide, function()
+			button(row, "Decline", "No", "Secondary", 0, wide, function()
 				Net.send("AnswerParty", from.id, false)
 			end)
 		end
@@ -246,8 +249,8 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		if #info.party > 1 then
 			Kit.button(list, {
 				text = "Leave party",
-				style = "Danger",
 				textSize = small,
+				inset = if compact then 5 else 6,
 				onActivate = function()
 					Net.send("LeaveParty")
 				end,
@@ -271,7 +274,7 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 		for i, player in others do
 			local askWidth = if compact then 66 else 100
 			local label = player.DisplayName .. (if friends[player.UserId] then "  (friend)" else "")
-			button(person(20 + i, label, nil, askWidth), "Invite", "Invite", "Cyan", 0, askWidth, function()
+			button(person(20 + i, label, nil, askWidth), "Invite", "Invite", "Secondary", 0, askWidth, function()
 				Net.send("InviteParty", player.UserId)
 			end)
 		end
@@ -322,29 +325,25 @@ function Duels.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiO
 			if i == size then
 				for _, step in steps do
 					local mine = step.tier == rank.tier
-					step.back.BackgroundTransparency = if mine then 0.7 else 1
+					step.back.BackgroundTransparency = if mine then 0.25 else 1
 					step.name.TextColor3 = if mine then Color.Text else Color.Muted
 				end
 			end
 		end
 		if not info or not info.available then
 			find.setText(if compact then "Live game only" else "Only in the live game")
-			find.setIcon("Lock")
 			find.setStyle("Secondary")
 			find.setEnabled(false)
 		elseif info.state == "Sending" then
 			find.setText("Duel found")
-			find.setIcon("Check")
 			find.setStyle("Gold")
 			find.setEnabled(false)
 		elseif info.state == "Queued" then
 			find.setText(`Stop searching  {waited(info)}`)
-			find.setIcon("Close")
 			find.setStyle("Danger")
 			find.setEnabled(true)
 		else
 			find.setText(`Find a {chosen}v{chosen}`)
-			find.setIcon("Play")
 			find.setStyle("Primary")
 			find.setEnabled(true)
 		end

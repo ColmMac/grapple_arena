@@ -18,7 +18,9 @@ local Root = {}
 Root.Changed = Signal.new() -- (canvas): rebuild now
 
 local canvas: Layout.Canvas = Layout.canvas(1280, 720, false, 0, 0)
-local stages: { { stage: Frame, scale: UIScale } } = {}
+local menus: Layout.Canvas = canvas -- what the menus are drawn on; differs in a small window of a computer
+type Stage = { stage: Frame, scale: UIScale, menu: boolean }
+local stages: { Stage } = {}
 local probe: ScreenGui
 local pending = false
 
@@ -26,7 +28,11 @@ function Root.canvas(): Layout.Canvas
 	return canvas
 end
 
-local function measure(): Layout.Canvas
+function Root.menus(): Layout.Canvas
+	return menus
+end
+
+local function measure(): (Layout.Canvas, Layout.Canvas)
 	local size = probe.AbsoluteSize
 	if size.X < 10 or size.Y < 10 then -- not laid out yet
 		local camera = workspace.CurrentCamera
@@ -39,17 +45,19 @@ local function measure(): Layout.Canvas
 	if ok and typeof(inset) == "Rect" then
 		barLeft, barHeight = inset.Min.X, inset.Max.Y
 	end
-	return Layout.canvas(size.X, size.Y, State.get("Device") == "Touch", barLeft, barHeight)
+	local touch = State.get("Device") == "Touch"
+	return Layout.canvas(size.X, size.Y, touch, barLeft, barHeight), Layout.canvas(size.X, size.Y, touch, barLeft, barHeight, true)
 end
 
-local function fit(entry: { stage: Frame, scale: UIScale })
-	entry.scale.Scale = canvas.scale
-	entry.stage.Size = UDim2.fromScale(1 / canvas.scale, 1 / canvas.scale) -- the scale brings it back to the whole layer
+local function fit(entry: Stage)
+	local scale = if entry.menu then menus.scale else canvas.scale
+	entry.scale.Scale = scale
+	entry.stage.Size = UDim2.fromScale(1 / scale, 1 / scale) -- the scale brings it back to the whole layer
 end
 
 local function refresh()
 	pending = false
-	local new = measure()
+	local new, newMenus = measure()
 	local same = math.abs(new.width - canvas.width) < 1
 		and math.abs(new.height - canvas.height) < 1
 		and math.abs(new.scale - canvas.scale) < 0.002
@@ -59,7 +67,7 @@ local function refresh()
 	if same then
 		return
 	end
-	canvas = new
+	canvas, menus = new, newMenus
 	for _, entry in stages do
 		fit(entry)
 	end
@@ -86,8 +94,8 @@ local function screenGui(name: string, order: number, full: boolean): ScreenGui
 	return gui
 end
 
--- A new layer; put things into the frame it returns, in units
-function Root.layer(name: string, order: number, full: boolean?): Frame
+-- A new layer; put things into the frame it returns, in units. menu: in those of Root.menus
+function Root.layer(name: string, order: number, full: boolean?, menu: boolean?): Frame
 	local gui = screenGui(name, order, full == true)
 	local stage = Instance.new("Frame")
 	stage.Name = "Stage"
@@ -95,7 +103,7 @@ function Root.layer(name: string, order: number, full: boolean?): Frame
 	stage.BorderSizePixel = 0
 	local scale = Instance.new("UIScale")
 	scale.Parent = stage
-	local entry = { stage = stage, scale = scale }
+	local entry: Stage = { stage = stage, scale = scale, menu = menu == true }
 	table.insert(stages, entry)
 	fit(entry)
 	stage.Parent = gui
@@ -104,7 +112,7 @@ end
 
 function Root.init()
 	probe = screenGui("Canvas", 0, false)
-	canvas = measure()
+	canvas, menus = measure()
 	probe:GetPropertyChangedSignal("AbsoluteSize"):Connect(changed)
 	pcall(function()
 		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(changed)

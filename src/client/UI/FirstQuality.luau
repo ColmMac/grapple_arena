@@ -21,8 +21,8 @@ local FirstQuality = {}
 
 local CHOICES = {
 	{ id = "High", style = "Primary", note = "The full look" },
-	{ id = "Medium", style = "Blue", note = "Less glow, fewer lamps" },
-	{ id = "Low", style = "Blue", note = "The fastest, for older devices" },
+	{ id = "Medium", style = "Secondary", note = "Less glow, fewer lamps" },
+	{ id = "Low", style = "Secondary", note = "The fastest, for older devices" },
 }
 local offered = false -- in this session
 
@@ -36,20 +36,19 @@ end
 
 function FirstQuality.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local width = if compact then 400 else 580
-	local height = if compact then math.max(canvas.target, 48) else 64
-	local gap = if compact then 7 else 14
-	local line = if compact then 20 else 34
-	local buttonWidth = if compact then 140 else 210
+	local width = if compact then 400 else 560
+	local height = if compact then math.max(canvas.target, 46) else 56
+	local gap = if compact then 4 else 6
+	local line = if compact then 24 else 40
+	local buttonWidth = if compact then 130 else 180
 	local window = Kit.window(frame, {
 		Name = "FirstQuality",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-	}, { title = "Graphics", icon = "Settings", pad = if compact then 12 else 22 })
+	}, { title = "Graphics", pad = if compact then 14 else 28 })
 	window.root.Size = UDim2.fromOffset(width, window.extra + 2 * line + #CHOICES * (height + gap))
 	local panel = window.body
-	Kit.text(panel, "How should the game look on this device?", if compact then 13 else 19, {
-		FontFace = Theme.Font.Strong,
+	Kit.text(panel, "How should the game look on this device?", if compact then 15 else 20, {
 		Size = UDim2.new(1, 0, 0, line - 4),
 	})
 	local first: GuiObject? = nil
@@ -58,22 +57,22 @@ function FirstQuality.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Mai
 		local button = Kit.button(panel, {
 			text = choice.id,
 			style = choice.style :: any,
-			textSize = if compact then 17 else 24,
+			textSize = if compact then 17 else 22,
 			onActivate = function()
 				choose(choice.id)
 			end,
 			props = { Name = choice.id, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(buttonWidth, height) },
 		})
 		first = first or button.root
-		Kit.text(panel, choice.note, if compact then 13 else 18, {
+		Kit.text(panel, choice.note, if compact then 14 else 19, {
 			Position = UDim2.fromOffset(buttonWidth + 16, y),
 			Size = UDim2.new(1, -buttonWidth - 16, 0, height),
 			TextYAlignment = Enum.TextYAlignment.Center,
 		})
 	end
-	Kit.text(panel, "You can change this at any time in Settings > Performance", if compact then 11 else 15, {
-		Position = UDim2.new(0, 0, 1, -line + 4),
-		Size = UDim2.new(1, 0, 0, line - 4),
+	Kit.text(panel, "You can change this at any time in Settings > Performance", if compact then 13 else 17, {
+		Position = UDim2.new(0, 0, 1, -line + 8),
+		Size = UDim2.new(1, 0, 0, line - 8),
 		TextColor3 = Theme.Color.Muted,
 		TextYAlignment = Enum.TextYAlignment.Center,
 	})

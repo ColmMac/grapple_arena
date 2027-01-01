@@ -21,7 +21,7 @@ local Theme = require(script.Parent.SoftTheme)
 export type Screen = {
 	-- Fills the frame. Returns what a gamepad selects first.
 	build: (frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid) -> GuiObject?,
-	shade: "Side" | "Full" | "Light" | "None", -- how much of the arena stays visible behind it
+	shade: "Home" | "Side" | "Full" | "Light" | "None", -- how much of the arena stays visible behind it
 	overGame: boolean?, -- the display of the match stays on underneath
 }
 
@@ -36,6 +36,7 @@ local held = false -- see Router.hold
 local stage: Frame
 local shade: Frame
 local shadeGradient: UIGradient
+local foot: Frame -- darkens the stone at the feet of the avatar, behind the row of pages
 
 function Router.add(name: string, screen: Screen)
 	screens[name] = screen
@@ -64,17 +65,19 @@ end
 local SHADES = {
 	Side = {
 		transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.2),
-			NumberSequenceKeypoint.new(0.22, 0.45),
+			NumberSequenceKeypoint.new(0, 0.08),
+			NumberSequenceKeypoint.new(0.22, 0.3),
 			NumberSequenceKeypoint.new(0.42, 1),
 			NumberSequenceKeypoint.new(1, 1),
 		}),
 		rotation = 0,
 	},
-	Full = { transparency = NumberSequence.new(0.2, 0.08), rotation = 90 },
-	Light = { transparency = NumberSequence.new(0.45), rotation = 90 },
+	Full = { transparency = NumberSequence.new(0.32, 0.14), rotation = 90 },
+	Light = { transparency = NumberSequence.new(0.4), rotation = 90 },
 	None = { transparency = NumberSequence.new(1), rotation = 0 },
 }
+
+SHADES.Home = SHADES.Side
 
 local function close()
 	if shown then
@@ -100,11 +103,11 @@ local function build(slide: boolean)
 	State.set("MenuOpen", name ~= nil)
 	local screen = if name then screens[name] else nil
 	if not name or not screen then
-		shade.Visible = false
+		shade.Visible, foot.Visible = false, false
 		Router.Changed:Fire(nil)
 		return
 	end
-	local canvas = Root.canvas()
+	local canvas = Root.menus()
 	local frame = Kit.frame(stage, { Name = name, Size = UDim2.fromScale(1, 1), SelectionGroup = true })
 	-- the selection of a gamepad stays inside the screen
 	for _, side in { "Up", "Down", "Left", "Right" } do
@@ -113,14 +116,14 @@ local function build(slide: boolean)
 	local maid = Maid.new()
 	shown = { name = name, frame = frame, maid = maid }
 	local look = SHADES[screen.shade]
-	shade.Visible = screen.shade ~= "None"
+	shade.Visible, foot.Visible = screen.shade ~= "None", screen.shade == "Home"
 	shadeGradient.Transparency = look.transparency
 	shadeGradient.Rotation = look.rotation
 	local first = screen.build(frame, canvas, maid)
 	focus(first)
 	if slide and not Theme.calm() then
 		frame.Position = UDim2.fromOffset(if #pages > 0 then 28 else 0, if #pages > 0 then 0 else 18)
-		Kit.tween(frame, Theme.Time.Slow, { Position = UDim2.new() }, Enum.EasingStyle.Back)
+		Kit.tween(frame, Theme.Time.Slow, { Position = UDim2.new() })
 	end
 	maid:give(State.on("Device", function(device)
 		if device == "Gamepad" and not GuiService.SelectedObject then
@@ -187,7 +190,24 @@ function Router.init()
 		{ Name = "Shade", BackgroundColor3 = Theme.Color.Ink, Size = UDim2.fromScale(1, 1), Visible = false, Active = true }
 	)
 	shadeGradient = Kit.new("UIGradient", {}, shade)
-	stage = Root.layer("Screens", Theme.Order.Screens)
+	-- here and not on the home screen itself, so that it reaches the edges of a phone with a notch
+	foot = Kit.frame(under, {
+		Name = "Foot",
+		BackgroundColor3 = Theme.Color.Ink,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.fromScale(1, 0.4),
+		Visible = false,
+	})
+	Kit.new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.6, 0.15),
+			NumberSequenceKeypoint.new(1, 0.02),
+		}),
+		Rotation = 90,
+	}, foot)
+	stage = Root.layer("Screens", Theme.Order.Screens, false, true)
 	Root.Changed:Connect(function()
 		if shown then
 			build(false)

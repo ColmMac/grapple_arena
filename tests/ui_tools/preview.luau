@@ -50,6 +50,7 @@ local SOMEBODY = [[<div style="left:0;right:0;top:66%;bottom:0;background:linear
 local SIZES = {
 	pc = { 1280, 720 },
 	hd = { 1920, 1080 },
+	studio = { 965, 423 }, -- a small window on a computer
 	phone = { 568, 320, touch = true },
 	tall = { 812, 375, touch = true, insets = { 44, 0, 44, 21 } },
 	tablet = { 1024, 768, touch = true },
