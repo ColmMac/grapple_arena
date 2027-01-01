@@ -20,57 +20,51 @@ local PauseMenu = {}
 
 function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local width = if compact then 300 else 420
-	local height = if compact then math.max(canvas.target, 48) else 62
-	local gap = if compact then 7 else 14
-	local pad = if compact then 12 else 22
-	local note = if compact then 17 else 28
+	local width = if compact then 300 else 400
+	local height = if compact then math.max(canvas.target, 46) else 56
+	local gap = if compact then 4 else 6
+	local pad = if compact then 14 else 28
+	local note = if compact then 24 else 38
 	local window = Kit.window(frame, {
 		Name = "Pause",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-	}, { title = "Menu", icon = "Weapons", pad = pad, onClose = Router.closePages })
+	}, { title = "Menu", pad = pad, onClose = Router.closePages })
 	window.root.Size = UDim2.fromOffset(width, window.extra + note + 4 * height + 3 * gap)
 	local panel = window.body
-	Kit.text(panel, "The match goes on while this is open", if compact then 11 else 15, {
-		FontFace = Theme.Font.Strong,
-		TextColor3 = Color.Muted,
-	})
+	Kit.text(panel, "The match goes on while this is open", if compact then 13 else 18, { TextColor3 = Color.Muted })
 	local first: GuiObject? = nil
 	local sure = false
 	local entries = {
-		{ text = "Back to the fight", style = "Primary", icon = "Play", press = Router.closePages },
+		{ text = "Back to the fight", style = "Primary", press = Router.closePages },
 		{
 			text = "Settings",
-			style = "Blue",
-			icon = "Settings",
 			press = function()
 				Router.push("Settings")
 			end,
 		},
 		{
 			text = "Controls",
-			style = "Purple",
-			icon = "Controls",
 			press = function()
 				Router.push("Controls")
 			end,
 		},
-		{ text = if Tutorial.on() then "Skip tutorial" else "Leave match", style = "Danger", icon = "Left", press = nil },
+		{ text = if Tutorial.on() then "Skip tutorial" else "Leave match", press = nil },
 	}
 	for i, entry in entries do
 		local button: Kit.Button
 		button = Kit.button(panel, {
 			text = entry.text,
-			icon = entry.icon,
-			style = entry.style :: any,
-			textSize = if compact then 16 else 23,
+			style = (entry.style or "Secondary") :: any,
+			align = "Left",
+			textSize = if compact then 17 else 22,
 			onActivate = entry.press or function()
 				if sure then
 					Net.send("LeaveMatch")
 					Router.closePages()
 				else -- leaving gives up the place in the table, so it takes two presses
 					sure = true
+					button.setStyle("Danger")
 					button.setText(if Tutorial.on() then "Press again to skip" else "Press again to leave")
 				end
 			end,
@@ -87,38 +81,29 @@ end
 function PauseMenu.buildControls(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
 	local body, back = Parts.page(frame, canvas, "Controls")
-	local size = if compact then 13 else 18
-	local width = math.min(Parts.pageWidth(canvas), 1000)
-	local column = Kit.panel(body, {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.new(0, width, 1, 0),
-	}, { well = true })
-	Kit.pad(column, if compact then 12 else 26, if compact then 8 else 18, if compact then 6 else 16)
-	local list = Kit.scroll(column, if compact then 5 else 10)
+	local size = if compact then 14 else 19
+	local width = math.min(Parts.pageWidth(canvas), 900)
+	local list = Kit.scroll(body, 0, { Position = UDim2.fromOffset(-3, -3), Size = UDim2.new(0, width + 15, 1, 3) })
 	local rows = Controls.rows(State.get("Device"))
 	for i, row in rows do
-		local line = Kit.frame(list, { Size = UDim2.new(1, 0, 0, size * 2), LayoutOrder = i })
-		Kit.text(line, row[1], size, { Size = UDim2.fromScale(0.5, 1), FontFace = Theme.Font.Strong, TextColor3 = Color.Muted })
-		local key = Kit.heading(line, row[2], size * 0.9, {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(0, size * 1.6),
-			AutomaticSize = Enum.AutomaticSize.X,
-			BackgroundColor3 = Color.Bright,
-			BackgroundTransparency = 0,
-		})
-		Kit.pad(key, size * 0.6, 0)
-		Kit.round(key, size * 0.35)
-		Kit.stroke(key, Color.Edge, 2)
+		local line = Kit.frame(list, { Size = UDim2.new(1, 0, 0, math.floor(size * 2.1)), LayoutOrder = i })
+		Kit.line(line)
+		Kit.text(line, row[1], size, { Size = UDim2.fromScale(0.5, 1) })
+		Kit.heading(line, row[2], size, { Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(0.5, 1) })
 	end
-	Kit.section(list, "Good to know", if compact then 16 else 22, { LayoutOrder = 100 })
+	Kit.heading(list, "Good to know", if compact then 16 else 23, {
+		Size = UDim2.new(1, 0, 0, if compact then 38 else 60),
+		TextYAlignment = Enum.TextYAlignment.Center,
+		LayoutOrder = 100,
+	})
 	for i, tip in Controls.Tips do
-		Kit.text(list, tip, size, {
+		local box = Kit.frame(list, { Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 100 + i })
+		Kit.pad(box, 0, 0, 0, math.floor(size * 0.5))
+		Kit.text(box, tip, size, {
 			Size = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			TextWrapped = true,
-			LayoutOrder = 100 + i,
+			TextColor3 = Color.Text:Lerp(Color.Muted, 0.35),
 		})
 	end
 	return back.root

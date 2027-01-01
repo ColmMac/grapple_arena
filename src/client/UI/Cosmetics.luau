@@ -40,12 +40,13 @@ for i, kind in KINDS do
 	ORDER[kind.id], ONE[kind.id] = i, kind.one
 end
 
-local TIERS: { [string]: { color: Color3, style: Kit.ButtonStyle } } = {
-	Common = { color = Color3.fromRGB(64, 214, 62), style = "Primary" },
-	Rare = { color = Color3.fromRGB(48, 132, 255), style = "Blue" },
-	Epic = { color = Color3.fromRGB(172, 66, 255), style = "Purple" },
-	Legendary = { color = Color3.fromRGB(255, 172, 24), style = "Gold" },
-	Mythic = { color = Color3.fromRGB(255, 48, 66), style = "Danger" },
+-- a thin line under the card and the word beside the name
+local TIERS: { [string]: Color3 } = {
+	Common = Color3.fromRGB(150, 156, 158),
+	Rare = Color3.fromRGB(76, 146, 236),
+	Epic = Color3.fromRGB(164, 92, 226),
+	Legendary = Color3.fromRGB(232, 140, 40),
+	Mythic = Color3.fromRGB(224, 62, 66),
 }
 local function tierOf(item: Cosmetic): Rarity.Tier
 	return Rarity.of(item.price, if item.mastery then item.mastery.level else nil)
@@ -100,7 +101,7 @@ end
 local function flat(parent: Instance, item: Cosmetic, size: number)
 	parent:SetAttribute("Turned", "Inside") -- see hideAtEdges in Kit
 	if item.kind == "Title" then
-		Kit.heading(parent, item.name, Kit.fit(item.name, math.min(size * 0.36, 22), size * 1.85, true), {
+		Kit.heading(parent, item.name, Kit.fit(item.name, math.min(size * 0.4, 25), size * 1.85, true), {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.new(1, -8, 0, size * 0.6),
@@ -204,7 +205,7 @@ end
 function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
 	local body, backButton, right = Parts.page(frame, canvas, "Cosmetics", "Looks only: nothing here changes how you fight")
-	local small = if compact then 11 else 14
+	local small = if compact then 13 else 17
 
 	-- weapon filter: press one to see only its things, again to see all
 	local weaponButtons: { [string]: Kit.Button } = {}
@@ -215,11 +216,11 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		local button: Kit.Button
 		local function show()
 			button.setIcon(weaponFilter or "Weapons")
-			button.setStyle(if weaponFilter then "Cyan" else "Secondary")
+			button.setStyle(if weaponFilter then "Cyan" else "Quiet")
 		end
 		button = Kit.button(right, {
 			icon = "Weapons",
-			style = "Secondary",
+			style = "Quiet",
 			inset = 5,
 			textSize = 18,
 			onActivate = function()
@@ -235,12 +236,12 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	for i, id in if compact then {} else WeaponConfig.Order do
 		local button = Kit.button(right, {
 			icon = id,
-			style = if weaponFilter == id then "Cyan" else "Secondary",
+			style = if weaponFilter == id then "Cyan" else "Quiet",
 			textSize = 24,
 			onActivate = function()
 				weaponFilter = if weaponFilter == id then nil else id
 				for other, its in weaponButtons do
-					its.setStyle(if weaponFilter == other then "Cyan" else "Secondary")
+					its.setStyle(if weaponFilter == other then "Cyan" else "Quiet")
 				end
 				rebuild()
 			end,
@@ -248,7 +249,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		})
 		weaponButtons[id] = button
 	end
-	Parts.currency(right, if compact then 15 else 22, maid, { LayoutOrder = 9 })
+	Parts.currency(right, if compact then 17 else 24, maid, { LayoutOrder = 9 })
 
 	if next(ProgressionConfig.Cosmetics) == nil then
 		Parts.empty(body, "Nothing here yet", "Skins, trails and titles will appear here.", small + 2)
@@ -266,23 +267,25 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		end
 	end
 	local tabHeight = if compact then canvas.target else math.max(canvas.target, 44)
-	local detailWidth = if compact then math.min(236, canvas.width * 0.36) else 380
-	local gap = if compact then 8 else 20
+	local detailWidth = if compact then math.min(236, canvas.width * 0.36) else 344
+	local gap = if compact then 14 else 40
 	local gridWidth = Parts.pageWidth(canvas) - detailWidth - gap
 	Kit.tabs(body, tabs, kindFilter, function(id)
 		kindFilter = id
 		rebuild()
-	end, { height = tabHeight, textSize = if compact then 12 else 16, props = { Size = UDim2.fromOffset(gridWidth, tabHeight) } })
+	end, { height = tabHeight, textSize = if compact then 15 else 21, props = { Size = UDim2.fromOffset(gridWidth, tabHeight) } })
 
+	Kit.line(body, { Position = UDim2.fromOffset(0, tabHeight), Size = UDim2.fromOffset(gridWidth, math.max(1, 1 / canvas.scale)) })
+	-- what the list keeps free at its sides lies outside the grid
 	local list = Kit.scroll(body, -1, {
 		Name = "Grid",
-		Position = UDim2.fromOffset(0, tabHeight + (if compact then 8 else 14)),
-		Size = UDim2.new(0, gridWidth, 1, -tabHeight - (if compact then 8 else 14)),
+		Position = UDim2.fromOffset(-3, tabHeight + (if compact then 5 else 13)),
+		Size = UDim2.new(0, gridWidth + 15, 1, -tabHeight - (if compact then 5 else 13)),
 	})
-	local cellGap = if compact then 8 else 14
-	local columns, cellWidth = Layout.columns(gridWidth - 15, if compact then 100 else 150, cellGap)
+	local cellGap = if compact then 6 else 10
+	local columns, cellWidth = Layout.columns(gridWidth, if compact then 100 else 150, cellGap)
 	-- whole rows only: a card that is cut off loses its picture (see hideAtEdges in Kit)
-	local room = Parts.pageHeight(canvas) - tabHeight - (if compact then 8 else 14) - 9
+	local room = Parts.pageHeight(canvas) - tabHeight - (if compact then 5 else 13) - 9
 	local rows = math.max(1, math.floor((room + cellGap) / (if compact then 92 + cellGap else 138 + cellGap)))
 	local cellHeight = math.floor((room + cellGap) / rows - cellGap)
 	Kit.new("UIGridLayout", {
@@ -293,15 +296,14 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	}, list)
 
 	-- details
-	local panel = Kit.panel(body, {
+	local panel = Kit.frame(body, {
 		Name = "Details",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(0, detailWidth, 1, 0),
-	}, { well = true })
-	Kit.pad(panel, if compact then 10 else 18, if compact then 8 else 16)
-	local buttonHeight = if compact then canvas.target else 60
-	local textHeight = if compact then 72 else 122
+	})
+	local buttonHeight = if compact then canvas.target else 58
+	local textHeight = if compact then 94 else 150
 	local stageArea = Kit.frame(panel, { Name = "Stage", Size = UDim2.new(1, 0, 1, -buttonHeight - textHeight - 10) })
 	local facts = Kit.frame(panel, {
 		Name = "Facts",
@@ -309,18 +311,23 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		Position = UDim2.new(0, 0, 1, -buttonHeight - 6),
 		Size = UDim2.new(1, 0, 0, textHeight),
 	})
-	local name = Kit.heading(facts, "", if compact then 15 else 25)
-	local tag = Kit.chip(facts, "", if compact then 10 else 13, Color.Gold, { Position = UDim2.fromOffset(1, if compact then 20 else 35) })
-	local kind = Kit.text(facts, "", small, {
-		Position = UDim2.fromOffset(0, if compact then 19 else 36),
-		Size = UDim2.new(1, 0, 0, if compact then 17 else 20),
-		FontFace = Font.Strong,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = Color.Muted,
+	local nameSize = if compact then 18 else 31
+	local name = Kit.title(facts, "", nameSize)
+	local line = Kit.frame(facts, {
+		Name = "What",
+		Position = UDim2.fromOffset(0, if compact then 22 else 40),
+		Size = UDim2.new(1, 0, 0, if compact then 17 else 22),
 	})
+	Kit.list(line, "X", small * 0.6, { VerticalAlignment = Enum.VerticalAlignment.Center })
+	local words = { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X }
+	local tag = Kit.heading(line, "", small, words)
+	tag.LayoutOrder = 1
+	local kind = Kit.text(line, "", small, words)
+	kind.LayoutOrder = 2
+	kind.TextColor3 = Color.Muted
 	local about = Kit.text(facts, "", small, {
-		Position = UDim2.fromOffset(0, if compact then 40 else 64),
-		Size = UDim2.new(1, 0, 1, if compact then -40 else -64),
+		Position = UDim2.fromOffset(0, if compact then 42 else 70),
+		Size = UDim2.new(1, 0, 1, if compact then -42 else -70),
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
@@ -342,7 +349,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		if status.state == "Equipped" then
 			act.setIcon("Close")
 			act.setText("Take off")
-			act.setStyle("Danger")
+			act.setStyle("Secondary")
 			act.setEnabled(not busy)
 		elseif status.state == "Owned" then
 			act.setIcon("Check")
@@ -375,7 +382,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	act = Kit.button(panel, {
 		text = "Equip",
 		style = "Primary",
-		textSize = if compact then 13 else 19,
+		textSize = if compact then 15 else 22,
 		onActivate = function()
 			local item = current()
 			if not item or busy then
@@ -431,11 +438,11 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		local item = current()
 		if item then
 			stageItem(stageArea, item, compact)
-			name.Text = item.name
-			name.TextSize = Kit.fit(item.name, if compact then 15 else 25, detailWidth - 40, true)
+			name.Text = item.name:upper()
+			name.TextSize = Kit.fitTitle(item.name, nameSize, detailWidth)
 			local tier = tierOf(item)
 			tag.Text = tier
-			tag.BackgroundColor3 = TIERS[tier].color:Lerp(Color.Edge, 0.25)
+			tag.TextColor3 = TIERS[tier]:Lerp(Color.White, 0.2)
 			local def = Parts.weapon(weaponOf(item))
 			kind.Text = (ONE[item.kind] or item.kind) .. (if def then ` for {def.name}` else "")
 			about.Text = item.description
@@ -451,18 +458,16 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 	end
 
 	local function makeCard(item: Cosmetic, order: number)
-		local tier = TIERS[tierOf(item)]
 		local card, choose = Kit.card(list, { Name = item.id, LayoutOrder = order }, {
-			color = tier.color,
+			color = TIERS[tierOf(item)],
 			onActivate = function()
 				show(item.id)
 			end,
 		})
 		local foot = if compact then 32 else 48
-		Kit.glow(card, if compact then 74 else 128, tier.color, 0.2, { Position = UDim2.new(0.5, 0, 0.5, -foot / 2) })
 		local picture = Kit.frame(card, { Size = UDim2.new(1, 0, 1, -foot) })
 		sample(picture, item, if compact then 42 else 76, list)
-		Kit.heading(card, item.name, Kit.fit(item.name, if compact then 12 else 16, cellWidth - 14, true), {
+		Kit.heading(card, item.name, Kit.fit(item.name, if compact then 14 else 18, cellWidth - 14), {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 5, 1, if compact then -17 else -27),
 			Size = UDim2.new(1, -10, 0, if compact then 16 else 21),
@@ -475,7 +480,7 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 		})
 		Kit.list(low, "X", 4, { HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center })
 		-- what cannot be bought yet carries a lock in the corner
-		local lock = Icons.make(card, "Lock", if compact then 15 else 24, Color.Text, {
+		local lock = Icons.make(card, "Lock", if compact then 13 else 18, Color.Muted, {
 			Name = "Lock",
 			Position = UDim2.fromOffset(if compact then 5 else 8, if compact then 5 else 7),
 			Visible = false,
@@ -496,12 +501,12 @@ function Cosmetics.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): 
 				end
 			end
 			local icons = { Equipped = "Check", Price = "Shard" }
-			local tints = { Equipped = Color.Good, Owned = Color.Text, Price = Color.Gold, Level = Color.Text, None = Color.Text }
+			local tints = { Equipped = Color.Good, Owned = Color.Muted, Price = Color.Text, Level = Color.Muted, None = Color.Muted }
 			local icon = icons[status.state]
 			if icon then
-				Icons.make(low, icon, small + 2, tints[status.state], { LayoutOrder = 1 })
+				Icons.make(low, icon, small - 2, if icon == "Shard" then Color.Info else tints[status.state], { LayoutOrder = 1 })
 			end
-			Kit.heading(low, status.text, small - 1, {
+			Kit.text(low, status.text, small - 1, {
 				Size = UDim2.fromScale(0, 1),
 				AutomaticSize = Enum.AutomaticSize.X,
 				TextColor3 = tints[status.state],

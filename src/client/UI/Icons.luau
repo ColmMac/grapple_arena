@@ -227,6 +227,14 @@ local SHAPES: { [string]: { Shape } } = {
 		{ x = 12, y = 12, w = 4.6, h = 23, rot = 45, r = 1 },
 		{ x = 12, y = 12, w = 4.6, h = 23, rot = -45, r = 1 },
 	},
+	List = { -- three lines with a dot each
+		{ x = 4, y = 5, w = 4, h = 4, r = 0.5 },
+		{ x = 4, y = 12, w = 4, h = 4, r = 0.5 },
+		{ x = 4, y = 19, w = 4, h = 4, r = 0.5 },
+		{ x = 16, y = 5, w = 13, h = 2.4, r = 0.5 },
+		{ x = 16, y = 12, w = 13, h = 2.4, r = 0.5 },
+		{ x = 16, y = 19, w = 13, h = 2.4, r = 0.5 },
+	},
 	Challenges = { -- a clipboard with things to tick off
 		{ x = 12, y = 13, w = 18, h = 21, r = 2.4 },
 		{ x = 12, y = 14, w = 13.4, h = 15.4, r = 1, c = Color3.fromRGB(255, 250, 232) },
@@ -339,6 +347,7 @@ local function build(parent: Instance, shapes: { Shape }, k: number, color: Colo
 			gradient.Parent = part
 		elseif not grow and not shape.line and not shape.flat then
 			local gradient = Instance.new("UIGradient")
+			gradient.Name = "Light"
 			gradient.Color = LIGHT
 			gradient.Rotation = 90 - turn
 			gradient.Parent = part

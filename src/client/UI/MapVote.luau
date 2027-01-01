@@ -30,15 +30,14 @@ local function emptyCard(parent: Instance, x: number, width: number, height: num
 		Name = "Empty",
 		Position = UDim2.fromOffset(x, 0),
 		Size = UDim2.fromOffset(width, height),
-		BackgroundTransparency = 0.25,
-	}, { radius = 12 })
-	local size = if compact then 34 else 72
+	}, { well = true })
+	local size = if compact then 30 else 56
 	Icons.make(card, "Lock", size, Color.Faint, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0, 7 + art / 2),
 	})
-	local text = if compact then 15 else 26
-	Kit.heading(card, "Coming soon", Kit.fit("Coming soon", text, width - 28, true), {
+	local text = if compact then 16 else 27
+	Kit.title(card, "Coming soon", Kit.fitTitle("Coming soon", text, width - 28), {
 		Position = UDim2.fromOffset(14, art + (if compact then 12 else 20)),
 		Size = UDim2.new(1, -28, 0, text * 1.3),
 		TextColor3 = Color.Muted,
@@ -61,57 +60,55 @@ local function mapCard(
 		Position = UDim2.fromOffset(x, 0),
 		Size = UDim2.fromOffset(width, height),
 	}, {
-		radius = 12,
 		onActivate = function()
 			Net.send("VoteMap", id)
 		end,
 	})
-	local frame = Kit.frame(card, { Name = "Picture", Position = UDim2.fromOffset(7, 7), Size = UDim2.new(1, -14, 0, art) })
-	Kit.round(frame, 7)
-	Kit.stroke(frame)
-	MapArt.show(frame, id, 7, maid)
+	local frame = Kit.frame(card, { Name = "Picture", Size = UDim2.new(1, 0, 0, art), ZIndex = 0 })
+	MapArt.show(frame, id, 4, maid)
 
-	local left, size = if compact then 12 else 18, if compact then 17 else 30
+	local left, size = if compact then 12 else 20, if compact then 18 else 30
 	local name = map.name
-	Kit.heading(card, name, Kit.fit(name, size, width - 2 * left, true), {
-		Position = UDim2.fromOffset(left, art + (if compact then 10 else 18)),
+	Kit.title(card, name, Kit.fitTitle(name, size, width - 2 * left), {
+		Position = UDim2.fromOffset(left, art + (if compact then 8 else 16)),
 		Size = UDim2.new(1, -2 * left, 0, size * 1.25),
 	})
 	if not compact then
-		Kit.text(card, map.about, 16, {
-			Position = UDim2.fromOffset(left, art + 60),
-			Size = UDim2.new(1, -2 * left, 0, 42),
+		Kit.text(card, map.about, 18, {
+			Position = UDim2.fromOffset(left, art + 56),
+			Size = UDim2.new(1, -2 * left, 0, 44),
 			TextWrapped = true,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			TextColor3 = Color.Muted,
 		})
 	end
-	local row = if compact then 26 else 44
-	local well = Kit.panel(card, {
+	local row = if compact then 28 else 48
+	local well = Kit.frame(card, {
 		Name = "Votes",
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 7, 1, -7),
-		Size = UDim2.new(1, -14, 0, row),
-	}, { radius = 7, well = true })
-	Icons.make(well, "People", if compact then 15 else 24, Color.Gold, {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 10, 0.5, 0),
+		Position = UDim2.new(0, left, 1, if compact then -4 else -6),
+		Size = UDim2.new(1, -2 * left, 0, row),
 	})
-	local votes = Kit.text(well, "", if compact then 12 else 19, {
+	if not compact then
+		Kit.line(well, { AnchorPoint = Vector2.zero, Position = UDim2.new() })
+	end
+	local picture = if compact then 15 else 22
+	Icons.make(well, "People", picture, Color.Muted, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) })
+	local votes = Kit.text(well, "", if compact then 14 else 20, {
 		Name = "Count",
 		FontFace = Font.Strong,
-		Position = UDim2.fromOffset(if compact then 31 else 44, 0),
-		Size = UDim2.new(1, if compact then -56 else -88, 1, 0),
+		Position = UDim2.fromOffset(picture * 1.5, 0),
+		Size = UDim2.new(1, -picture * 3, 1, 0),
 	})
-	local mark = Icons.make(well, "Check", if compact then 15 else 24, Color.Good, {
+	local mark = Icons.make(well, "Check", picture, Color.Gold, {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -10, 0.5, 0),
+		Position = UDim2.fromScale(1, 0.5),
 	})
 	-- what lost goes dark
 	local veil =
 		Kit.frame(card, { Name = "Veil", BackgroundColor3 = Color.Edge, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 5 })
 	veil.BackgroundTransparency = 0.4
-	Kit.round(veil, 12)
+	Kit.round(veil, 4)
 
 	local before = -1
 	return card,
@@ -131,24 +128,25 @@ end
 
 function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
-	local margin, gap = if compact then 12 else 48, if compact then 10 else 24
+	local margin, gap = if compact then 12 else 48, if compact then 8 else 16
 	local slots, choices = MapConfig.Slots, Place.choices()
 	local width = math.floor(math.min((canvas.width - 2 * margin - (slots - 1) * gap) / slots, 420))
 	local across = width * slots + gap * (slots - 1)
 	local left = if compact then math.max(margin, canvas.barLeft + 10) else (canvas.width - across) / 2
 	local titleTop = if compact then 10 else math.max(canvas.barHeight + 2, 22)
-	local title = Kit.heading(frame, "", if compact then 20 else 38, {
+	local titleSize = if compact then 20 else 40
+	local titleRoom = canvas.width - left - margin - (if compact then 100 else 150) -- the clock keeps the rest
+	local title = Kit.title(frame, "", titleSize, {
 		Name = "Title",
 		Position = UDim2.fromOffset(left, titleTop),
 		Size = UDim2.new(1, -left - 150, 0, if compact then 34 else 50),
 	})
-	local clock = Kit.heading(frame, "", if compact then 28 else 46, {
+	local clock = Kit.title(frame, "", if compact then 24 else 42, {
 		Name = "Clock",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, if compact then -margin else -left, 0, titleTop - (if compact then 2 else 3)),
 		Size = UDim2.fromOffset(130, if compact then 38 else 56),
 		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = Color.Gold,
 	})
 
 	local top = if compact then math.max(canvas.barHeight + 2, 52) else math.max(titleTop + 50, 84)
@@ -175,12 +173,13 @@ function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 	end
 	local note = if compact
 		then nil
-		else Kit.heading(frame, "", 24, {
+		else Kit.text(frame, "", 21, {
 			Name = "Mode",
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -30),
 			Size = UDim2.new(1, -2 * margin, 0, 34),
 			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = Color.Muted,
 		})
 
 	local endsAt: number? = nil
@@ -192,7 +191,7 @@ function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 		local whole = math.ceil(remaining or 0)
 		if remaining and whole ~= lastWhole then
 			local hurry = whole <= 5
-			clock.TextColor3 = if hurry then Color.Bad else Color.Gold
+			clock.TextColor3 = if hurry then Color.Bad else Color.Text
 			if hurry and whole > 0 and lastWhole ~= -1 and not decided then
 				Kit.sound("CountdownTick")
 			end
@@ -210,7 +209,9 @@ function MapVote.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): Gu
 			decided = true
 			Kit.sound("UIConfirm")
 		end
-		title.Text = if winner then `Next map: {MapConfig.Maps[winner].name}` else "Vote for a map"
+		local words = if winner then `Next map: {MapConfig.Maps[winner].name}` else "Vote for a map"
+		title.Text = words:upper()
+		title.TextSize = Kit.fitTitle(words, titleSize, titleRoom)
 		for id, card in cards do
 			card.show(vote.counts[id] or 0, vote.mine == id, winner)
 		end

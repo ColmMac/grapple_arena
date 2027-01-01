@@ -16,6 +16,7 @@ export type Look = {
 	Kit: typeof(require(script.Parent.Kit)),
 	Theme: { Color: { [string]: Color3 }, Font: { [string]: Font }, Paint: { [string]: any } },
 	Icons: typeof(require(script.Parent.Icons)),
+	flat: boolean?, -- rows without corners and borders, a hairline apart
 }
 
 local COLUMNS = {
@@ -64,7 +65,7 @@ function ScoreTable.new(look: Look, parent: Instance, compact: boolean, props: {
 			FontFace = Font.Strong,
 		})
 	end
-	local list = Kit.scroll(box, if compact then 3 else 6, {
+	local list = Kit.scroll(box, if look.flat then 1 elseif compact then 3 else 6, {
 		Position = UDim2.fromOffset(0, size + 8),
 		Size = UDim2.new(1, 0, 1, -size - 8),
 	})
@@ -75,8 +76,10 @@ function ScoreTable.new(look: Look, parent: Instance, compact: boolean, props: {
 		end
 		local line =
 			Kit.frame(list, { Name = "Row", Size = UDim2.new(1, 0, 0, rowHeight), LayoutOrder = i, BackgroundColor3 = Color.White })
-		Kit.round(line, if compact then 4 else 7)
-		Kit.stroke(line, Color.Edge, if compact then 1.5 else 2.5)
+		if not look.flat then
+			Kit.round(line, if compact then 4 else 7)
+			Kit.stroke(line, Color.Edge, if compact then 1.5 else 2.5)
+		end
 		local entry: any = { line = line, numbers = {}, weapon = "" }
 		entry.place =
 			Kit.heading(line, "", size * 1.05, { Size = UDim2.new(0, nameLeft - 4, 1, 0), TextXAlignment = Enum.TextXAlignment.Center })

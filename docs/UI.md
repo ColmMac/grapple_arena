@@ -9,17 +9,26 @@ Built in code under `src/client/UI`. No uploaded images: icons are drawn from fr
   (`canvas.compact`). One `UIScale` per layer turns units into pixels (`Root.luau`, `Layout.canvas`). When the size or device
   changes, `Root.Changed` fires and screens are rebuilt.
 - **Anything that is tapped is at least `canvas.target` units high and wide** (44 pixels).
+- **Two canvases.** `Root.canvas()` is for the display of the match, `Root.menus()` for the menus. They differ only in a small window of a
+  computer: there the menus keep the roomy arrangement (down to a scale of 0.55), because a mouse needs no large targets. A layer says
+  with its last argument (`Root.layer(name, order, full, menu)`) which one it uses.
 - **Two looks, on purpose.** The display of the match (Hud, Reticle, KillFeed, Nameplates, DamageNumbers, Notices, Scoreboard, Tutorial, touch
-  buttons) is chunky and bright: black outlines, Montserrat, `Kit` + `Theme` + `Icons`. Every menu is calm: Nunito, sentence case, round
-  shapes, no outlines, the city visible behind it, `SoftKit` + `SoftTheme` + `SoftIcons`. Both kits have the same names and arguments, so a
-  module changes its look with its `require`s. Never change `Kit` or `Theme` for the sake of a menu.
-- **Menus have one warm colour.** Amber goes on (Play, Confirm, Buy) and marks what is chosen, red leaves or takes off, everything else is grey.
-  Of several tabs the active one is light. Each weapon has its own colour from `WeaponConfig`.
-- **Only Nunito Regular lies on a device;** the heavier letters come from Roblox (`SoftKit.preload`). The tests allow for their greater width.
+  buttons) is chunky and bright: black outlines, Montserrat, `Kit` + `Theme` + `Icons`. Every menu is flat and quiet, with the city visible
+  behind it: `SoftKit` + `SoftTheme` + `SoftIcons`. Both kits have the same names and arguments, so a module changes its look with its
+  `require`s. Never change `Kit` or `Theme` for the sake of a menu.
+- **The menus are typography and lines, not boxes.** No pills, no card round every row, no glow, no gradient on a surface. Rows are a hairline
+  apart (`Kit.line`), corners have a radius of 4, and a box is only drawn round something that can be chosen or that lies over the game.
+- **Three voices.** `Kit.title` (Builder Extended Bold, capitals) for names of screens, weapons and maps and for large numbers; `Kit.heading`
+  (Builder Sans Bold) for what matters in a row; `Kit.text` (Builder Sans Medium) for the rest. All three lie on every device. `Kit.title`
+  turns its words into capitals once: when `.Text` is set later, use `words:upper()`.
+- **Menus have one warm colour.** Amber goes on (Play, Confirm, Buy) and marks what is chosen, with a line below or beside it or a thin rim.
+  One solid amber thing per screen. Red only ends something (leaving a match, stopping a search). Everything else is grey. Each weapon has
+  its own colour from `WeaponConfig`.
+- **Text on a roomy canvas is at least 15 units**, or nobody can read it in the small window of Studio.
 - **The home screen is a stage.** The player's own avatar stands in the middle (`OwnAvatar` fetches it, it holds the weapon clicked last on the weapons page, `Controllers/MenuAvatar` shows it, `SceneController` STAGE), so
   everything else keeps to the edges. The state key `Stage` says whether it is shown.
 - **Both abilities of a weapon are always in sight** (`Parts.ability`: the special, and the move on the rope), without scrolling.
-- **Numbers you earn are gold**, shards are always the cyan crystal.
+- **Shards are always the cyan crystal.**
 - **Rarity is only a colour.** `Rarity.of` works it out from the price or the mastery level of a cosmetic, so a new cosmetic needs no
   extra entry. No rule of the game looks at it.
 - **Colours, fonts, times and layer order** come from `Theme.luau`. `Theme.Paint` holds the painted surfaces (top, bottom, lip and line
@@ -56,8 +65,8 @@ the right screen.
 
 - **Add a page:** a module with `build(frame, canvas, maid) -> first button`, then `Router.add` in `UIController`, then `Router.push`.
   Use `Parts.page` for the title and the arrow back (`SoftKit.window` for a small window over what is behind it). Inside it, group things
-  in wells: `Kit.panel(parent, props, { well = true })`. Give every connection and thread to `maid`.
-- **Add a setting:** a row in `TABS` in `Settings.luau`, the default in `State.DefaultSettings`, and the rule in
+  with space and `Kit.line`. Give every connection and thread to `maid`.
+- **Add a setting:** a row in `TABS` in `Settings.luau` with a `note` that says what it does, the default in `State.DefaultSettings`, and the rule in
   `ProfileSchema.Settings` on the server.
 - **Add a button:** `Kit.button` with a `style` (Primary, Secondary, Danger, Quiet), `Kit.card`
   for one of several things to choose from.
@@ -84,7 +93,7 @@ player has moved by hand may still cover something.
 ## Tests and pictures
 
 ```
-lune run tests/ui [part]                    rules, then the real interface through a whole match on 7 screen sizes, then details
+lune run tests/ui [part]                    rules, then the real interface through a whole match on 8 screen sizes, then details
 lune run tests/ui_tools/preview [name ...]  writes build/ui/*.html
 node tests/ui_tools/preview.js [name ...]   takes pictures of them (needs Playwright's Chromium; the HTML opens in any browser)
 ```

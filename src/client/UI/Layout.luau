@@ -5,6 +5,7 @@
 	Everything is designed in units, not pixels. One root UIScale turns units into pixels:
 	* roomy screens (desktop, tablet, console) see a canvas of at least 1280 x 720 units;
 	* small ones (phones) see about 640 x 360 units and get their own, simpler arrangement ("compact").
+	The menus keep the roomy arrangement in a small window of a computer: a mouse needs no large targets.
 ]]
 local Layout = {}
 
@@ -24,11 +25,17 @@ export type Canvas = {
 Layout.MIN_TARGET = 44 -- pixels
 local MARGIN = { roomy = 20, compact = 12 }
 
--- width and height: the usable screen in pixels, notches already taken off
-function Layout.canvas(width: number, height: number, touch: boolean, barLeft: number, barHeight: number): Canvas
+-- Below this scale even the menus on a computer become compact, or nobody could read them
+local READABLE_SCALE = 0.55
+
+-- width and height: the usable screen in pixels, notches already taken off. menus: for them instead of for the display of the match
+function Layout.canvas(width: number, height: number, touch: boolean, barLeft: number, barHeight: number, menus: boolean?): Canvas
 	width, height = math.max(width, 1), math.max(height, 1)
 	local scale = math.min(width / 1280, height / 720)
 	local compact = height < 500 or scale < 0.7
+	if menus and not touch then
+		compact = scale < READABLE_SCALE
+	end
 	if compact then
 		scale = math.min(width / 640, height / 360)
 	end
@@ -41,7 +48,7 @@ function Layout.canvas(width: number, height: number, touch: boolean, barLeft: n
 		touch = touch,
 		barLeft = barLeft / scale,
 		barHeight = barHeight / scale,
-		target = math.ceil(Layout.MIN_TARGET / scale),
+		target = if menus and not touch then Layout.MIN_TARGET else math.ceil(Layout.MIN_TARGET / scale),
 	}
 end
 
