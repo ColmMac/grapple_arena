@@ -10,6 +10,7 @@ local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Keys = require(script.Parent.Parent.Keys)
 local State = require(script.Parent.Parent.State)
 local Intents = require(script.Parent.Parent.Intents)
 local SwingInput = require(script.Parent.Animation.SwingInput)
@@ -218,16 +219,19 @@ local INSPECT: Binding = {
 local SPRINT: Binding = { down = MovementController.toggleSprint }
 local LIGHT: Binding = { down = light }
 
-local KEYS: { [Enum.KeyCode]: Binding } = {
-	[Key.Q] = SPECIAL,
-	[Key.R] = HEAVY,
-	[Key.E] = GRAPPLE,
-	[Key.LeftShift] = DASH,
-	[Key.Space] = JUMP,
-	[Key.C] = SLIDE,
-	[Key.F] = INSPECT,
-	[Key.LeftControl] = SPRINT,
-	-- gamepad
+-- Keyboard: by what Keys calls them; which key that is, the player can change
+local ACTIONS: { [string]: Binding } = {
+	Special = SPECIAL,
+	Heavy = HEAVY,
+	Grapple = GRAPPLE,
+	Dash = DASH,
+	Jump = JUMP,
+	Slide = SLIDE,
+	Inspect = INSPECT,
+	Sprint = SPRINT,
+}
+local keyboard: { [string]: string } = {} -- name of a key -> action
+local BUTTONS: { [Enum.KeyCode]: Binding } = {
 	[Key.ButtonR2] = LIGHT,
 	[Key.ButtonR1] = HEAVY,
 	[Key.ButtonL2] = BLOCK,
@@ -247,7 +251,7 @@ local NEXT_KEYS: { [Enum.KeyCode]: boolean } = { [Key.Space] = true, [Key.Button
 local SCOREBOARD_KEYS: { [Enum.KeyCode]: boolean } = { [Key.Tab] = true, [Key.DPadDown] = true }
 
 local function bindingOf(input: InputObject): Binding?
-	return MOUSE[input.UserInputType] or KEYS[input.KeyCode]
+	return MOUSE[input.UserInputType] or BUTTONS[input.KeyCode] or ACTIONS[keyboard[input.KeyCode.Name] or ""]
 end
 
 local function isGamepad(input: InputObject): boolean
@@ -349,6 +353,16 @@ local function update()
 end
 
 function InputController.init()
+	State.on("Settings", function()
+		local new = Keys.map()
+		for key, action in new do
+			if keyboard[key] ~= action then
+				letGo() -- nothing stays held because its key means something else now
+				break
+			end
+		end
+		keyboard = new
+	end)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(readDevice)
 	readDevice()
 

@@ -437,7 +437,7 @@ local function playThrough(size, touch)
 			E.receive("Queue", { available = true, state = "Idle", party = {}, invites = {} })
 		end
 		if page == "Settings" then
-			for _, tab in { "Camera", "Sound", "Display", "Performance", "Touch" } do
+			for _, tab in { "Keys", "Camera", "Sound", "Display", "Performance", "Touch" } do
 				local button = find("Tab" .. tab)
 				if button then
 					E.press(button)
@@ -982,6 +982,49 @@ local function detailed()
 			model:Destroy()
 		end
 		match("Intermission", 20, false, 82)
+	end
+	do -- keys: choosing one, two that change places, and what cannot be had
+		local Keys = E.require(E.client.Keys)
+		local Controls = E.require(E.client.UI.Controls)
+		local function of(id)
+			for _, action in Keys.Actions do
+				if action.id == id then
+					return Keys.of(action)
+				end
+			end
+			return nil
+		end
+		local function choose(id, key)
+			E.press(find(`Key{id}`):FindFirstChildWhichIsA("TextButton", true))
+			check(State.get("ChoosingKey") == true, `{id} waits for a key`)
+			E.key(key)
+			check(State.get("ChoosingKey") == false, `{id} waits no more`)
+		end
+		Router.push("Settings")
+		E.run(0.4)
+		E.press(find("TabKeys"))
+		choose("Dash", "V")
+		equal(of("Dash"), "V", "another key")
+		choose("Slide", "E")
+		check(of("Slide") == "E" and of("Grapple") == "C", "two keys change places")
+		choose("Slide", "M")
+		equal(of("Slide"), "E", "the key of the menu cannot be had")
+		equal(Router.top(), "Settings", "and does not close the page while a key is chosen")
+		E.press(find("KeySlide"):FindFirstChildWhichIsA("TextButton", true))
+		E.press(find("KeyDash"):FindFirstChildWhichIsA("TextButton", true))
+		E.key("G")
+		check(of("Slide") == "E" and of("Dash") == "G", "only the last one asked gets it")
+		local shown = {}
+		for _, row in Controls.rows("Keyboard") do
+			shown[row[1]] = row[2]
+		end
+		check(shown.Dash == "G" and shown["Slide, hold"] == "E" and shown.Scoreboard == "Tab", "the page with the controls knows")
+		equal(Controls.rows("Gamepad")[4][2], "B", "a gamepad stays as it is")
+		choose("Slide", "C")
+		choose("Dash", "LeftShift")
+		equal(next(State.setting("Keys")), nil, "back to where it was, nothing is stored")
+		Router.back()
+		E.run(0.4)
 	end
 	do -- sliders: with the mouse, and step by step with a gamepad
 		local Input = E.roblox.Enum.UserInputType

@@ -33,10 +33,10 @@ Open `build/GrappleArena.rbxl` in Studio and press Play. Before every match peop
 | Grapple: hold, look where you want to swing, let go to fly (jump off for more) | E | LB | Hold the hook button; drag on it to look around |
 | Jump (again in the air), sprint | Space, Ctrl | A, L3 | Jump button; sprinting starts by itself |
 | Slide: hold while running, or as you land | C | R3 | Hold the slide button; drag on it to look around |
-| Look at your weapon | F | D-pad up | |
+| Look at your weapon | F | D-pad up | Tap your health |
 | Scoreboard, menu | Tab, M | D-pad down, View | Tap the standings |
 
-A swing goes the way you move the mouse, stick or finger as you attack. Settings can tie it to your walking keys instead.
+A swing goes the way you move the mouse, stick or finger as you attack. Settings can tie it to your walking keys instead, and change the keys.
 
 ## Before you publish it
 

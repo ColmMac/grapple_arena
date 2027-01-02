@@ -1633,7 +1633,9 @@ local function step(ch, dt, gravity)
 	local speedUp = v.Y
 	if ch.jump then
 		ch.jump = false
-		if controlled and (wasGrounded or ch.forceJump) then
+		-- Humanoid.Jump does nothing where scripts have switched the state off
+		local off = hst.off and hst.off.Jumping
+		if controlled and not off and (wasGrounded or ch.forceJump) then
 			ch.forceJump = false
 			speedUp = if view(hst, "UseJumpPower", realm)
 				then view(hst, "JumpPower", realm)

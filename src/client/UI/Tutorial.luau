@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
 local TutorialConfig = require(Shared.TutorialConfig)
+local Keys = require(script.Parent.Parent.Keys)
 local State = require(script.Parent.Parent.State)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
@@ -130,9 +131,15 @@ local function onMatch(match: any)
 end
 
 -- The card --------------------------------------------------------------------------------------------------------------
--- {E} becomes a key in gold
+-- {E} becomes a key in gold, the one the player has chosen in its place
 local function keys(text: string): string
-	return (text:gsub("{(.-)}", '<font color="#FFCC29"><b>%1</b></font>'))
+	return (
+		text:gsub("{(.-)}", function(key)
+			local shown = if State.get("Device") == "Keyboard" then Keys.now(key) else key
+			shown = shown:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+			return `<font color="#FFCC29"><b>{shown}</b></font>`
+		end)
+	)
 end
 
 local function menuKey(): string

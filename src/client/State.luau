@@ -6,6 +6,7 @@
 	menu needs the mouse), Settings (merged with defaults), Cooldowns ({Special = {start, length}, Dash = ..., Grapple = ...}, os.clock times),
 	Hook (true while the grapple hook is ready and there is something in the middle of the screen to throw it at; "Fighter" if that is
 	somebody else), HookFoe (the model of that fighter, or nil), Strike (true on the rope and just after it, while a held blow becomes a swing strike),
+	ChoosingKey (true while the settings wait for a key to be pressed, which then must do nothing else),
 	StrikeFoe (the model of the fighter a blow from the rope would go to now, or nil).
 	Watching (the model of the fighter the camera stays with while the player is out of a round, or nil).
 	Stage (behind the home screen: "Avatar" with the own fighter in the picture, "Empty" without; nil anywhere else).
@@ -45,6 +46,7 @@ State.DefaultSettings = {
 	QualityAsked = false, -- has the player been asked for a preset? UI/FirstQuality
 	AutoSprint = true,
 	SwingMode = "Mouse", -- "Mouse": the way the mouse moves; "Movement": the way you walk
+	Keys = {}, -- action -> name of a key, only those the player changed: Keys.luau
 	TouchScale = 1,
 	TouchOpacity = 0.75,
 	TouchLayout = {}, -- button name -> {x, y} offset, 0 to 1 of the screen

@@ -140,7 +140,7 @@ local function screens(size, tag)
 			shot(`{tag}_cosmetics_badge`)
 			E.press(E.player.PlayerGui:FindFirstChild("TabAll", true))
 		elseif page == "Settings" then
-			for _, tab in { "Sound", "Performance", "Touch" } do
+			for _, tab in { "Keys", "Sound", "Performance", "Touch" } do
 				local button = E.player.PlayerGui:FindFirstChild("Tab" .. tab, true)
 				if button then
 					E.press(button)

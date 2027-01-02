@@ -69,7 +69,7 @@ One entry in `src/shared/ProgressionConfig.luau`, with a price in Shards or a ma
 
 ## Add a setting
 
-It has to be in two places: `State.DefaultSettings` in `src/client/State.luau` and `Settings` in `src/shared/Util/ProfileSchema.luau`, which lists what the server is willing to save. Then add its control in `src/client/UI/Settings.luau`.
+It has to be in two places: `State.DefaultSettings` in `src/client/State.luau` and `Settings` in `src/shared/Util/ProfileSchema.luau`, which lists what the server is willing to save. Then add its control in `src/client/UI/Settings.luau`. A new action on the keyboard goes into `src/client/Keys.luau` and gets its binding in `ACTIONS` of `InputController`; the page for changing keys finds it there.
 
 ## Change what is saved
 

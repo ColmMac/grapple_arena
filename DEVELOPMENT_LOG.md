@@ -99,3 +99,11 @@ On a touch screen there was no way to show off the weapon, although the animatio
 **Where.** `buildArcs` in `Reticle`. Tests: `ui`.
 
 **To judge in Studio.** Size and strength: `size`, `thick` and `ARC_SECONDS` there.
+
+## 13. Choosing the keys
+
+**Before.** Every key was fixed. Somebody whose keyboard or hand did not suit them had no way out.
+
+**Now.** Settings has a page "Keys" for the eight actions on the keyboard: press the button, then the key. If another action has that key, the two change places, so nothing is ever left without one. Walking, M, Tab and the keys of Roblox itself cannot be taken. The page "Controls" and the tutorial name the chosen keys, by the letter printed on the player's own keyboard. "Reset all" brings back the old ones. Mouse buttons, gamepad and touch are as they were.
+
+**Where.** New `client/Keys.luau`, `Settings`, `InputController`, setting `Keys` in `State` and `ProfileSchema` (saved like the others, old saves need nothing). The imitated engine jumped on Space even with that state switched off, which Roblox does not; it now follows Roblox. Tests: `ui details`, `integration clients`, `systems`.

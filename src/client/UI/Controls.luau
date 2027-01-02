@@ -3,6 +3,7 @@
 	How to play, for the pause menu. The keys here must match InputController; if that module offers a table
 	`Help` ({ Keyboard = {{ "Light attack", "Left mouse" }}, Gamepad = ..., Touch = ... }), it is used instead.
 ]]
+local Keys = require(script.Parent.Parent.Keys)
 local InputController: any = require(script.Parent.Parent.Controllers.InputController)
 
 local Controls = {}
@@ -52,7 +53,15 @@ local DEFAULT: { [string]: { { string } } } = {
 function Controls.rows(device: string): { { string } }
 	local offered = InputController.Help
 	local set = if typeof(offered) == "table" then offered[device] else nil
-	return set or DEFAULT[device] or DEFAULT.Keyboard
+	set = set or DEFAULT[device] or DEFAULT.Keyboard
+	if set ~= DEFAULT.Keyboard then
+		return set
+	end
+	local rows = {}
+	for i, row in set do
+		rows[i] = { row[1], Keys.now(row[2]) }
+	end
+	return rows
 end
 
 Controls.Tips = {

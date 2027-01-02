@@ -174,7 +174,9 @@ function UIController.start()
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, handled: boolean)
 		local code = input.KeyCode
-		if code == Enum.KeyCode.ButtonB and Router.pageCount() > 0 then
+		if State.get("ChoosingKey") then
+			return
+		elseif code == Enum.KeyCode.ButtonB and Router.pageCount() > 0 then
 			Kit.sound("UIBack")
 			-- a moment later: B is also dash, and InputController must still see the menu open when it hears this press
 			task.defer(Router.back)

@@ -78,6 +78,7 @@ type SettingRule =
 	| { kind: "boolean" }
 	| { kind: "choice", choices: { string } }
 	| { kind: "layout" }
+	| { kind: "words" }
 ProfileSchema.Settings = {
 	Sensitivity = { kind = "number", low = 0.05, high = 10 },
 	TouchSensitivity = { kind = "number", low = 0.05, high = 10 },
@@ -100,6 +101,7 @@ ProfileSchema.Settings = {
 	QualityAsked = { kind = "boolean" },
 	AutoSprint = { kind = "boolean" },
 	SwingMode = { kind = "choice", choices = { "Mouse", "Movement" } },
+	Keys = { kind = "words" },
 	TouchScale = { kind = "number", low = 0.4, high = 2.5 },
 	TouchOpacity = { kind = "number", low = 0, high = 1 },
 	TouchLayout = { kind = "layout" },
@@ -133,6 +135,22 @@ local function layout(value: any): { [string]: { number } }?
 	return result
 end
 
+-- name -> name. What the names mean is the client's business, it checks them before it uses them.
+local function words(value: any): { [string]: string }?
+	if typeof(value) ~= "table" then
+		return nil
+	end
+	local result: { [string]: string } = {}
+	local count = 0
+	for name, word in value do
+		if isId(name) and isId(word) and count < MAX_BUTTONS then
+			result[name] = word
+			count += 1
+		end
+	end
+	return result
+end
+
 -- The acceptable part of a settings table; everything else is left out
 function ProfileSchema.settings(value: any): { [string]: any }
 	local result: { [string]: any } = {}
@@ -146,6 +164,8 @@ function ProfileSchema.settings(value: any): { [string]: any }
 				result[name] = if typeof(setting) == "boolean" then setting else nil
 			elseif rule.kind == "choice" then
 				result[name] = if typeof(setting) == "string" and table.find(rule.choices, setting) then setting else nil
+			elseif rule.kind == "words" then
+				result[name] = words(setting)
 			else
 				result[name] = layout(setting)
 			end

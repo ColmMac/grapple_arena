@@ -632,6 +632,8 @@ do
 		table.insert(names, name)
 	end
 	check("a layout keeps its good entries", #names == 1 and names[1] == "Dash")
+	local keys = ProfileSchema.settings({ Keys = { Dash = "V", Jump = 5, [3] = "X", Slide = ("n"):rep(60) } }).Keys
+	check("keys keep their good entries", keys.Dash == "V" and keys.Jump == nil and keys[3] == nil and keys.Slide == nil)
 	check("anything can be sent", next(ProfileSchema.settings("x")) == nil and next(ProfileSchema.settings({ 1, 2, 3 })) == nil)
 
 	-- the list on the client, read as text because it cannot be required here

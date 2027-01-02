@@ -1402,6 +1402,28 @@ if part == "clients" then
 		check("Space jumps", a.root.Position.Y > H.STAND + 1, a.root.Position.Y)
 		Engine.run(1)
 
+		-- another key for it
+		local settings = table.clone(State.get("Settings"))
+		settings.Keys = { Jump = "V" }
+		State.set("Settings", settings)
+		local function jumps(key: string): boolean
+			H.place(a, V(0, H.STAND, 0), 0)
+			Engine.run(0.5)
+			ann:key(key, true)
+			Engine.run(0.2)
+			ann:key(key, false)
+			local up = a.root.Position.Y > H.STAND + 1
+			Engine.run(1)
+			return up
+		end
+		check("V jumps when it is chosen", jumps("V"))
+		local spaced = jumps("Space")
+		check("and Space no more", not spaced, a.root.Position)
+		settings = table.clone(settings)
+		settings.Keys = { Jump = "W", Dash = "NoSuchKey" }
+		State.set("Settings", settings)
+		check("a key that cannot be had is not taken", jumps("Space"))
+
 		-- the mouse: a click after moving it to the right swings right
 		H.fresh(a, b)
 		ann:forget()

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Maid = require(Shared.Util.Maid)
 local Net = require(Shared.Net)
+local Keys = require(script.Parent.Parent.Keys)
 local Quality = require(script.Parent.Parent.Quality)
 local State = require(script.Parent.Parent.State)
 local TouchController = require(script.Parent.Parent.Controllers.TouchController)
@@ -65,7 +66,7 @@ type Row = {
 	name: string,
 	text: string,
 	note: string, -- what it does, for somebody who has never seen it
-	kind: "Slider" | "Toggle" | "Choice" | "Button",
+	kind: "Slider" | "Toggle" | "Choice" | "Button" | "Key",
 	min: number?,
 	max: number?,
 	step: number?,
@@ -289,6 +290,53 @@ local TABS: { { id: string, text: string, rows: { Row } } } = {
 	},
 }
 
+do
+	local rows: { Row } = {}
+	for _, action in Keys.Actions do
+		table.insert(rows, {
+			name = `Key{action.id}`,
+			text = action.text,
+			note = "Press the button, then the key you want. If something else has that key, the two change places.",
+			kind = "Key",
+			read = function()
+				return Keys.label(Keys.of(action))
+			end,
+			write = function(key)
+				Settings.change("Keys", Keys.changed(action.id, key))
+			end,
+		})
+	end
+	table.insert(TABS, 2, { id = "Keys", text = "Keys", rows = rows })
+end
+
+-- Waits for a key. Anything that is not one, or that cannot be had, leaves it as it was. Returns a function that stops waiting.
+local choosing = 0
+local function chooseKey(done: (key: string?) -> ()): () -> ()
+	local connection: RBXScriptConnection
+	local waiting = true
+	choosing += 1
+	local turn = choosing
+	local function finish(key: string?)
+		if waiting then
+			waiting = false
+			connection:Disconnect()
+			-- a moment later: others who hear this press must still see that it is meant for here
+			task.defer(function()
+				if choosing == turn then -- else the next one waits already
+					State.set("ChoosingKey", false)
+				end
+			end)
+			done(key)
+		end
+	end
+	State.set("ChoosingKey", true)
+	connection = UserInputService.InputBegan:Connect(function(input: InputObject)
+		local key = input.KeyCode.Name
+		finish(if input.UserInputType == Enum.UserInputType.Keyboard and Keys.allowed(key) then key else nil)
+	end)
+	return finish
+end
+
 -- Hides the menus while TouchController lets the buttons be dragged. It shows the bar with Reset and Done, and says through the
 -- state key EditingTouch when the player has finished.
 local editing = false
@@ -332,14 +380,14 @@ end
 function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): GuiObject?
 	local compact = canvas.compact
 	local body, back, right = Parts.page(frame, canvas, "Settings")
-	local hasTouch = UserInputService.TouchEnabled
+	local hasTouch, hasKeys = UserInputService.TouchEnabled, UserInputService.KeyboardEnabled
 	local tabs = {}
 	for _, entry in TABS do
-		if entry.id ~= "Touch" or hasTouch then
+		if (entry.id ~= "Touch" or hasTouch) and (entry.id ~= "Keys" or hasKeys) then
 			table.insert(tabs, { id = entry.id, text = entry.text })
 		end
 	end
-	if not hasTouch and tab == "Touch" then
+	if not hasTouch and tab == "Touch" or not hasKeys and tab == "Keys" then
 		tab = "Controls"
 	end
 	local width = Parts.pageWidth(canvas)
@@ -377,6 +425,7 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		TextColor3 = if compact then Color.Muted else Color.Text:Lerp(Color.Muted, 0.35),
 	})
 
+	local stopChoosing: (() -> ())? = nil
 	local setters: { [string]: (any) -> () } = {}
 	local lit: Frame? = nil
 	local function light(line: Frame, row: Row)
@@ -458,6 +507,34 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 					set(read(State.get("Settings")))
 				end
 				else set
+		elseif row.kind == "Key" then
+			local button
+			local function label()
+				if button and read then
+					button.label.Text = read(State.get("Settings"))
+				end
+			end
+			button = Kit.button(line, {
+				text = value,
+				inset = math.max(0, (place.Size.Y.Offset - (if compact then 32 else 36)) / 2),
+				textSize = if compact then 15 else 18,
+				onActivate = function()
+					if stopChoosing then
+						stopChoosing()
+					end
+					here()
+					button.label.Text = "Press a key"
+					stopChoosing = chooseKey(function(key)
+						stopChoosing = nil
+						if key then
+							write(key)
+						end
+						label()
+					end)
+				end,
+				props = place,
+			})
+			setters[row.name] = label
 		else
 			Kit.button(line, {
 				text = "Edit layout",
@@ -476,6 +553,9 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		return here
 	end
 	local function show()
+		if stopChoosing then
+			stopChoosing()
+		end
 		local old = panel:FindFirstChild("List")
 		if old then
 			old:Destroy()
@@ -540,6 +620,11 @@ function Settings.build(frame: Frame, canvas: Layout.Canvas, maid: Maid.Maid): G
 		end
 	end))
 	maid:give(save) -- leaving the page saves at once
+	maid:give(function()
+		if stopChoosing then
+			stopChoosing()
+		end
+	end)
 	return back.root
 end
 

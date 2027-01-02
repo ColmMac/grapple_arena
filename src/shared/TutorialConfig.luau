@@ -2,7 +2,7 @@
 --[[
 	The first match of a new player: alone against a few tame bots, one thing to learn after the other. The words are here; what
 	counts as done is in client/UI/Tutorial, when the match ends in server/Services/TutorialService.
-	{Key} in a text is shown as a key. The keys must match InputController.
+	{Key} in a text is shown as a key. The keys must match client/Keys, which puts in the one the player has chosen.
 ]]
 local TutorialConfig = {}
 
