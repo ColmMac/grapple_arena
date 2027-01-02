@@ -22,6 +22,7 @@ GameConfig.Match = {
 	SpawnProtection = 2, -- seconds; ends early if the player attacks
 	Away = { Ask = 45, Leave = 15 }, -- seconds without touching anything before we ask, and after that before they are out of the match
 	JoinUntilLeft = 45, -- a running match can be joined while at least this many seconds are left
+	HurryUp = 10, -- and if only bots are in it while somebody waits for the next, it ends within this many seconds
 }
 
 -- Bots stand in while there are too few people, so a match can always start. They leave as people arrive.

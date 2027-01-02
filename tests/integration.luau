@@ -1447,6 +1447,30 @@ if part == "nonstop" then
 		)
 		check("with the usual number", #H.S.Match.participants() == H.Game.Bots.FillTo, #H.S.Match.participants())
 	end)
+	group("nobody waits long for bots", { "MatchService" }, function()
+		check(
+			"a match is nearly over",
+			Engine.untilTrue(200, function()
+				local left = (H.S.Match.info({ UserId = 0 }).endsAt or 0) - Engine.serverTime()
+				return H.phase() == "Active" and left < 24 and left > 20
+			end)
+		)
+		H.Game.Match.JoinUntilLeft = 30
+		local late = H.join("Late")
+		late:send("JoinMatch")
+		Engine.run(0.5)
+		check("too late for this one", late:last("Match").inMatch and late:last("Match").phase == "Intermission", late:last("Match").phase)
+		check("it is still going on", H.phase() == "Active", H.phase())
+		check(
+			"but not for long",
+			Engine.untilTrue(H.Game.Match.HurryUp + 1, function()
+				return H.phase() ~= "Active"
+			end),
+			H.phase()
+		)
+		check("and then it is their turn", H.waitPhase("WeaponSelect", 10) and late:last("Match").phase == "WeaponSelect", H.phase())
+		late:leave()
+	end)
 	group("without bots nobody fights alone", { "MatchService" }, function()
 		H.Game.Bots.Enabled = false
 		Engine.run(10)

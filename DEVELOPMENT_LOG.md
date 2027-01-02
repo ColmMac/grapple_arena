@@ -149,3 +149,11 @@ Measured in the imitated engine, where only the comparison counts: animation in 
 **Where.** `interval` in `AnimationController`, `ArenaService.isSafe`, `wind` in `AudioController`, `weather` in `EffectsController`, `stepStreaks` in `ArenaController`. Tests: new part `perf menu`, `integration arena`.
 
 **To judge in Studio.** MicroProfiler on a phone, in the menu during a match.
+
+## 18. No waiting for bots
+
+**Before.** Whoever pressed Play in the last 45 seconds of a match waited for its end, even if only bots were in it.
+
+**Now.** Then it ends within ten seconds. With a real player in it nothing changes: their match is never cut short.
+
+**Where.** `over` in `MatchService`, `GameConfig.Match.HurryUp`. Tests: `integration nonstop`.

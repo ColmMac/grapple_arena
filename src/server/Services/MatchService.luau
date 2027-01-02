@@ -944,6 +944,12 @@ local function active()
 	safely("switching combat on", CombatService.setEnabled, true)
 	safely("starting the mode", ModeService.setRunning, true)
 	local function over(): boolean
+		-- only bots are in it, and somebody waits for the next one: let them not wait for bots
+		if nonstop() and not lesson and inField(true) == 0 and people() > 0 and endsAt and (endsAt :: number) - now() > Match.HurryUp then
+			endsAt = now() + Match.HurryUp
+			safely("bringing the end forward", ArenaService.setMatchEnd, endsAt)
+			broadcast()
+		end
 		-- nobody to play for, or nobody to play against
 		if ModeService.current().rounds then
 			local count = standing()
