@@ -9,6 +9,7 @@ local process = require("@lune/process")
 local PARTS = {
 	"match",
 	"leave",
+	"nonstop",
 	"weapons-1",
 	"weapons-2",
 	"weapons-3",
@@ -1278,6 +1279,7 @@ end
 -- bots -----------------------------------------------------------------------------------------------------------------------------------
 if part == "bots" then
 	H.boot({
+		nonstop = true,
 		fast = false,
 		patch = {
 			GameConfig = "GameConfig.Match.Duration = 90 GameConfig.Match.Intermission = 2 GameConfig.Match.WeaponSelect = 4 GameConfig.Match.Results = 2 GameConfig.Bots.WaitBeforeFill = 2",
@@ -1366,6 +1368,68 @@ if part == "bots" then
 end
 
 -- real clients ------------------------------------------------------------------------------------------------------------------------------
+-- a server that plays on by itself ------------------------------------------------------------------------------------------------------
+if part == "nonstop" then
+	H.boot({
+		nonstop = true,
+		patch = {
+			GameConfig = "GameConfig.Bots.Enabled = true GameConfig.Match.Duration = 60 GameConfig.Match.JoinUntilLeft = 10",
+		},
+	})
+	group("matches with nobody there", with(FIGHT, "BotService", "ScoreService"), function()
+		check("a match begins without anybody", H.waitPhase("Active", 30), H.phase())
+		check("as full as any", #H.S.Match.participants() == H.Game.Bots.FillTo, #H.S.Match.participants())
+		Engine.run(10)
+		local seen = 0
+		H.S.Match.PhaseChanged:Connect(function(phase)
+			seen += if phase == "Active" then 1 else 0
+		end)
+		local ann = H.join("Ann")
+		check("a visitor sees it running", ann:last("Match").phase == "Active" and not ann:last("Match").inMatch)
+		ann:send("JoinMatch")
+		Engine.run(0.3)
+		check("and chooses a weapon at once", ann:last("Match").phase == "WeaponSelect" and H.phase() == "Active")
+		ann:send("SelectWeapon", "Spear", true)
+		check(
+			"and is in it",
+			Engine.untilTrue(5, function()
+				return H.fighter(ann) ~= nil
+			end)
+		)
+		check("the same match", seen == 0)
+		Engine.run(5)
+		ann:send("LeaveMatch")
+		Engine.run(1)
+		check("it goes on when they leave", H.phase() == "Active", H.phase())
+		check("they are in the menu", not ann:last("Match").inMatch and H.fighter(ann) == nil)
+		Engine.run(8)
+		check("the field stays full", #H.S.Match.participants() == H.Game.Bots.FillTo, #H.S.Match.participants())
+		check("and fights on", H.phase() == "Active" and #H.S.Fighter.all() >= 2, #H.S.Fighter.all())
+		ann:send("JoinMatch")
+		Engine.run(0.3)
+		ann:send("SelectWeapon", "Spear", true)
+		Engine.run(2)
+		check("the way back is open", H.fighter(ann) ~= nil and seen == 0)
+		ann:leave()
+		Engine.run(1)
+		check("nor does it stop when they leave the server", H.phase() == "Active", H.phase())
+		check(
+			"the next match follows by itself",
+			Engine.untilTrue(120, function()
+				return seen >= 1
+			end),
+			H.phase()
+		)
+		check("with the usual number", #H.S.Match.participants() == H.Game.Bots.FillTo, #H.S.Match.participants())
+	end)
+	group("without bots nobody fights alone", { "MatchService" }, function()
+		H.Game.Bots.Enabled = false
+		Engine.run(10)
+		check("the match ends", H.phase() == "Waiting", H.phase())
+		check("and the arena is empty", #H.S.Fighter.all() == 0, #H.S.Fighter.all())
+	end)
+end
+
 if part == "away" then
 	H.boot({ patch = { GameConfig = "GameConfig.Match.Away = { Ask = 8, Leave = 5 }" } })
 	group("somebody walks away", with(FIGHT, "MovementController"), function()

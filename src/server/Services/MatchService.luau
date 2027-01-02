@@ -7,6 +7,9 @@
 	weapon, being eliminated) only edits the entries below, which the thread looks at ten times a second. So it does not matter
 	when somebody leaves, and an error inside a phase ends that match, never the game.
 
+	On a public server this goes on by itself (see `nonstop`): people press Play and drop into what is running, and when they
+	leave it runs on without them. Duels and the tutorial only play when somebody is there.
+
 	What a player is told can differ from the server's phase (see `info`): somebody who joins a running match sees
 	"WeaponSelect" with a clock of their own until they have chosen, and somebody who signed up too late for this one sees
 	"Intermission" until the next begins.
@@ -121,6 +124,16 @@ local function learner(): Player?
 	return if found and TutorialService.wanted(found) then found else nil
 end
 
+-- Does this server play on whether or not somebody has signed up?
+local function nonstop(): boolean
+	return Bots.Enabled and Bots.KeepPlaying and not Place.isDuel() and not Place.isTutorial()
+end
+
+-- In Studio the tutorial is played on the spot, so the match that is running gives way to somebody who needs it
+local function lessonWaits(): boolean
+	return nonstop() and not TutorialService.active() and learner() ~= nil
+end
+
 -- Taking part in the running match, people still choosing a weapon included
 local function inField(onlyPeople: boolean): number
 	local count = 0
@@ -130,6 +143,11 @@ local function inField(onlyPeople: boolean): number
 		end
 	end
 	return count
+end
+
+-- Is there no reason to go on with the match that is running?
+local function deserted(): boolean
+	return inField(true) == 0 and (not nonstop() or TutorialService.active() or lessonWaits())
 end
 
 local function fighting(): boolean
@@ -153,7 +171,9 @@ local function nextMatchAt(): number?
 		return nil
 	end
 	local after = endsAt + (if Place.votes() then Match.MapVote + Match.MapShow else Match.Intermission)
-	if phase ~= "Results" then
+	if inField(true) == 0 then -- nobody looks at the results then, see `round`
+		after += if phase == "Countdown" then Match.Duration else 0
+	elseif phase ~= "Results" then
 		after += Match.Results
 		if phase ~= "Ending" then
 			after += Match.Ending
@@ -365,7 +385,7 @@ end
 local function balanceBots()
 	local humans = people()
 	local wanted = 0
-	if Bots.Enabled and filling and humans > 0 then
+	if Bots.Enabled and filling and (humans > 0 or nonstop()) then
 		wanted = math.clamp(Bots.FillTo - humans, 0, math.max(Match.MaxPlayers - humans, 0))
 		if ModeService.current().teams and (humans + wanted) % 2 == 1 and humans + wanted < Match.MaxPlayers then
 			wanted += 1 -- two teams of the same size
@@ -451,9 +471,29 @@ local function joinTeam(entry: Entry)
 	entry.who.team = team
 end
 
--- Somebody left a running team match: a bot takes over
+-- Somebody new comes into a match without teams when it has become too empty. Not the same moment, that would look odd.
+local FOLLOW = NumberRange.new(2, 7)
+local function topUp()
+	local match = matchId
+	task.delay(random:NextNumber(FOLLOW.Min, FOLLOW.Max), function()
+		if matchId == match and fighting() and nonstop() and not TutorialService.active() and inField(false) < Bots.FillTo then
+			local entry = newBot()
+			if entry then
+				ScoreService.join(entry.who)
+				field(entry)
+				broadcast()
+			end
+		end
+	end)
+end
+
+-- Somebody left a running match: a bot takes over
 local function fillTeams()
-	if not (ModeService.current().teams and Bots.Enabled and fighting() and people() > 0) then
+	if not ModeService.current().teams then
+		topUp()
+		return
+	end
+	if not (Bots.Enabled and fighting() and (people() > 0 or nonstop())) then
 		return
 	end
 	local all = sizes()
@@ -488,6 +528,7 @@ local function join(player: Player)
 		if
 			not rounds
 			and not TutorialService.active()
+			and not lessonWaits()
 			and left >= Match.JoinUntilLeft
 			and (inField(false) < Match.MaxPlayers or dropBot())
 		then
@@ -497,7 +538,7 @@ local function join(player: Player)
 				entry.played = before.played
 				gone[id] = nil
 			end
-		else
+		elseif not lessonWaits() then
 			notify(
 				player,
 				"You are in the next match",
@@ -630,12 +671,19 @@ local function hold(stop: (() -> boolean)?)
 end
 
 local function enoughPeople(): boolean
+	if nonstop() then
+		return not lessonWaits() -- else back to the start, where the tutorial begins
+	end
 	return people() >= (if Bots.Enabled then 1 else Match.MinPlayers)
 end
 
 local function waiting()
 	filling = false
 	setPhase("Waiting")
+	if nonstop() then
+		filling = true
+		return
+	end
 	balanceBots()
 	local fillAt: number? = nil
 	while true do
@@ -788,9 +836,7 @@ local function countdown()
 			notify(entry.who.player, mode.name, "Event", team .. mode.goal)
 		end
 	end
-	hold(function()
-		return inField(true) == 0
-	end)
+	hold(deserted)
 end
 
 -- How many of each team are still in this round, and the health they have left
@@ -837,7 +883,7 @@ local function active()
 				return true
 			end
 		end
-		return inField(true) == 0 or inField(false) < 2 or ModeService.decided() or TutorialService.complete()
+		return deserted() or (inField(false) < 2 and not nonstop()) or ModeService.decided() or TutorialService.complete()
 	end
 	hold(over)
 	if not skipping and not over() and ModeService.extraTime() then
@@ -1072,7 +1118,7 @@ local function round()
 		return
 	end
 	countdown()
-	if inField(true) == 0 then
+	if deserted() then
 		return
 	end
 	active()
@@ -1081,7 +1127,7 @@ local function round()
 	end
 	local all = finish()
 	if inField(true) == 0 then
-		return -- everybody walked out; whoever is waiting for the next match need not sit through the results
+		return -- nobody was in it at the end; whoever is waiting for the next match need not sit through the results
 	end
 	hold()
 	results(all)

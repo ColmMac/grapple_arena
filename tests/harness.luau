@@ -34,6 +34,8 @@ end
 -- options.duel: how many on each side; the server is then one for duels, with the small islands unless `map` names another
 -- options.map: the only map, see MapConfig; the islands unless a test asks for another. "Vote": as in the game
 -- options.tutorial: new players begin with the tutorial, as in the game
+-- options.nonstop: matches with bots run without anybody, as in the game. Off unless asked for: most tests put their own
+-- fighters into an empty arena, where a match that begins by itself would be in the way.
 -- options.fast (default true): short waits between matches and no arena events, so that a test is about one thing
 -- options.poses (default 5): real clients pose the bodies only every so many frames. All of the code still runs, but its
 -- CFrames, native in Roblox and slow here, no longer take most of a test's time. 1 = every frame, as in the game.
@@ -80,6 +82,9 @@ function H.boot(options: any?)
 			GameConfig.Bots.Enabled = false
 		]] .. (patches.GameConfig or "")
 		patches.ArenaConfig = "ArenaConfig.Events.Enabled = false ArenaConfig.Vent.Every = 1e6 " .. (patches.ArenaConfig or "")
+	end
+	if not o.nonstop then
+		patches.GameConfig = "GameConfig.Bots.KeepPlaying = false " .. (patches.GameConfig or "")
 	end
 	-- always the same kind of match, unless a test asks for another
 	patches.ModeConfig = `ModeConfig.Order = \{ "{o.mode or "FFA"}" \} ` .. (patches.ModeConfig or "")

@@ -38,7 +38,7 @@ A failure can be the game, the test or the imitation. Find out which before chan
 
 ## In Studio
 
-Press Play. The game starts a match with bots on its own as soon as you press Play in its menu.
+Press Play. Matches with bots run on their own from the start; Play in the menu puts you into the one that is running. With a fresh save it begins the tutorial instead.
 
 Commands save time. Select `Workspace`, add a string attribute `Dev`, and give it one of these (or `help` for all). The answer appears in the output window.
 

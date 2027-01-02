@@ -27,6 +27,7 @@ GameConfig.Match = {
 -- Bots stand in while there are too few people, so a match can always start. They leave as people arrive.
 GameConfig.Bots = {
 	Enabled = true,
+	KeepPlaying = true, -- one match after the other for as long as the server is up, also while nobody has pressed Play; not in duels
 	FillTo = 6, -- fighters in a match, people included
 	WaitBeforeFill = 12, -- seconds of waiting for people first
 	WaitInStudio = 2,

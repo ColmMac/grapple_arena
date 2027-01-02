@@ -174,6 +174,7 @@ end
 
 if part == "client" then
 	H.boot({
+		nonstop = true,
 		patch = {
 			GameConfig = "GameConfig.Match.Duration = 25 GameConfig.Bots.Enabled = true GameConfig.Bots.FillTo = 6 GameConfig.Bots.WaitBeforeFill = 1 GameConfig.Bots.WaitInStudio = 1",
 		},

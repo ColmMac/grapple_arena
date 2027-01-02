@@ -115,3 +115,15 @@ On a touch screen there was no way to show off the weapon, although the animatio
 **Now.** After 45 seconds of a running match in which nothing was pressed or moved, the game asks "ARE YOU THERE?". After another 15 they go back to the menu, exactly as if they had pressed Leave, and read there what happened. Not in duels, in the tutorial, or in Studio.
 
 **Where.** New `Controllers/AwayController`, `GameConfig.Match.Away`. Tests: `integration away`.
+
+## 15. The arena never stands still
+
+**Before.** A match only began once somebody pressed Play, and it stopped as soon as the last real player left it. Whoever left halfway saw the whole game stop, which gave the bots away.
+
+**Now.** The main arena plays one match after the other for as long as the server is up, with the usual number of fighters, votes, modes and maps. Play puts you into the match that is running, as it already did when other people were in one. If you leave, it goes on without you, and after a few seconds somebody new takes the place. You can come back into the same match and keep your score. In the last 45 seconds you wait for the next one, as before. Duels and the tutorial still end when nobody is left in them.
+
+**Good to know.** Roblox shuts a server down when the last player leaves the *game*, and nothing can change that. So a match runs on while you are in the menu or others are on the server, but not in a server with nobody on it.
+
+**Where.** `nonstop`, `deserted` and `topUp` in `MatchService`; `GameConfig.Bots.KeepPlaying` switches it off. Tests: `integration nonstop`.
+
+**To judge in Studio.** Whether the noise and movement of a fight behind the menu is pleasant or distracts.

@@ -9,7 +9,7 @@ A fast third-person free-for-all arena fighter for Roblox, on PC, mobile and gam
 - **Two ways out:** health runs out, or you leave the arena. Ring-outs score the same as eliminations.
 - **Health pads:** a few green circles heal a quarter of your health, then go dark and recharge, each on its own.
 - **An arena that moves:** breakable bridges, launch pads, moving platforms, steam vents and five events, from low gravity to the collapse of the middle.
-- **5 minutes, 4 to 10 fighters.** Bots fill the places nobody has taken, so a match always starts.
+- **5 minutes, 4 to 10 fighters.** Bots fill the places nobody has taken. One match follows the other for as long as the server is up: press Play and you drop into the one that is running.
 - **A first match that teaches:** new players begin alone against easy bots and learn one control after the other.
 - **Shards, mastery and daily challenges** unlock looks, never strength.
 

@@ -127,7 +127,11 @@ The floating hook points come from `ArenaLayout.hooks` and are made by `HookPoin
 
 ## Match
 
-`Waiting -> MapVote -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> MapVote ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing. Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
+`Waiting -> MapVote -> WeaponSelect -> Countdown -> Active -> Ending -> Results -> MapVote ...` One match per server, up to 10 fighters. Players are in the menu until they press Play (`JoinMatch`). Bots fill up to `Bots.FillTo` when people are missing.
+
+The main arena never waits for anybody (`nonstop` in `MatchService`, switched by `Bots.KeepPlaying`): matches follow each other with bots alone, people drop in with Play while at least `Match.JoinUntilLeft` seconds are left, and when they leave the match runs on and a bot takes their place, in a mode without teams a few seconds later. If nobody was in it at the end the results are left out. Duels, the tutorial and a game without bots do need people and end when the last one leaves. In Studio, where the tutorial is played on the spot, a running match gives way to somebody new who needs it. Tests: `tests/integration.luau nonstop`.
+
+Every change sends `Match` to everyone; late joiners get it on arrival (`Snapshot` returns `{ match, scoreboard, arenaEvent }`).
 
 `MatchService` calls `CombatService.setEnabled(true)` when Active begins and `setEnabled(false)` when it ends; outside it every attack is refused. A player who leaves is eliminated with cause `Left`, so whoever hit them last still gets the point. Somebody who joins a running match is told `WeaponSelect` with a clock of their own until they have chosen. During a match `MatchService.participants()` is only those taking part.
 

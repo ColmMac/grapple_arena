@@ -23,7 +23,7 @@ local Cloud = Services.cloud
 local BOTS = "GameConfig.Bots.Enabled = true GameConfig.Bots.WaitInStudio = 1 GameConfig.Bots.WaitBeforeFill = 1"
 
 local function boot()
-	H.boot({ tutorial = true, patch = { GameConfig = BOTS } })
+	H.boot({ tutorial = true, nonstop = true, patch = { GameConfig = BOTS } })
 end
 local function begin(client: any)
 	client:send("JoinMatch")
@@ -225,7 +225,7 @@ elseif part == "travel" then
 		Engine.run(1)
 		check("sent once", #Cloud.travels == 1 and Cloud.travels[1].code ~= nil, #Cloud.travels)
 		check("which knows what it is for", Cloud.map("Duels_v1").server1.value.tutorial == true)
-		check("nothing starts here", H.phase() == "Waiting", H.phase())
+		check("and in no match here", not ann:last("Match").inMatch and H.fighter(ann) == nil)
 	end)
 else
 	Services.studio = false
