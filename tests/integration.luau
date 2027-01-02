@@ -21,6 +21,7 @@ local PARTS = {
 	"events",
 	"bots",
 	"clients",
+	"away",
 }
 local part = process.args[1]
 if part == nil then
@@ -1365,6 +1366,46 @@ if part == "bots" then
 end
 
 -- real clients ------------------------------------------------------------------------------------------------------------------------------
+if part == "away" then
+	H.boot({ patch = { GameConfig = "GameConfig.Match.Away = { Ask = 8, Leave = 5 }" } })
+	group("somebody walks away", with(FIGHT, "MovementController"), function()
+		local ann, bob = H.join("Ann", { scripts = true }), H.join("Bob")
+		if not H.start({ ann, bob, H.join("Cleo") }) then -- two have to be left afterwards, or the match is over
+			return
+		end
+		local State = ann:module("State")
+		local Away = ann:module("Controllers", "AwayController")
+		local function asked(): boolean
+			for _, item in ann.player.PlayerGui:GetDescendants() do
+				if item.ClassName == "TextLabel" and item.Text == "ARE YOU THERE?" then
+					return true
+				end
+			end
+			return false
+		end
+		Engine.run(16)
+		check("nobody is sent away in Studio", State.get("Match").inMatch and not asked())
+		Away.enabled = true
+		ann:key("W", true)
+		Engine.run(10)
+		check("a key that is held is somebody", State.get("Match").inMatch and not asked())
+		ann:key("W", false)
+		Engine.run(9.6)
+		check("then we ask", asked())
+		ann:key("C", true)
+		ann:key("C", false)
+		Engine.run(7)
+		check("any key is an answer", State.get("Match").inMatch)
+		Engine.run(9)
+		check("without one they are out", State.get("Match").inMatch == false)
+		local rest = Engine.call(function()
+			return H.S.Match.info(bob.player)
+		end)
+		check("the others fight on", H.phase() == "Active" and rest and rest.inMatch, H.phase())
+		H.clean("somebody walks away")
+	end)
+end
+
 if part == "clients" then
 	H.boot({ patch = { GameConfig = "GameConfig.Match.Duration = 120" } })
 	group("two real clients", with(FIGHT, "InputController", "CombatController", "MovementController", "CameraController"), function()

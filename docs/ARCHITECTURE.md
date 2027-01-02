@@ -53,7 +53,7 @@ Characters have `AnimationConstraint` joints (Roblox's Avatar Joint Upgrade), no
 
 ## An attack, from click to elimination
 
-1. `InputController` fires `Intents.Light(angle)`. The angle is where the swing travels on screen, any value: 0 right, pi/2 up, pi left, -pi/2 down.
+1. `InputController` fires `Intents.Light(angle)`. (Which key is which action is asked of `client/Keys.luau`, because players can change them.) The angle is where the swing travels on screen, any value: 0 right, pi/2 up, pi left, -pi/2 down.
 2. `CombatController` checks its own copy of the cooldowns, plays the swing at once (`AnimationController.swing`, `EffectsController.swing`), and sends `Attack`.
 3. `CombatService` checks fighter state, timing and cooldown, starts the wind-up (shortened by up to `Net.MaxWindupCredit` to make up for the trip), and broadcasts `CombatFx {k="Swing"}`. Clients skip the broadcast for their own fighter if they predicted it. Refused: `AttackResult(seq, false)`.
 4. During the active phase, every Heartbeat, `Swing.sweep` runs between the last and the current progress against the positions of others, looked up in the past by the attacker's delay (at most `Net.MaxRewind`). A target is hit once per swing (or once per `rehit`). A wall between the two blocks the hit.
@@ -136,6 +136,8 @@ Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s 
 How a match ended is in `MatchInfo.outcome` from `Ending` to the end of the results, for each player as they see it: why it ended, who won, their own team and place. `Util/Verdict.luau` turns that into words; the banner, the results, the sounds and the celebration all follow it, so they cannot disagree.
 
 Rewards: Shards for taking part and mastery grow with the time played, measured against a match of full length. Placing, winning, statistics and challenges ask something else: was the player there for at least `Rewards.PlacementShare` of *this* match, however early it was decided (`ProgressionRules.tookPart`)? A match shorter than `Rewards.LeastShare` of the full length counts for nobody.
+
+Somebody who signed up takes part in every match that follows. `AwayController` on their own device notices when nothing has been pressed or moved for `GameConfig.Match.Away.Ask` seconds of a running match, asks, and then sends `LeaveMatch` for them. Not in duels, the tutorial or Studio.
 
 ## Modes
 

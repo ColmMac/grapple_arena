@@ -107,3 +107,11 @@ On a touch screen there was no way to show off the weapon, although the animatio
 **Now.** Settings has a page "Keys" for the eight actions on the keyboard: press the button, then the key. If another action has that key, the two change places, so nothing is ever left without one. Walking, M, Tab and the keys of Roblox itself cannot be taken. The page "Controls" and the tutorial name the chosen keys, by the letter printed on the player's own keyboard. "Reset all" brings back the old ones. Mouse buttons, gamepad and touch are as they were.
 
 **Where.** New `client/Keys.luau`, `Settings`, `InputController`, setting `Keys` in `State` and `ProfileSchema` (saved like the others, old saves need nothing). The imitated engine jumped on Space even with that state switched off, which Roblox does not; it now follows Roblox. Tests: `ui details`, `integration clients`, `systems`.
+
+## 14. Whoever walks away gives up the place
+
+**Before.** Pressing Play signs somebody up for every match that follows. A player who left the keyboard stood in the arena match after match, as a free elimination in the place of a real player, or as a dead weight for a team.
+
+**Now.** After 45 seconds of a running match in which nothing was pressed or moved, the game asks "ARE YOU THERE?". After another 15 they go back to the menu, exactly as if they had pressed Leave, and read there what happened. Not in duels, in the tutorial, or in Studio.
+
+**Where.** New `Controllers/AwayController`, `GameConfig.Match.Away`. Tests: `integration away`.

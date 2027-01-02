@@ -20,6 +20,7 @@ GameConfig.Match = {
 	Results = 14,
 	RespawnDelay = 2.5,
 	SpawnProtection = 2, -- seconds; ends early if the player attacks
+	Away = { Ask = 45, Leave = 15 }, -- seconds without touching anything before we ask, and after that before they are out of the match
 	JoinUntilLeft = 45, -- a running match can be joined while at least this many seconds are left
 }
 

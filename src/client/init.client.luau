@@ -27,6 +27,7 @@ local ORDER = {
 	"MapController",
 	"DetailController",
 	"MenuAvatar",
+	"AwayController",
 }
 
 local parts: { { name: string, module: any } } = {}
