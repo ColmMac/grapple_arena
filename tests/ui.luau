@@ -578,6 +578,40 @@ local function playThrough(size, touch)
 		State.set("StrikeFoe", nil)
 		check(mark ~= nil and not mark.Enabled, `{where}: and goes away again`)
 	end
+	do -- which way a blow came from
+		local camera, CFrame = E.env.workspace.CurrentCamera, E.roblox.CFrame
+		local foe = E.env.workspace.Fighters:FindFirstChild("Mirabel_77")
+		local own, old, oldFoe = me.HumanoidRootPart.Position, camera.CFrame, foe.HumanoidRootPart.CFrame
+		camera.CFrame = CFrame.new(own + V3.new(0, 6, 12), own) -- looks along -Z and a little down
+		local function struck(offset, blocked)
+			foe.HumanoidRootPart.CFrame = CFrame.new(own + offset)
+			E.receive("CombatFx", {
+				k = "Hit",
+				from = 102,
+				to = 1,
+				damage = 5,
+				pos = own,
+				dir = V3.new(1, 0, 0),
+				blocked = blocked,
+				stun = 0,
+			})
+			E.run(0.05)
+			for _, arc in gui:GetDescendants() do
+				if arc.Name == "From" and arc.Visible then
+					return arc.Rotation
+				end
+			end
+			return nil
+		end
+		check(struck(V3.new(0, 0, -6)) == nil, `{where}: no arc for somebody in front`)
+		for _, case in { { V3.new(6, 0, 0), 90 }, { V3.new(-6, 0, 0), -90 }, { V3.new(6, 0, 6), 135 } } do
+			local turned = struck(case[1])
+			check(turned ~= nil and math.abs(turned - case[2]) < 1, `{where}: the arc points at them, {turned} for {case[2]}`)
+		end
+		E.run(1.3)
+		check(not find("From").Visible, `{where}: the arc fades`)
+		camera.CFrame, foe.HumanoidRootPart.CFrame = old, oldFoe
+	end
 	local function storm()
 		for i = 1, 40 do
 			local mine = i % 3 == 0

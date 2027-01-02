@@ -1,7 +1,7 @@
 --!strict
 --[[
 	The middle of the screen and its edges: which way the next swing goes, how far a heavy attack is charged, whether
-	the grapple hook would find something, whether a hit landed, and red edges when hurt. Drawn on the whole glass so that it sits exactly where the camera aims.
+	the grapple hook would find something, whether a hit landed, where one came from, and red edges when hurt. Drawn on the whole glass so that it sits exactly where the camera aims.
 	Out in the world are only the brackets round a fighter the hook would catch, and the mark on one a blow from the rope would go to.
 ]]
 local Players = game:GetService("Players")
@@ -78,6 +78,109 @@ local function buildEdges(frame: Frame, maid: Maid.Maid)
 				up = not up
 				for _, edge in edges do
 					Kit.tween(edge, 0.55, { BackgroundTransparency = base + (if up then 0.14 else 0) }, Enum.EasingStyle.Sine)
+				end
+			end
+		end
+	end))
+end
+
+--[[
+	Arcs round the middle that point at whoever has just hit the player: up is ahead, down is behind. They turn with the camera
+	and follow the attacker until they have faded. A blow from the front gets none, there is somebody to be seen there.
+]]
+local ARCS = 3 -- at once; the oldest gives way
+local ARC_SECONDS = 1.1
+local AHEAD = math.rad(35)
+type Arc = { root: Frame, stroke: UIStroke, from: number, at: Vector3, born: number }
+local function buildArcs(frame: Frame, maid: Maid.Maid)
+	local compact = Root.canvas().compact
+	local size, thick = if compact then 190 else 300, if compact then 7 else 10
+	local arcs: { Arc } = {}
+	for i = 1, ARCS do
+		local root = Kit.frame(frame, {
+			Name = "From",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(size, size),
+			Visible = false,
+		})
+		Kit.round(root, size / 2)
+		local stroke = Kit.stroke(root, Color.Bad, thick)
+		-- a whole circle, of which the gradient only leaves the top
+		Kit.new("UIGradient", {
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.06, 0.15),
+				NumberSequenceKeypoint.new(0.1, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}, stroke)
+		arcs[i] = { root = root, stroke = stroke, from = 0, at = Vector3.zero, born = -1e9 }
+	end
+
+	local function place(id: number, otherwise: Vector3): Vector3
+		local folder = workspace:FindFirstChild("Fighters")
+		for _, model in if folder then folder:GetChildren() else {} do
+			if model:GetAttribute("FighterId") == id then
+				local root = model:FindFirstChild("HumanoidRootPart")
+				return if root and root:IsA("BasePart") then root.Position else otherwise
+			end
+		end
+		return otherwise
+	end
+	-- How far to the right of straight ahead that is, in radians. Nil right on top of the player.
+	local function bearing(at: Vector3): number?
+		local own = Own.character and Own.character:FindFirstChild("HumanoidRootPart")
+		local camera = workspace.CurrentCamera
+		if not own or not own:IsA("BasePart") or not camera then
+			return nil
+		end
+		local away = at - own.Position
+		local right = camera.CFrame.RightVector
+		local x, ahead = away:Dot(right), away:Dot(Vector3.yAxis:Cross(right))
+		return if math.abs(x) + math.abs(ahead) < 0.5 then nil else math.atan2(x, ahead)
+	end
+
+	local function turn(arc: Arc)
+		arc.at = place(arc.from, arc.at)
+		local angle = bearing(arc.at)
+		if angle then
+			arc.root.Rotation = math.deg(angle)
+		end
+	end
+	maid:give(State.CombatFx:Connect(function(fx)
+		if fx.k ~= "Hit" or fx.to ~= Own.id or not fx.from or fx.from == Own.id then
+			return
+		end
+		local at = place(fx.from, fx.pos)
+		local angle = bearing(at)
+		if not angle or math.abs(angle) < AHEAD then
+			return
+		end
+		local arc = arcs[1]
+		for _, other in arcs do
+			if other.from == fx.from then
+				arc = other
+				break
+			elseif other.born < arc.born then
+				arc = other
+			end
+		end
+		arc.from, arc.at, arc.born = fx.from, at, os.clock()
+		arc.stroke.Color = if fx.blocked then Color.Guard else Color.Bad
+		arc.root.Visible = true
+		turn(arc)
+	end))
+	maid:give(RunService.Heartbeat:Connect(function()
+		for _, arc in arcs do
+			if arc.root.Visible then
+				local age = (os.clock() - arc.born) / ARC_SECONDS
+				if age >= 1 or not Own.alive then
+					arc.root.Visible = false
+				else
+					arc.stroke.Transparency = 0.1 + 0.9 * age * age
+					turn(arc)
 				end
 			end
 		end
@@ -181,6 +284,7 @@ local function build()
 	local frame = Kit.frame(stage, { Name = "Reticle", Size = UDim2.fromScale(1, 1) })
 	current = { frame = frame, maid = maid }
 	buildEdges(frame, maid)
+	buildArcs(frame, maid)
 	buildBrackets(maid)
 	buildStrikeMark(maid)
 

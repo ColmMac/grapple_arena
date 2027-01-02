@@ -89,3 +89,13 @@ On a touch screen there was no way to show off the weapon, although the animatio
 **Now.** Under the rewards stands the open challenge of today that is closest to done, with its bar. With many rewards or something unlocked it is further down the list, which scrolls.
 
 **Where.** `rewards` in `Results`. Tests: `ui`.
+
+## 12. Where a blow came from
+
+**Before.** Somebody hit from behind saw red edges and a number, but not which way to turn.
+
+**Now.** An arc round the middle of the screen points at the attacker, red, or blue if the blow was blocked. It turns with the camera, follows them and fades within about a second. Up to three at once. There is none for blows from the front, where the attacker can be seen.
+
+**Where.** `buildArcs` in `Reticle`. Tests: `ui`.
+
+**To judge in Studio.** Size and strength: `size`, `thick` and `ARC_SECONDS` there.

@@ -267,6 +267,10 @@ local function screens(size, tag)
 		stun = 0.3,
 	})
 	me.Humanoid.Health = 74
+	E.receive(
+		"CombatFx",
+		{ k = "Hit", from = 107, to = 1, damage = 26, pos = V3.new(10, 3, 8), dir = V3.new(1, 0, 0), blocked = false, stun = 0 }
+	)
 	E.run(0.25)
 	State.set("Settings", table.clone(State.get("Settings")))
 	Intents.Aiming:Fire(0.7, true)
