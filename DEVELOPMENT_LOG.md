@@ -74,14 +74,13 @@ Under the table of the results: most damage, most ring-outs, longest streak, mos
 
 **Where.** `watched` in `CameraController`, `buildWatching` in `Hud`, `Intents.WatchNext`, state key `Watching`. Tests: `modes duel-watch`, `ui`.
 
-## 10. Inspect on a phone, and a warning at low health
+## 10. Inspect on a phone
 
-- On a touch screen there was no way to show off the weapon, although the animations for it are sold there too. Now a tap on the health plate does it, and "How to play" says so.
-- Below 35% health the edges of the screen turn red and beat, faster the less is left. With "Reduced effects" they stand still.
+On a touch screen there was no way to show off the weapon, although the animations for it are sold there too. Now a tap on the health plate does it, and "How to play" says so.
 
-**Where.** `Hud` (`ShowWeapon`), `Controls`, new `UI/Danger.luau`. Tests: `ui`.
+**Where.** `Hud` (`ShowWeapon`), `Controls`. Tests: `ui`.
 
-**To judge on a device.** Whether the red is too strong: `STRONG` and `FROM` in `Danger`.
+**Taken back.** Commit 7405174 also added `UI/Danger.luau`, red edges at low health. That was a mistake: `Reticle` already draws them, so they showed twice. It is out again, and the edges are as they were before.
 
 ## 11. The nearest challenge after a match
 

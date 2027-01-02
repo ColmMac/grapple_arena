@@ -647,11 +647,8 @@ local function playThrough(size, touch)
 		{ id = "CentralCollapse", name = "CENTRAL COLLAPSE", phase = "Warning", endsAt = E.serverTime() + 5, detail = "Get off the core!" }
 	)
 	E.receive("CombatFx", { k = "GuardBreak", id = 1, pos = V3.new(0, 3, 0) })
-	check(not find("Danger").Stage.Left.Visible, `{where}: no red edges with enough health`)
 	me.Humanoid.Health = 15
 	E.run(0.4)
-	local red = find("Danger").Stage.Left
-	check(red.Visible and red.BackgroundTransparency < 0.8, `{where}: red edges with little`)
 	inspect(`{where} warning`, touch)
 	if touch then
 		local shown = 0
@@ -691,7 +688,6 @@ local function playThrough(size, touch)
 	})
 	me.Humanoid.Health = 0
 	E.run(0.6)
-	check(not red.Visible, `{where}: gone when it is over`)
 	check(E.shown(find("Respawn")), `{where}: who did it is shown`)
 	local close = false
 	for _, label in find("Respawn"):GetDescendants() do
