@@ -17,6 +17,7 @@ local Layout = require(Shared.ArenaLayout)
 local Types = require(Shared.Types)
 
 local Quality = require(script.Parent.Parent.Quality)
+local SceneController = require(script.Parent.SceneController)
 local State = require(script.Parent.Parent.State)
 
 local ArenaController = {}
@@ -307,7 +308,7 @@ end
 
 local function stepStreaks(dt: number)
 	local direction = workspace:GetAttribute("WindDirection") :: Vector3?
-	if not direction then
+	if not direction or not SceneController.playing() then
 		if streaksShown then
 			streaksShown = false
 			for _, streak in streaks do

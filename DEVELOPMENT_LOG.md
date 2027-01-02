@@ -137,3 +137,15 @@ On a touch screen there was no way to show off the weapon, although the animatio
 **Where.** `changeWeapon`, `rearm` and `mainWeapon` in `MatchService`, `Collection.buildChange`, `PauseMenu`. Tests: `integration change`, `ui`.
 
 **To judge in Studio.** Whether waiting for the next spawn feels right, or whether it should change at once when nobody is near.
+
+## 17. Less work for matches that never stop
+
+**Before.** Since matches run all the time (15), a phone in the menu posed every fighter of a fight it could not see, and whoever sat there heard the alarm and the wind of every arena event. On the server, bots asked about two hundred times a second whether there is ground somewhere, with two rays each time.
+
+**Now.** In the menu nobody far away is animated, and events are neither heard nor seen. Bots use one ray, and the second only while something is about to fall. They decide exactly as before: a test compares both answers all over the islands.
+
+Measured in the imitated engine, where only the comparison counts: animation in the menu 2.77 ms a frame before, 0.03 now; bots on the server 3.2 ms a step before, 2.0 now.
+
+**Where.** `interval` in `AnimationController`, `ArenaService.isSafe`, `wind` in `AudioController`, `weather` in `EffectsController`, `stepStreaks` in `ArenaController`. Tests: new part `perf menu`, `integration arena`.
+
+**To judge in Studio.** MicroProfiler on a phone, in the menu during a match.

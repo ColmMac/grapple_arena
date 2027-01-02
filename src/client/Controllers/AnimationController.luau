@@ -642,22 +642,26 @@ local function compose(puppet: Puppet, dt: number, drop: number)
 	body.neckPitch -= puppet.flinchPitch * 0.5
 end
 
--- How many frames a fighter may skip, given how well it can be seen
-local function interval(puppet: Puppet, camera: Camera?): number
+local OUT_OF_SIGHT = 1500 -- studs: behind the menu the camera is in a city far from the arena, where the match runs on
+
+-- How many frames a fighter may skip, given how well it can be seen. Nil: nobody can see it at all.
+local function interval(puppet: Puppet, camera: Camera?): number?
 	if puppet.own or not camera then
 		return 1
 	end
 	local away = puppet.root.Position - camera.CFrame.Position
 	local distance = away.Magnitude
-	if distance > 25 and away:Dot(camera.CFrame.LookVector) < 0 then
+	if distance > OUT_OF_SIGHT then
+		return nil
+	elseif distance > 25 and away:Dot(camera.CFrame.LookVector) < 0 then
 		return 5 -- behind the camera
 	end
 	local animator = puppet.throttle
-	if animator then
+	if animator and distance > 60 then
 		local ok, throttled = pcall(function()
 			return (animator :: any).EvaluationThrottled
 		end)
-		if ok and throttled and distance > 60 then
+		if ok and throttled then
 			return 4
 		end
 	end
@@ -671,8 +675,16 @@ local function update(dt: number)
 	frame += 1
 	local camera = workspace.CurrentCamera
 	for model, puppet in puppets do
+		if not model.Parent or not puppet.root.Parent then
+			continue
+		end
+		local every = interval(puppet, camera)
+		if not every then
+			puppet.waited = 0
+			continue
+		end
 		puppet.waited += dt
-		if not model.Parent or not puppet.root.Parent or (frame + puppet.order) % interval(puppet, camera) ~= 0 then
+		if (frame + puppet.order) % every ~= 0 then
 			continue
 		end
 		local passed = puppet.waited

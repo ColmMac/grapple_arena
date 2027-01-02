@@ -499,12 +499,33 @@ end
 local solidGround = RaycastParams.new()
 solidGround.FilterType = Enum.RaycastFilterType.Exclude
 solidGround.RespectCanCollide = true
+local underfoot = RaycastParams.new()
+underfoot.FilterType = Enum.RaycastFilterType.Exclude
+underfoot.RespectCanCollide = true
+local ignoredFolder: Instance? = nil -- what `underfoot` leaves out: handing it over costs more than the ray, so only when it changes
+local OVER, UNDER = 4, 8 -- where that ray begins and ends, from the point that is asked about
 
--- Is there ground under this point that is going to stay there?
-function ArenaService.isSafe(position: Vector3): boolean
+-- Is there ground under this point that is going to stay there? `under`: what a ray straight down from it has hit already.
+-- Bots ask this some two hundred times a second.
+function ArenaService.isSafe(position: Vector3, under: RaycastResult?): boolean
+	if under and under.Distance <= UNDER then
+		local shaking = false
+		for _, piece in pieces do
+			if piece.fallAt then
+				shaking = true
+				break
+			end
+		end
+		if not shaking then
+			return true -- a second ray could only hit this ground or some above it, and nothing is about to fall
+		end
+	end
 	local fightersFolder = workspace:FindFirstChild("Fighters")
-	solidGround.FilterDescendantsInstances = if fightersFolder then { fightersFolder } else {}
-	local ground = workspace:Raycast(position + Vector3.new(0, 4, 0), Vector3.new(0, -12, 0), solidGround)
+	if fightersFolder ~= ignoredFolder then
+		ignoredFolder = fightersFolder
+		underfoot.FilterDescendantsInstances = if fightersFolder then { fightersFolder } else {}
+	end
+	local ground = workspace:Raycast(position + Vector3.new(0, OVER, 0), Vector3.new(0, -OVER - UNDER, 0), underfoot)
 	if not ground then
 		return false
 	end

@@ -1,10 +1,10 @@
 --[[
-	lune run tests/perf <part>      parts: fight, leaks, client
+	lune run tests/perf <part>      parts: fight, leaks, client, menu
 	Numbers from Lune are not numbers from Roblox: they show what grows, what repeats and what costs far more than its
 	neighbours. The limits below are generous; a failure means something changed by a lot.
 ]]
 local process = require("@lune/process")
-local PARTS = { "fight", "leaks", "client" }
+local PARTS = { "fight", "leaks", "client", "menu" }
 local part = process.args[1]
 if part == nil then
 	local failed = false
@@ -232,6 +232,88 @@ if part == "client" then
 		)
 		check("client threads level off", last.clientThreads <= first.clientThreads + 15, last.clientThreads - first.clientThreads)
 		check("a frame leaves room, animation aside", rest < 8, rest)
+	end)
+end
+
+if part == "menu" then
+	H.boot({
+		nonstop = true,
+		map = "Vote",
+		poses = 1,
+		patch = {
+			GameConfig = "GameConfig.Match.Duration = 120 GameConfig.Bots.Enabled = true",
+			MapConfig = "MapConfig.winner = function() return 'Islands' end",
+		},
+	})
+	group("somebody in the menu while others fight", plus("BotService", "EffectsController"), function()
+		local ann = H.join("Ann", { scripts = true })
+		check("a match runs", H.waitPhase("Active", 60), H.phase())
+		Engine.run(4)
+		local away = ann:with(function()
+			return ann.camera.CFrame.Position.X
+		end)
+		check("they look at the city, far from it", away > 15000, away)
+		local function moves(): boolean
+			local bot
+			for _, fighter in H.S.Fighter.all() do
+				bot = bot or (if fighter.player then nil else fighter)
+			end
+			local function pose(): { any }
+				return ann:with(function()
+					local list = {}
+					for _, joint in bot.model:GetDescendants() do
+						if joint:IsA("Motor6D") then
+							table.insert(list, joint.Transform)
+						end
+					end
+					return list
+				end)
+			end
+			local before = pose()
+			Engine.run(0.5)
+			for i, now in pose() do
+				if before[i] ~= now then
+					return true
+				end
+			end
+			return false
+		end
+		local State = ann:module("State")
+		local function warned(): boolean
+			local before = #Engine.services.sounds
+			ann:with(function()
+				for _, phase in { "Warning", "Active" } do
+					local info = { id = "WindSurge", name = "", phase = phase, endsAt = Engine.serverTime() + 5, detail = "" }
+					State.set("ArenaEvent", info)
+				end
+			end)
+			Engine.run(0.2)
+			local heard = false
+			for i = before + 1, #Engine.services.sounds do
+				heard = heard or Engine.services.sounds[i].name == "EventWarning"
+			end
+			return heard
+		end
+		check("nobody poses for them", not moves())
+		check("and no alarm is heard", not warned())
+		local total = 0
+		for name, ms in Engine.profile(ann, 5) do
+			print(string.format("  %7.3f ms per frame under Lune: %s", ms, name))
+			total += ms
+		end
+		check("the fight costs them next to nothing", total < 1, total)
+		ann:send("JoinMatch")
+		Engine.run(0.5)
+		ann:send("SelectWeapon", "Spear", true)
+		check(
+			"in the arena",
+			Engine.untilTrue(10, function()
+				return State.get("Fighting") == true
+			end)
+		)
+		Engine.run(1)
+		check("everybody moves", moves())
+		check("and the alarm is heard", warned())
 	end)
 end
 H.done()

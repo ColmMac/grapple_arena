@@ -1141,6 +1141,26 @@ if part == "arena" then
 			end
 			check(`running straight ahead from {spawn.Name} is safe`, missing == 0, missing)
 		end
+		-- bots hand over the ground they have found already: the answer has to be the same as without it
+		local function agree(where: string)
+			local asked, differ, unsafe = 0, 0, 0
+			for x = -150, 150, 5 do
+				for z = -150, 150, 5 do
+					for _, y in { 100.5, 103, 109, 116, 124 } do
+						local ground = H.S.Hitbox.ground(V(x, y, z), 9)
+						if ground then
+							local full = Arena.isSafe(V(x, y, z))
+							asked += 1
+							unsafe += if full then 0 else 1
+							differ += if Arena.isSafe(V(x, y, z), ground) == full then 0 else 1
+						end
+					end
+				end
+			end
+			check(`{where}: one look at the ground says the same as two`, asked > 500 and differ == 0, `{differ} of {asked}`)
+			return unsafe
+		end
+		local quiet = agree("all is calm")
 		-- a bridge
 		local before = snapshot()
 		local bridge = Engine.service("Workspace").Arena.Bridges.Bridge1
@@ -1154,6 +1174,10 @@ if part == "arena" then
 		check("a plank cracks at half health", cracked)
 		check("and still carries", plank.CanCollide == true)
 		Arena.strike(plank.Position + V(0, 1, 0), 2, 60)
+		check("what is about to fall is not safe", not Arena.isSafe(plank.Position + V(0, 3, 0)))
+		local below = H.S.Hitbox.ground(plank.Position + V(0, 3, 0), 9)
+		check("nor with the ground at hand", below ~= nil and not Arena.isSafe(plank.Position + V(0, 3, 0), below))
+		agree(`a plank is falling ({quiet} unsafe before)`)
 		Engine.run(1.5)
 		check("then it breaks", plank.CanCollide == false or plank.Parent == nil or plank.Position.Y < 95)
 		Engine.run(8)

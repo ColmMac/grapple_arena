@@ -425,10 +425,11 @@ end
 
 -- Ground that is there now and is going to stay. Fallen pieces are found out by the ray itself.
 local function solid(position: Vector3): boolean
-	if HitboxService.ground(position, STEP_DOWN) == nil or doomed(position) then
+	local ground = HitboxService.ground(position, STEP_DOWN)
+	if ground == nil or doomed(position) then
 		return false
 	end
-	return arena == nil or arena.isSafe == nil or arena.isSafe(position) ~= false
+	return arena == nil or arena.isSafe == nil or arena.isSafe(position, ground) ~= false
 end
 
 -- The shortest way to ground that stays, over ground that is there now. Nil: there is none near.

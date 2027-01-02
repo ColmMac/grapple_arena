@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Roster = require(script.Parent.Effects.Roster)
+local SceneController = require(script.Parent.SceneController)
 local SoundConfig = require(Shared.SoundConfig)
 local State = require(script.Parent.Parent.State)
 local Verdict = require(Shared.Util.Verdict)
@@ -503,15 +504,21 @@ local function onResults(results: any)
 	end
 end
 
-local function onEvent(info: any)
-	if info.phase == "Warning" then
-		AudioController.play("EventWarning")
-	end
-	if info.phase == "Active" and info.id == "WindSurge" then
+-- Matches go on while somebody is in the menu, and there nobody should hear them
+local function wind()
+	local info = State.get("ArenaEvent")
+	if info and info.phase == "Active" and info.id == "WindSurge" and SceneController.playing() then
 		AudioController.hold("Wind", "WindLoop")
 	else
 		AudioController.release("Wind")
 	end
+end
+
+local function onEvent(info: any)
+	if info.phase == "Warning" and SceneController.playing() then
+		AudioController.play("EventWarning")
+	end
+	wind()
 end
 
 local function volumes(settings: any)
@@ -573,6 +580,7 @@ function AudioController.start()
 	State.on("Match", onMatch)
 	State.on("Results", onResults)
 	State.on("ArenaEvent", onEvent)
+	State.on("Match", wind)
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)
 		waited += dt

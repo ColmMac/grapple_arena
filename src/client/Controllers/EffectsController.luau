@@ -18,6 +18,7 @@ local Pieces = require(script.Parent.Effects.Pieces)
 local Quality = require(script.Parent.Parent.Quality)
 local Ropes = require(script.Parent.Effects.Ropes)
 local Roster = require(script.Parent.Effects.Roster)
+local SceneController = require(script.Parent.SceneController)
 local State = require(script.Parent.Parent.State)
 local Weather = require(script.Parent.Effects.Weather)
 
@@ -28,6 +29,7 @@ local WeaponConfig = require(Shared.WeaponConfig)
 
 local EffectsController = {}
 
+local OUT_OF_SIGHT = 1500 -- studs: behind the menu the camera is in a city far from the arena
 local FAR = 190 -- studs from the camera: small things further away are not made at all
 local WHITE = Color3.new(1, 1, 1)
 local GOLD = Color3.fromRGB(255, 226, 130)
@@ -561,6 +563,9 @@ local function step(dt: number)
 		Roster.refresh()
 	end
 	for _, entry in Roster.all() do
+		if (entry.root.Position - eye).Magnitude > OUT_OF_SIGHT then
+			continue
+		end
 		Flight.step(entry, now)
 		Blades.step(entry, now, reduced)
 		if look and entry.model:GetAttribute("Protected") == true then
@@ -598,9 +603,13 @@ function EffectsController.init()
 			react(fx)
 		end
 	end)
-	State.on("ArenaEvent", function(info)
-		Weather.set(if info.phase == "Active" then info.id else nil, reduced)
-	end)
+	-- only for those in the match: over the menu it would blow through the city
+	local function weather()
+		local info = State.get("ArenaEvent")
+		Weather.set(if info and info.phase == "Active" and SceneController.playing() then info.id else nil, reduced)
+	end
+	State.on("ArenaEvent", weather)
+	State.on("Match", weather)
 end
 
 function EffectsController.start()
