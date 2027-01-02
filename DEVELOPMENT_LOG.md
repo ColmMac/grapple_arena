@@ -127,3 +127,13 @@ On a touch screen there was no way to show off the weapon, although the animatio
 **Where.** `nonstop`, `deserted` and `topUp` in `MatchService`; `GameConfig.Bots.KeepPlaying` switches it off. Tests: `integration nonstop`.
 
 **To judge in Studio.** Whether the noise and movement of a fight behind the menu is pleasant or distracts.
+
+## 16. Another weapon in the middle of a match
+
+**Before.** The weapon chosen at the start stayed until the match was over.
+
+**Now.** The menu during a match (M) has "Change weapon": look at all four, then press "Take it". You have it when you next come back into the arena, in a duel from the next round, and during the countdown at once. So nobody can swap in the middle of a fight, to escape a cooldown for example. As often as you like, on PC, phone and gamepad. Not in the tutorial. Mastery for the match goes to the weapon you held longest.
+
+**Where.** `changeWeapon`, `rearm` and `mainWeapon` in `MatchService`, `Collection.buildChange`, `PauseMenu`. Tests: `integration change`, `ui`.
+
+**To judge in Studio.** Whether waiting for the next spawn feels right, or whether it should change at once when nobody is near.

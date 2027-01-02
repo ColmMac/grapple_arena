@@ -43,6 +43,7 @@ local settledFor: number? = nil
 
 local function decide()
 	local match = State.get("Match")
+	Collection.settle(match)
 	if match and match.inMatch then
 		-- seen the selection, or fought: this match needs no second selection
 		if match.phase == "WeaponSelect" or Own.alive then
@@ -135,6 +136,7 @@ function UIController.init()
 	Router.add("WeaponSelect", { build = WeaponSelect.build, shade = "Full" })
 	Router.add("Results", { build = Results.build, shade = "Full" })
 	Router.add("Weapons", { build = Collection.build, shade = "Full" })
+	Router.add("ChangeWeapon", { build = Collection.buildChange, shade = "Full" })
 	Router.add("Cosmetics", { build = Cosmetics.build, shade = "Full" })
 	Router.add("Duels", { build = Duels.build, shade = "Full" })
 	Router.add("Statistics", { build = Stats.build, shade = "Full" })

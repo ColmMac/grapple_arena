@@ -135,6 +135,8 @@ Every change sends `Match` to everyone; late joiners get it on arrival (`Snapsho
 
 `MatchService` calls `CombatService.setEnabled(true)` when Active begins and `setEnabled(false)` when it ends; outside it every attack is refused. A player who leaves is eliminated with cause `Left`, so whoever hit them last still gets the point. Somebody who joins a running match is told `WeaponSelect` with a clock of their own until they have chosen. During a match `MatchService.participants()` is only those taking part.
 
+`SelectWeapon` with `confirmed` also works during a match (`changeWeapon`): at once during the countdown, otherwise at the next spawn, so nobody swaps in the middle of a fight; in a duel that is the next round. The attribute `Weapon` and the score row follow when it is really in the hands. The mastery of a match goes to the weapon held longest (`mainWeapon`). On the client `State.Weapon` stays the one carried; `Collection` remembers what was asked for. Tests: `tests/integration.luau change`.
+
 Fighters are anchored during the countdown (`SpawnService.hold`) and for 0.15 s after each spawn. `DataService.Loaded` can fire twice for one player: first with a stand-in, then with the real save once it could be loaded. Purchases use `DataService.flush`, which says whether the save is really stored.
 
 How a match ended is in `MatchInfo.outcome` from `Ending` to the end of the results, for each player as they see it: why it ended, who won, their own team and place. `Util/Verdict.luau` turns that into words; the banner, the results, the sounds and the celebration all follow it, so they cannot disagree.

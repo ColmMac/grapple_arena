@@ -2,7 +2,7 @@
 
 A fast third-person free-for-all arena fighter for Roblox, on PC, mobile and gamepad. Pick one of four weapons, swing it in any direction, launch people off a floating island, and try not to follow them down.
 
-- **Four weapons**, one per match: Greatsword (Groundbreaker), Dual Daggers (Flashstep), Spear (Cyclone), Battle Axe (Executioner). Each has light, heavy, charged and special attacks.
+- **Four weapons**, to change even in the middle of a match: Greatsword (Groundbreaker), Dual Daggers (Flashstep), Spear (Cyclone), Battle Axe (Executioner). Each has light, heavy, charged and special attacks.
 - **A grapple hook for everyone:** it pulls you in, builds up speed and swings you round wherever you look. Let go and you keep all of it. Hook the floating crystals over the gaps, go over the edges of platforms, or save yourself after being knocked off.
 - **Slide and double jump:** hold Slide as you land and the speed of the rope goes on over the ground; jump out of it, and once more in the air.
 - **Fighting from the rope:** speed makes a blow stronger. Hold a heavy attack while you swing and let go as you pass, hook a fighter to fly to them or pull them in, and use the weapon's own rope move: Skyfall, Slipstream, Lance or Reel In.

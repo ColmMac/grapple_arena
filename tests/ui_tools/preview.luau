@@ -176,6 +176,13 @@ local function screens(size, tag)
 	E.press(E.player.PlayerGui:FindFirstChild("Confirm", true))
 	shot(`{tag}_select_confirmed`)
 
+	State.set("Weapon", "Greatsword")
+	Router.push("ChangeWeapon")
+	E.press(E.player.PlayerGui:FindFirstChild("BattleAxe", true))
+	E.run(0.6)
+	shot(`{tag}_change`)
+	Router.back()
+
 	-- the fight
 	local me = E.addFighter(1, "Rowan", V3.new(0, 3, 0), { Weapon = "Greatsword", Guard = 62, Protected = true }, 100)
 	E.addFighter(102, "Mirabel_77", V3.new(9, 4, -14), { Weapon = "Spear", Title = "TitleDuelist", Badge = "BadgeCrown" }, 64)

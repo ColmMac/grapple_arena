@@ -336,6 +336,14 @@ function SpawnService.spawn(participant: Types.Participant): Types.Fighter?
 	return fighter
 end
 
+-- Another weapon for somebody who stands in the arena. Only while they can do nothing with it, see MatchService.
+function SpawnService.rearm(fighter: Types.Fighter, weapon: Types.WeaponId)
+	fighter.weapon = weapon
+	CosmeticsService.dress(fighter) -- its own skin
+	fighter.model:SetAttribute("Weapon", weapon)
+	WeaponService.equip(fighter, fighter.model:GetAttribute("Skin") :: string?)
+end
+
 -- Forget everything about a player who left
 function SpawnService.forget(id: number)
 	SpawnService.despawn(id)

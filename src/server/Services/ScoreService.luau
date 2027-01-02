@@ -156,6 +156,15 @@ function ScoreService.finish(): { Types.ScoreRow }
 	return publicRows()
 end
 
+-- The weapon the table shows, and that mastery is paid for
+function ScoreService.setWeapon(id: number, weapon: Types.WeaponId)
+	local row = board.rows[id]
+	if row and row.weapon ~= weapon then
+		row.weapon = weapon
+		changed = true
+	end
+end
+
 -- Who did most of what in this match
 function ScoreService.honours(): { Types.Honour }
 	return ScoreRules.honours(board)

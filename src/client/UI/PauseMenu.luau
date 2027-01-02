@@ -1,5 +1,5 @@
 --!strict
--- The small menu during a match: back to the fight, settings, controls, leave. The match does not stop for it.
+-- The small menu during a match: back to the fight, another weapon, settings, controls, leave. The match does not stop for it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -30,7 +30,6 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 	}, { title = "Menu", pad = pad, onClose = Router.closePages })
-	window.root.Size = UDim2.fromOffset(width, window.extra + note + 4 * height + 3 * gap)
 	local panel = window.body
 	Kit.text(panel, "The match goes on while this is open", if compact then 13 else 18, { TextColor3 = Color.Muted })
 	local first: GuiObject? = nil
@@ -51,6 +50,15 @@ function PauseMenu.build(frame: Frame, canvas: Layout.Canvas, _maid: Maid.Maid):
 		},
 		{ text = if Tutorial.on() then "Skip tutorial" else "Leave match", press = nil },
 	}
+	if not Tutorial.on() then -- its lessons go through with the weapon they began with
+		table.insert(entries, 2, {
+			text = "Change weapon",
+			press = function()
+				Router.push("ChangeWeapon")
+			end,
+		})
+	end
+	window.root.Size = UDim2.fromOffset(width, window.extra + note + #entries * height + (#entries - 1) * gap)
 	for i, entry in entries do
 		local button: Kit.Button
 		button = Kit.button(panel, {

@@ -10,6 +10,7 @@ local PARTS = {
 	"match",
 	"leave",
 	"nonstop",
+	"change",
 	"weapons-1",
 	"weapons-2",
 	"weapons-3",
@@ -1427,6 +1428,82 @@ if part == "nonstop" then
 		Engine.run(10)
 		check("the match ends", H.phase() == "Waiting", H.phase())
 		check("and the arena is empty", #H.S.Fighter.all() == 0, #H.S.Fighter.all())
+	end)
+end
+
+-- another weapon in the middle of a match -------------------------------------------------------------------------------------------------
+if part == "change" then
+	H.boot({ patch = { GameConfig = "GameConfig.Match.Duration = 60" } })
+	group("changing weapons during a match", with(FIGHT, "ScoreService", "ProgressionService"), function()
+		local ann, bob = H.join("Ann", { scripts = true }), H.join("Bob")
+		if not H.start({ ann, bob }, { [ann] = "Greatsword", [bob] = "Spear" }) then
+			return
+		end
+		local State = ann:module("State")
+		local function fall(client: any)
+			local before = H.fighter(client)
+			Engine.call(function()
+				H.S.Damage.eliminate(before, "RingOut")
+			end)
+			Engine.untilTrue(10, function()
+				local fighter = H.fighter(client)
+				return fighter ~= nil and fighter ~= before and fighter.alive
+			end)
+			Engine.run(0.5)
+		end
+		Engine.run(5)
+		local a = H.fighter(ann)
+		ann:send("SelectWeapon", "BattleAxe", false)
+		ann:send("SelectWeapon", "NoSuchThing", true)
+		Engine.run(0.3)
+		fall(ann)
+		check("only a confirmed choice counts", H.fighter(ann).weapon == "Greatsword", H.fighter(ann).weapon)
+		a = H.fighter(ann)
+		ann:send("SelectWeapon", "BattleAxe", true)
+		Engine.run(0.5)
+		check("not in the middle of a fight", a.weapon == "Greatsword" and a.model:GetAttribute("Weapon") == "Greatsword")
+		check("they are told when", tostring(ann:last("Notify").detail):find("next come back") ~= nil, ann:last("Notify").detail)
+		check("the table shows what is in the hands", H.row(ann.id).weapon == "Greatsword", H.row(ann.id).weapon)
+		fall(ann)
+		a = H.fighter(ann)
+		check("they come back with it", a.weapon == "BattleAxe" and a.model:GetAttribute("Weapon") == "BattleAxe", a.weapon)
+		check("their own screen knows", State.get("Weapon") == "BattleAxe", State.get("Weapon"))
+		check("so does the table", H.row(ann.id).weapon == "BattleAxe", H.row(ann.id).weapon)
+		check("the others keep theirs", H.fighter(bob).weapon == "Spear")
+		ann:send("SelectWeapon", "Spear", true)
+		Engine.run(0.3)
+		ann:send("SelectWeapon", "BattleAxe", true)
+		Engine.run(0.3)
+		fall(ann)
+		check("the old one again: nothing changes", H.fighter(ann).weapon == "BattleAxe", H.fighter(ann).weapon)
+		-- longest with the axe; the daggers only come towards the end
+		Engine.run(28)
+		ann:send("SelectWeapon", "DualDaggers", true)
+		Engine.run(0.3)
+		fall(ann)
+		check("as often as they like", H.fighter(ann).weapon == "DualDaggers", H.fighter(ann).weapon)
+		bob:send("SelectWeapon", "Greatsword", true)
+		check("results", H.waitPhase("Results", 60), H.phase())
+		Engine.run(0.3)
+		check("mastery goes to the one held longest", H.row(ann.id).weapon == "BattleAxe", H.row(ann.id).weapon)
+		check("the next match", H.waitPhase("Countdown", 60), H.phase())
+		local carried = {}
+		for _, who in H.S.Match.participants() do
+			carried[who.id] = who.weapon
+		end
+		check("a choice that came too late counts there", carried[bob.id] == "Greatsword", carried[bob.id])
+		Engine.untilTrue(5, function()
+			return H.fighter(bob) ~= nil
+		end)
+		Engine.run(0.3)
+		bob:send("SelectWeapon", "DualDaggers", true)
+		Engine.run(0.3)
+		local b = H.fighter(bob)
+		check(
+			"before the start it changes at once",
+			H.phase() == "Countdown" and b.weapon == "DualDaggers" and b.model:GetAttribute("Weapon") == "DualDaggers",
+			`{H.phase()} {b.weapon}`
+		)
 	end)
 end
 

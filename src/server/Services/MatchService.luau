@@ -61,6 +61,9 @@ type Entry = {
 	spawning: boolean,
 	ticket: number, -- a new one cancels the spawn that was planned before
 	lostAt: number?, -- when the fighter went missing
+	nextWeapon: Types.WeaponId?, -- chosen during the match, for the next time they come back
+	held: { [string]: number }, -- seconds of this match with each weapon
+	heldSince: number,
 }
 -- Walked out of the running match but still on the server: paid at the end, unless they come back first
 type Gone = { player: Player, row: Types.ScoreRow, played: number }
@@ -264,6 +267,34 @@ local function settleWeapon(who: Types.Participant)
 	end
 end
 
+-- Another weapon from this moment on, in the table as well
+local function rearm(entry: Entry, weapon: Types.WeaponId)
+	local time = now()
+	local old = entry.who.weapon
+	if old then
+		entry.held[old] = (entry.held[old] or 0) + time - entry.heldSince
+	end
+	entry.heldSince, entry.nextWeapon = time, nil
+	entry.who.weapon = weapon
+	ScoreService.setWeapon(entry.who.id, weapon)
+end
+
+-- At the end everything that is paid for a weapon goes to the one they fought with longest, not to the last one they took
+local function mainWeapon(entry: Entry)
+	local last = entry.who.weapon
+	if not last or next(entry.held) == nil then
+		return
+	end
+	rearm(entry, last) -- adds up the time until now
+	local best: string = last
+	for weapon, seconds in entry.held do
+		if seconds > entry.held[best] then
+			best = weapon
+		end
+	end
+	ScoreService.setWeapon(entry.who.id, best :: Types.WeaponId)
+end
+
 -- Spawning ---------------------------------------------------------------------------------------------------------
 local function planSpawn(entry: Entry, delay: number)
 	entry.ticket += 1
@@ -275,6 +306,9 @@ local function planSpawn(entry: Entry, delay: number)
 	end
 	task.delay(delay, function()
 		if valid() then
+			if entry.nextWeapon then
+				rearm(entry, entry.nextWeapon)
+			end
 			safely(`spawning {entry.who.name}`, SpawnService.spawn, entry.who)
 			-- the match may have ended, or the player left, while the character was loading
 			if not valid() and entry.ticket == ticket then
@@ -313,6 +347,7 @@ end
 -- Puts somebody into the match that is starting or running
 local function field(entry: Entry)
 	settleWeapon(entry.who)
+	entry.nextWeapon, entry.heldSince = nil, now()
 	entry.fielded, entry.out = true, false
 	entry.pickBy = nil
 	entry.since = if phase == "Active" then now() else nil
@@ -364,6 +399,9 @@ local function newEntry(who: Types.Participant): Entry
 		spawning = false,
 		ticket = 0,
 		lostAt = nil,
+		nextWeapon = nil,
+		held = {},
+		heldSince = 0,
 	}
 	entries[who.id] = entry
 	table.insert(order, entry)
@@ -582,6 +620,7 @@ local function leave(id: number, offServer: boolean)
 		if fighter and fighter.alive then
 			safely("a fighter leaving", DamageService.eliminate, fighter, "Left")
 		end
+		mainWeapon(entry)
 		local row = ScoreService.row(id)
 		if row and entry.who.player and not TutorialService.active() then -- or it could be left and played again for Shards
 			local left: Gone = { player = entry.who.player, row = row, played = playedShare(entry) * Match.Duration }
@@ -620,6 +659,31 @@ local function leave(id: number, offServer: boolean)
 	broadcast()
 end
 
+-- In the middle of a match: at once while everybody still waits for the start, otherwise when they next come back. Nobody
+-- changes weapons in the middle of a fight.
+local function changeWeapon(entry: Entry, weapon: Types.WeaponId)
+	local player = entry.who.player :: Player
+	preferred[player.UserId] = weapon
+	remember(player, weapon)
+	if weapon == entry.who.weapon then
+		entry.nextWeapon = nil
+		return
+	end
+	local fighter = FighterService.get(entry.who.id)
+	if phase == "Countdown" and fighter and fighter.alive then
+		rearm(entry, weapon)
+		safely("changing a weapon", SpawnService.rearm, fighter, weapon)
+		return
+	end
+	entry.nextWeapon = weapon
+	notify(
+		player,
+		WeaponConfig.Weapons[weapon].name,
+		"Good",
+		if ModeService.current().rounds then "Yours from the next round" else "Yours when you next come back"
+	)
+end
+
 local function selectWeapon(player: Player, weapon: string, confirmed: boolean)
 	if not (WeaponConfig.Weapons :: any)[weapon] then
 		return
@@ -632,7 +696,10 @@ local function selectWeapon(player: Player, weapon: string, confirmed: boolean)
 		return
 	end
 	if entry.fielded and underWay() then
-		return -- no changes during a match
+		if confirmed and fighting() and not TutorialService.active() then
+			changeWeapon(entry, id)
+		end
+		return
 	end
 	entry.who.weapon = id
 	preferred[player.UserId] = id
@@ -819,6 +886,7 @@ local function countdown()
 	for _, entry in order do
 		settleWeapon(entry.who)
 		entry.played, entry.since = 0, nil
+		table.clear(entry.held)
 		table.insert(participants, entry.who)
 	end
 	safely("starting the rewards", ProgressionService.begin)
@@ -968,6 +1036,7 @@ local function finish(): Types.Results
 	for _, entry in order do
 		if entry.fielded then
 			shares[entry.who.id] = playedShare(entry)
+			mainWeapon(entry)
 		end
 		entry.since = nil
 	end
@@ -1025,6 +1094,9 @@ local function clearField()
 	for _, entry in order do
 		entry.ticket += 1
 		entry.spawning, entry.fielded, entry.since, entry.pickBy = false, false, nil, nil
+		if entry.nextWeapon then -- they never came back in this one
+			entry.who.weapon, entry.nextWeapon = entry.nextWeapon, nil
+		end
 		safely("clearing the arena", SpawnService.despawn, entry.who.id)
 	end
 end

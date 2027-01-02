@@ -761,6 +761,36 @@ local function playThrough(size, touch)
 	equal(State.get("MenuOpen"), true, `{where}: the menu during a match frees the mouse`)
 	inspect(`{where} pause`, touch)
 	check(find("Banner") == nil and find("Callout") == nil, `{where}: nothing covers the menu`)
+	local carried = State.get("Weapon")
+	local other = if carried == "BattleAxe" then "Spear" else "BattleAxe"
+	local function entry(words)
+		for _, button in gui:GetDescendants() do
+			if button.ClassName == "TextButton" and E.shown(button) then
+				for _, part in button:GetDescendants() do
+					if part.ClassName == "TextLabel" and part.Text == words then
+						return button
+					end
+				end
+			end
+		end
+		return nil
+	end
+	E.press(entry("Change weapon"))
+	E.run(0.5)
+	equal(Router.top(), "ChangeWeapon", `{where}: a page to change the weapon`)
+	inspect(`{where} change weapon`, touch)
+	check(entry("IN YOUR HANDS") ~= nil, `{where}: it begins with the one in the hands`)
+	table.clear(E.sent)
+	E.press(find(other))
+	E.run(0.3)
+	equal(#sent("SelectWeapon"), 0, `{where}: looking at a weapon takes nothing`)
+	inspect(`{where} change weapon, another one`, touch)
+	E.press(find("Take"))
+	local taken = sent("SelectWeapon")
+	check(#taken == 1 and taken[1][1] == other and taken[1][2] == true, `{where}: the button asks for it`)
+	equal(Router.top(), nil, `{where}: and back to the fight`)
+	equal(State.get("Weapon"), carried, `{where}: the old one stays in the hands until the server changes it`)
+	E.key("M")
 	E.key("M")
 	equal(Router.top(), nil, `{where}: M closes the menu`)
 	for _, model in E.service("Workspace").Fighters:GetChildren() do

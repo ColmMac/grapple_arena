@@ -56,7 +56,8 @@ Built in code under `src/client/UI`. No uploaded images: icons are drawn from fr
 | `Own` | My fighter: health, guard, state, weapon, alive |
 | `MainMenu`, `MapVote`, `WeaponSelect`, `Results` | Screens chosen by the match (roots) |
 | `FirstQuality` | Asks a new player once for Low, Medium or High, over the home screen |
-| `Collection`, `Cosmetics`, `Stats`, `Settings`, `PauseMenu` | Pages on top of a root |
+| `Collection` | The page "Weapons", and "Change weapon" from the menu during a match |
+| `Cosmetics`, `Stats`, `Settings`, `PauseMenu` | Pages on top of a root |
 | `Hud`, `Reticle`, `KillFeed`, `Scoreboard`, `Notices`, `DamageNumbers`, `Nameplates` | During a match; do nothing while hidden |
 | `Controls` | Text of the controls help. **Must match the keys in `InputController`** |
 
